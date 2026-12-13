@@ -13,7 +13,7 @@ python3 build.py
 
 Open `target/skirmish.html` in a desktop browser. Both sides wait for your first order. Yard 8 is seed 7. Retry repeats it. For the regular opponent and controls on the same terrain open `target/planters.html?planter=7`. The trial keeps its own local win count. It does not advance the campaign or record campaign replays.
 
-For articulated workers, supply a local copy of [swarm.js from Grass #18](https://github.com/samcorcos/lawn-of-the-ants/blob/b71911a/crates/grass/tactical/swarm.js) and rebuild.
+For articulated workers, supply a local copy of [swarm.js from Grass #18](https://github.com/samcorcos/lawn-of-the-ants/blob/8adbb77/crates/grass/tactical/swarm.js) and rebuild.
 
 ```sh
 python3 build.py --swarm ../../crates/grass/tactical/swarm.js
@@ -31,11 +31,19 @@ Both builds write the same file. The default uses Canvas. The optional build dra
 
 Drag or use arrows to pan, scroll to zoom, **F** to follow the scout, **H** for home and **G** for the caravan or daughter. **V** toggles Clean view. It hides trails, chevrons, labels and field text while keeping the controls, selection rings and a marker for distant scout orders. **Space** pauses for orders. Use the speed button for ½×, 1× or 2×. Moving the camera never reveals hidden stock.
 
+## First contact
+
+Press **R** or click **Locate** to look at a report. An observed caravan or a contested work site takes priority. Otherwise look for a loaded red ant. Follow it with **WASD** to see which entrance it uses. The map remembers a discovered home. At that entrance the report counts visible surface ants within 180 pixels. “Heading out” counts outward-facing travelers. It cannot tell you their orders, reserves or destination. After losing sight, Locate points at the last observation for 15 game seconds. The contact stays put and the count disappears. **F** returns to the scout.
+
+The standalone skirmish now excludes underground nurses from both seats’ sightings and patch pressure. Run the studies with `--cfg skirmish` for this observation rule. Normal campaign observations and recordings use the previous rules. The opposing entrance is in the same place every game. Seeing an enemy still cannot threaten your workers directly.
+
+The next [experiment under review](https://github.com/samcorcos/lawn-of-the-ants/issues/71) asks whether scouting reveals a column early enough to bring defenders from another job. In [the reference playthrough](https://www.youtube.com/watch?v=MQTze0CF6kg&t=3948s), the lead ant falls back near a rock before a larger group advances. Test whether the player can decide to fall back, gather or press on based on nearby ants and arrival times. No defense order is available here.
+
 ## What to test
 
 Try staying on a contested plum, then retry and move that crew to protein at the first double mark. Which food ran short? Which delivery was already committed? Ask whether the rival changed the decision before the result appeared. Repeat on a new yard and at half speed. A useful cue should sometimes justify staying. If the same opening always wins, or clicking faster alone decides the race, revisit the rule.
 
-The [matched study](skirmish_study.md) found 52 losses became wins and 40 wins became losses in 1,536 scripted comparisons for the reacting rival. At the first diversion the other seat saw both target and scout in only 430 of 868 cases. The [sparse orders study](skirmish_sparse.md) found a 19-command opening that beat the regular rival and lost to this one. A different expansion script still won with over half a minute unattended. Human readability and difficulty remain open.
+The [matched study](skirmish_study.md) found 51 losses became wins and 39 wins became losses in 1,536 scripted comparisons for the reacting rival. At the first diversion the other seat saw both target and scout in only 432 of 868 cases. The [sparse orders study](skirmish_sparse.md) found a 19-command opening that beat the regular rival and lost to this one. A different expansion script still won with over half a minute unattended. Human readability and difficulty remain open.
 
 ## How it works
 
@@ -49,17 +57,17 @@ Build first so the steering suite finds `target/yard.wasm`. Browser checks requi
 
 ```sh
 mkdir -p target/skirmish
-rustc --edition=2024 -O --cfg skirmish --test bridge.rs -o target/skirmish/bridge
+rustc --edition=2024 --cfg skirmish -O --test bridge.rs -o target/skirmish/bridge
 target/skirmish/bridge --test-threads=1
 for unit in skirmish_study skirmish_sparse
 do
-  rustc --edition=2024 -O --test "$unit.rs" -o "target/skirmish/$unit-tests"
+  rustc --edition=2024 --cfg skirmish -O --test "$unit.rs" -o "target/skirmish/$unit-tests"
   "target/skirmish/$unit-tests"
-  rustc --edition=2024 -O "$unit.rs" -o "target/skirmish/$unit"
+  rustc --edition=2024 --cfg skirmish -O "$unit.rs" -o "target/skirmish/$unit"
 done
 target/skirmish/skirmish_study > target/skirmish/held.csv
 target/skirmish/skirmish_sparse
-node --test skirmish_steer.test.cjs
+node --test skirmish_steer.test.cjs skirmish_scout.test.cjs
 node skirmish_contact.test.cjs
 node skirmish.test-browser.cjs
 node skirmish_win.cjs

@@ -12,6 +12,48 @@ class FieldOrders {
     this.source = -1;
     this.batch = null;
     this.due = 0;
+    this.sighting = null;
+  }
+  // Packed red slots can change identity each tick. Remember one place,
+  // never a worker or a predicted destination. Observation costs no orders.
+  observe(s) {
+    const live = (x, y) =>
+      x >= 0 && y >= 0 && x < 3600 && y < 2400 &&
+      s[704 + 96 * Math.floor(y / 37.5) + Math.floor(x / 37.5)] === 2;
+    const x = s[31], y = s[32], nest = live(x, y);
+    let seen = 0, outward = 0, target = -1;
+    for (let i = 424; i < 552; i += 8) {
+      if (!s[i + 6] || s[i + 5] === 3 || !live(s[i], s[i + 1])) continue;
+      if (target < 0 || (s[i + 3] && !s[target + 3])) target = i;
+      if (!nest) {
+        seen++;
+        continue;
+      }
+      const dx = s[i] - x, dy = s[i + 1] - y;
+      if (dx * dx + dy * dy > 180 ** 2) continue;
+      seen++;
+      const angle = s[i + 2];
+      // Allow for the f32 angle at a perpendicular crossing.
+      if (s[i + 5] === 1 && dx * Math.cos(angle) + dy * Math.sin(angle) > 0.001) outward++;
+    }
+    if (nest || target >= 0) {
+      this.sighting = {
+        at: s[30], nest, x: nest ? x : s[target], y: nest ? y : s[target + 1],
+        text: nest
+          ? 'Red nest · ' + seen + ' seen · ' + outward + ' heading out'
+          : seen + (seen === 1 ? ' red' : ' reds') + ' in sight',
+      };
+    }
+    return target >= 0;
+  }
+  report(s) {
+    const r = this.sighting;
+    if (!r) return null;
+    const ticks = s[30] - r.at;
+    if (ticks < 0 || ticks > 15 * 30) return null;
+    if (!ticks) return r;
+    const text = (r.nest ? 'Red nest seen ' : 'Red last seen ') + Math.ceil(ticks / 30) + 's ago';
+    return { x: r.x, y: r.y, text };
   }
   cancel() {
     if (this.source < 0 && !this.batch) return false;

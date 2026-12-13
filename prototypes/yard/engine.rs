@@ -567,7 +567,9 @@ impl World {
             for (id, a) in group.ants[..group.n].iter().enumerate() {
                 let (x, y) = pixels(a.pos);
                 if side == 1 {
-                    if !s.fog.visible(x, y) {
+                    // Skirmish reports surface contacts only. Filter before
+                    // counting rivals, estimating pressure or packing slots.
+                    if (cfg!(skirmish) && a.state == 3) || !s.fog.visible(x, y) {
                         continue;
                     }
                     v[33] += 1.;
@@ -688,6 +690,40 @@ mod tests {
         }
         assert_eq!(w.sides[0].stock[i], 0);
         assert_eq!(w.sides[0].gathered, [0, 0]);
+    }
+    #[cfg(skirmish)]
+    #[test]
+    fn underground_nurse_is_private_even_under_the_rival_scout() {
+        for seat in 0..2 {
+            let mut w = World::expedition(7);
+            let enemy = 1 - seat;
+            let nest = w.sides[enemy].nest;
+            w.sides[seat].ants[0].pos = nest;
+            w.sides[enemy].food = [24, 6];
+            // Put a known patch under the entrance to exercise pressure as
+            // well as contact counts and the packed worker slots.
+            (w.sites[0].x, w.sites[0].y) = pixels(nest);
+            let mut orders = [WAIT; 2];
+            orders[enemy] = (-1, -1, 33);
+            w.step_pair(orders[0], orders[1]);
+
+            let own = w.view(enemy);
+            let seen = w.view(seat);
+            assert_eq!(own[304 + 5], 3.); // First worker is nursing.
+            assert_eq!(seen[40 + 11], 1.);
+            assert_eq!(seen[33], 6.);
+            assert_eq!(seen[40 + 13], 6.);
+            assert_eq!(&seen[424..426], &own[296..298]); // Scout retains slot zero.
+            assert_eq!(&seen[432..434], &own[312..314]); // No nurse-shaped gap.
+            assert!(
+                seen[424..472]
+                    .as_chunks::<8>()
+                    .0
+                    .iter()
+                    .all(|a| a[6] == 1. && a[5] != 3.)
+            );
+            assert!(seen[472..552].iter().all(|&v| v == 0.));
+        }
     }
     #[test]
     fn nursing_locks_one_worker_and_consumes_both_resources() {

@@ -43,6 +43,6 @@ Run from this directory. The [native study](skirmish_sparse.rs) uses `World::exp
 
 ```sh
 mkdir -p target/skirmish
-rustc --edition=2024 -O skirmish_sparse.rs -o target/skirmish/sparse
+rustc --edition=2024 --cfg skirmish -O skirmish_sparse.rs -o target/skirmish/sparse
 target/skirmish/sparse
 ```

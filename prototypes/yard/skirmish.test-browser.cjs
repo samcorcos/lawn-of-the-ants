@@ -90,6 +90,27 @@ async function check(browser) {
   const clover = sites.find((r) => initial[r + 4] && initial[r + 10] === 0);
   assert(clover, 'The opening clover is missing');
 
+  // Yard 8. First a lone surface contact, then a break in vision and
+  // finally the nest. Locating a report must never steer or reveal fog.
+  const report = () => page.locator('#alert').textContent();
+  await page.keyboard.down('d');
+  const lone = await advance(7000);
+  assert.equal(lone[31], -1);
+  assert.match(await report(), /^1 red in sight/);
+  await advance(3250);
+  assert.match(await report(), /^Red last seen/);
+  const sight = await advance(2500);
+  await page.keyboard.up('d');
+  assert(sight[31] >= 0);
+  assert.match(await report(), /^Red nest · \d+ seen · \d+ heading out/);
+  await key('Space');
+  await key('h');
+  const home = await camera();
+  assert.deepEqual(await key('r'), sight);
+  assert((await camera()).x > home.x + 900);
+  assert.deepEqual(await click('reset'), initial);
+  assert.equal(await report(), '');
+
   let previous = initial;
   for (const [direction, axis, sign] of [['w', 297, -1], ['a', 296, -1], ['s', 297, 1], ['d', 296, 1]]) {
     await page.keyboard.down(direction);

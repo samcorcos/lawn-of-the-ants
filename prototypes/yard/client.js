@@ -426,7 +426,7 @@ const yardMotion = LawnMotion.createMotionPreference();
       (tactics
         ? '<p><b>Win the yard.</b> Raise three broods and stock 70 sugar and 12 protein before red. WASD skirts known food. Click a patch to collect it. Your scout carries a load home before accepting the next trip.</p>' +
           '<p><b>Move a crew.</b> Click a working ant or press Q to cycle staffed trails. Click a different food source or its name. X recalls the selected crew. Escape cancels remaining changes. Workers finish their trips. One assignment moves every half second. Right-click food to add one worker.</p>' +
-          '<p><b>Watch red.</b> Chevrons show facing. A double mark means a rival is near stocked food on a trail you are using. A sighting does not reveal their orders.</p>' +
+          '<p><b>Watch red.</b> Chevrons show facing. A double mark means a rival is near stocked food on a trail you are using. Press R to inspect a sighting for up to 15 seconds. Trail a carrier to an entrance. Counts at the red nest cover only nearby ants in sight.</p>' +
           '<p><b>Clean view.</b> Press V to hide routes, labels and chevrons. A pale ring marks your destination. Press V again to restore the overlays.</p>'
         : '') +
         '<p><b>Explore.</b> Click open ground or steer with WASD. Drag or use arrow keys to pan. The wheel changes scale. F follows the scout. Click the field map to look ahead without revealing new ground.</p>' +
@@ -687,9 +687,12 @@ const yardMotion = LawnMotion.createMotionPreference();
       if (!s[r + 2] && old[r + 2] && s[r + 10] && s[r + 5])
         cue(name(i) + ' picked clean · Redirect workers', 'warning', 2);
     }
-    if (firstContact === null && s[33]) {
+    const contact = tactics ? tactics.observe(s) : s[33];
+    if (firstContact === null && contact) {
       firstContact = s[0];
-      cue('Red ants in sight · Watch their route', 'rival');
+      cue(tactics && s[31] < 0
+        ? 'Red spotted · Trail a loaded red to find an entrance · R to locate'
+        : 'Red ants in sight · Watch their route', 'rival');
     }
     if (old[31] < 0 && s[31] >= 0) cue('Red nest located', 'rival');
     if (!old[12] && s[12]) cue('A nurse leaves the trails', 'brood');
@@ -883,16 +886,15 @@ const yardMotion = LawnMotion.createMotionPreference();
     crewUI?.render(s);
     tactics?.update(s);
     const contest = known.find((i) => s[sites[i] + 13] > 0 && s[sites[i] + 6] > 0);
-    txt(
-      'alert',
-      planter && s[565]
-        ? 'Rival caravan in sight · Locate →'
-        : s[33]
-          ? (contest !== undefined
-              ? 'Reds at ' + name(contest)
-              : s[33] + ' red ant' + (s[33] === 1 ? '' : 's') + ' in sight') + ' · Locate →'
-          : '',
-    );
+    const report = tactics?.report(s);
+    const alert = planter && s[565]
+      ? 'Rival caravan in sight'
+      : s[33] && contest !== undefined
+        ? 'Reds at ' + name(contest)
+        : tactics
+          ? report?.text
+          : s[33] && s[33] + ' red ant' + (s[33] === 1 ? '' : 's') + ' in sight';
+    txt('alert', alert ? alert + (tactics ? ' · Locate (R)' : ' · Locate →') : '');
     txt(
       'tip',
       known.length === 1
@@ -1080,6 +1082,8 @@ const yardMotion = LawnMotion.createMotionPreference();
     else steer(x, y);
   };
   if (tactics) {
+    $('alert').title = 'Center on red or the last sighting within 15 seconds (R)';
+    $('alert').setAttribute('aria-keyshortcuts', 'R');
     $('pickCrew').onclick = () => tactics.pick(s);
     $('releaseCrew').onclick = () => tactics.order(s, -1);
     $('cleanView').onclick = () => {
@@ -1157,6 +1161,11 @@ const yardMotion = LawnMotion.createMotionPreference();
       pan(s[sites[site]], s[sites[site] + 1]);
       return;
     }
+    if (tactics) {
+      const report = tactics.report(s);
+      if (report) pan(report.x, report.y);
+      return;
+    }
     for (let r = 424; r < 552; r += 8)
       if (s[r + 6]) {
         pan(s[r], s[r + 1]);
@@ -1211,6 +1220,7 @@ const yardMotion = LawnMotion.createMotionPreference();
       e.metaKey ||
       e.altKey ||
       e.target === soundMix ||
+      (tactics && e.target === $('alert') && e.key === ' ') ||
       ((e.target === $('sound') || e.target === $('liveMap')) && e.key === ' ') ||
       (e.target.tagName === 'SELECT' && (practice || e.key.startsWith('Arrow')))
     )
@@ -1228,6 +1238,7 @@ const yardMotion = LawnMotion.createMotionPreference();
       }
     } else if (!e.repeat) {
       if (tactics && key === 'v') $('cleanView').click();
+      else if (tactics && key === 'r') $('alert').click();
       else if (tactics && key === 'q') $('pickCrew').click();
       else if (tactics && key === 'x') $('releaseCrew').click();
       else if (tactics && key === 'escape' && tactics.cancel()) dirty = true;
