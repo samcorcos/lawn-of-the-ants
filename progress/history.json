@@ -558,5 +558,44 @@
     "title": "Record where the two workers still fall short of macro photographs.",
     "pr": 24,
     "files": 1
+  },
+  {
+    "sha": "0f24b48475e00d868178382755e62b8b0555c0d7",
+    "time": 1797197418,
+    "title": "Split a crew and preview both resulting trail counts. Tested 84 timings and allocations.",
+    "pr": 20,
+    "files": 13,
+    "games": 84
+  },
+  {
+    "sha": "a96c53a7a6487e333620f71c3a931e2286a96a31",
+    "time": 1797197449,
+    "title": "Resume partial orders in the campaign and try a fifth practice decision.",
+    "pr": 26,
+    "files": 5
+  },
+  {
+    "sha": "640422859b80d9b55cb2ba758ce5ffbd05b99c37",
+    "time": 1797197661,
+    "title": "Compare worker joints under matched light and test shell maps in WebGL.",
+    "pr": 30,
+    "files": 9,
+    "art": "Two L4 portraits show narrower hip joints and less regular ridges. The waist and shell still look artificial.",
+    "graphics": "Across 12 matched WebGL views, fine shell detail left silhouettes unchanged. Contrast moved less than 2 levels out of 255 at playing distance. Keep the current shader."
+  },
+  {
+    "sha": "fd8500a623650eb93489f168e574a3d0d08b4d74",
+    "time": 1797198170,
+    "title": "On 32 tuning maps, fixed openings beat the responsive reserve. Keep shelters out of play.",
+    "pr": 83,
+    "files": 11,
+    "games": 49920
+  },
+  {
+    "sha": "3c8cb8b07224838bbde63de5e2ceca21abaf7bd4",
+    "time": 1797198248,
+    "title": "Separate playable trail orders from the two experiments still on hold.",
+    "pr": 24,
+    "files": 1
   }
 ]
