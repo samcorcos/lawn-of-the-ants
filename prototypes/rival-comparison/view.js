@@ -208,7 +208,7 @@
       ? `
         <div class="side-grid">
           ${renderSideCard('Original rival (v1)', 'Original · Partial', model.original, model.ticksPerSecond, null)}
-          ${renderSideCard('Home-only rival (comparison)', 'Home · Partial', model.home, model.ticksPerSecond, null)}
+          ${renderSideCard('Comparison section', 'Comparison · Partial', model.home, model.ticksPerSecond, null)}
         </div>`
       : '';
 

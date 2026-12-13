@@ -16,6 +16,7 @@
   const outputEl = document.getElementById('comparison-output');
 
   let activeFixtureId = null;
+  let selectionVersion = 0;
 
   /** Clears the active fixture highlight state when switching to manual/file input. */
   function clearFixtureSelection() {
@@ -52,6 +53,7 @@
   function selectFixture(fixtureId) {
     const fixture = Fixtures.getFixtureById(fixtureId);
     if (!fixture) return;
+    selectionVersion++;
     activeFixtureId = fixture.id;
     const pretty = JSON.stringify(fixture.report, null, 2);
     jsonInputEl.value = pretty;
@@ -73,11 +75,13 @@
   }
 
   compareBtnEl.addEventListener('click', () => {
+    selectionVersion++;
     clearFixtureSelection();
     renderRaw(jsonInputEl.value, 'Showing parsed JSON input from the local editor (in-memory only).');
   });
 
   clearBtnEl.addEventListener('click', () => {
+    selectionVersion++;
     clearFixtureSelection();
     jsonInputEl.value = '';
     fileInputEl.value = '';
@@ -87,6 +91,7 @@
   fileInputEl.addEventListener('change', async (event) => {
     const file = event.target.files && event.target.files[0];
     if (!file) return;
+    const myVersion = ++selectionVersion;
     clearFixtureSelection();
     if (file.size > Model.MAX_REPORT_BYTES) {
       jsonInputEl.value = '';
@@ -98,9 +103,11 @@
     }
     try {
       const text = await file.text();
+      if (myVersion !== selectionVersion) return;
       jsonInputEl.value = text;
       renderRaw(text, `Loaded local file "${file.name}" in-memory only.`);
     } catch {
+      if (myVersion !== selectionVersion) return;
       jsonInputEl.value = '';
       renderRaw('', `Could not read local file "${file.name}".`);
     }

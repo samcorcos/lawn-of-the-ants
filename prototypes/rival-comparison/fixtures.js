@@ -71,7 +71,7 @@
           result: 'rival victory',
           sugar: 24,
           protein: 6,
-          broods: 1,
+          broods: 0,
           daughterFood: 0,
         },
         comparison: {
@@ -82,7 +82,7 @@
           result: 'rival victory',
           sugar: 24,
           protein: 6,
-          broods: 1,
+          broods: 0,
           daughterFood: 0,
         },
         timing: {
@@ -133,7 +133,7 @@
           daughterFood: 88,
         },
         timing: {
-          activeTicks: 16,
+          activeTicks: 17,
           first: 30,
           last: 2820,
           longestQuietTicks: 420,
@@ -141,7 +141,7 @@
             movement: 4,
             assign: 8,
             recall: 1,
-            brood: 2,
+            brood: 3,
             expedition: 1,
           },
         },
@@ -194,7 +194,7 @@
           },
         },
         observations: [
-          { tick: 420, kind: 'route', label: 'Forager contact shifted', ticksSinceOrder: 60, ticksToNextOrder: 30 },
+          { tick: 420, kind: 'food', label: 'Plum spotted', ticksSinceOrder: 60, ticksToNextOrder: 30 },
           { tick: 900, kind: 'founding', label: 'Daughter nest opened', ticksSinceOrder: 90, ticksToNextOrder: 120 },
           { tick: 2700, kind: 'finish', label: 'Player victory reached', ticksSinceOrder: 600, ticksToNextOrder: null },
         ],
@@ -214,7 +214,7 @@
           result: 'starvation',
           sugar: 0,
           protein: 4,
-          broods: 1,
+          broods: 0,
           daughterFood: 8,
         },
         timing: {
@@ -231,8 +231,8 @@
           },
         },
         observations: [
-          { tick: 919, kind: 'founding', label: 'Daughter nest opened', ticksSinceOrder: 439, ticksToNextOrder: 1480 },
-          { tick: 1800, kind: 'risk', label: 'Empty sugar stores', ticksSinceOrder: 1320, ticksToNextOrder: 599 },
+          { tick: 919, kind: 'founding', label: 'Daughter nest opened', ticksSinceOrder: 439, ticksToNextOrder: null },
+          { tick: 1800, kind: 'risk', label: 'Empty sugar stores', ticksSinceOrder: 1320, ticksToNextOrder: null },
           { tick: 2399, kind: 'finish', label: 'Starvation', ticksSinceOrder: 1919, ticksToNextOrder: null },
         ],
       },

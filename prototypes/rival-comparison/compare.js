@@ -8,6 +8,15 @@
   'use strict';
 
   const SUPPORTED_MISSIONS = Object.freeze([4, 5]);
+  const EXPECTED_TICKS_PER_SECOND = 30;
+  const KNOWN_COMPARISON_POLICIES = Object.freeze([
+    'Home · fixed orders, no player adaptation',
+  ]);
+  const MISSION_MAX_TICKS = Object.freeze({
+    4: 240 * EXPECTED_TICKS_PER_SECOND,
+    5: 300 * EXPECTED_TICKS_PER_SECOND,
+  });
+  const BROOD_HATCH_TICKS = 12 * EXPECTED_TICKS_PER_SECOND + 1;
   const MAX_REPORT_BYTES = 200000;
   const MAX_BROODS = 3;
 
@@ -257,54 +266,96 @@
     });
   }
 
-  function validateTiming(timing) {
-    if (timing === undefined) return { status: 'absent', data: null };
-    if (!isPlainObject(timing)) return { status: 'invalid', data: null };
+  function validateTiming(timing, missingFields, reasons) {
+    if (timing === undefined) {
+      missingFields.push('timing');
+      reasons.push('Missing `timing` section from `replay_case.cjs`.');
+      return { status: 'absent', data: null };
+    }
+    if (!isPlainObject(timing)) {
+      missingFields.push('timing');
+      reasons.push('Invalid `timing` section (expected object).');
+      return { status: 'invalid', data: null };
+    }
 
-    const counts = isPlainObject(timing.counts)
-      ? {
-          movement: isNonNegativeInt(timing.counts.movement) ? timing.counts.movement : null,
-          assign: isNonNegativeInt(timing.counts.assign) ? timing.counts.assign : null,
-          recall: isNonNegativeInt(timing.counts.recall) ? timing.counts.recall : null,
-          brood: isNonNegativeInt(timing.counts.brood) ? timing.counts.brood : null,
-          expedition: isNonNegativeInt(timing.counts.expedition) ? timing.counts.expedition : null,
+    const activeTicks = isNonNegativeInt(timing.activeTicks) ? timing.activeTicks : null;
+    if (activeTicks === null) missingFields.push('timing.activeTicks');
+
+    const first = timing.first === null || isNonNegativeInt(timing.first) ? timing.first : undefined;
+    if (first === undefined) missingFields.push('timing.first');
+
+    const last = timing.last === null || isNonNegativeInt(timing.last) ? timing.last : undefined;
+    if (last === undefined) missingFields.push('timing.last');
+
+    const longestQuietTicks = isNonNegativeInt(timing.longestQuietTicks) ? timing.longestQuietTicks : null;
+    if (longestQuietTicks === null) missingFields.push('timing.longestQuietTicks');
+
+    let counts = null;
+    if (!isPlainObject(timing.counts)) {
+      missingFields.push('timing.counts');
+    } else {
+      counts = {};
+      for (const key of ['movement', 'assign', 'recall', 'brood', 'expedition']) {
+        if (isNonNegativeInt(timing.counts[key])) {
+          counts[key] = timing.counts[key];
+        } else {
+          counts[key] = null;
+          missingFields.push(`timing.counts.${key}`);
         }
-      : null;
+      }
+    }
 
     return {
       status: 'present',
       data: {
-        activeTicks: isNonNegativeInt(timing.activeTicks) ? timing.activeTicks : null,
-        first: timing.first === null || isNonNegativeInt(timing.first) ? timing.first : null,
-        last: timing.last === null || isNonNegativeInt(timing.last) ? timing.last : null,
-        longestQuietTicks: isNonNegativeInt(timing.longestQuietTicks) ? timing.longestQuietTicks : null,
+        activeTicks,
+        first: first === undefined ? null : first,
+        last: last === undefined ? null : last,
+        longestQuietTicks,
         counts,
       },
     };
   }
 
-  function validateObservations(observations) {
-    if (observations === undefined) return { status: 'absent', items: [] };
-    if (!Array.isArray(observations)) return { status: 'invalid', items: [] };
+  function validateObservations(observations, missingFields, reasons) {
+    if (observations === undefined) {
+      missingFields.push('observations');
+      reasons.push('Missing `observations` array from `replay_case.cjs`.');
+      return { status: 'absent', items: [] };
+    }
+    if (!Array.isArray(observations)) {
+      missingFields.push('observations');
+      reasons.push('Invalid `observations` field (expected array).');
+      return { status: 'invalid', items: [] };
+    }
+    if (observations.length === 0) {
+      missingFields.push('observations');
+      reasons.push('Empty `observations` array: finished `replay_case.cjs` reports always include recorded events.');
+      return { status: 'invalid', items: [] };
+    }
 
     const items = observations.map((entry) => {
       if (!isPlainObject(entry)) return null;
       const tick = isNonNegativeInt(entry.tick) ? entry.tick : null;
       const kind = typeof entry.kind === 'string' && entry.kind.trim() ? entry.kind : null;
       const label = typeof entry.label === 'string' && entry.label.trim() ? entry.label : null;
-      const ticksSinceOrder =
-        entry.ticksSinceOrder === null || isNonNegativeInt(entry.ticksSinceOrder)
-          ? entry.ticksSinceOrder
-          : null;
-      const ticksToNextOrder =
-        entry.ticksToNextOrder === null || isNonNegativeInt(entry.ticksToNextOrder)
-          ? entry.ticksToNextOrder
-          : null;
-      if (tick === null || kind === null || label === null) return null;
-      return { tick, kind, label, ticksSinceOrder, ticksToNextOrder };
+      const validSince = entry.ticksSinceOrder === null || isNonNegativeInt(entry.ticksSinceOrder);
+      const validToNext = entry.ticksToNextOrder === null || isNonNegativeInt(entry.ticksToNextOrder);
+      if (tick === null || kind === null || label === null || !validSince || !validToNext) {
+        return null;
+      }
+      return {
+        tick,
+        kind,
+        label,
+        ticksSinceOrder: entry.ticksSinceOrder,
+        ticksToNextOrder: entry.ticksToNextOrder,
+      };
     });
 
     if (items.some((item) => item === null)) {
+      missingFields.push('observations');
+      reasons.push('Invalid entry in `observations` array.');
       return { status: 'invalid', items: items.filter(Boolean) };
     }
     return { status: 'present', items };
@@ -378,33 +429,266 @@
   }
 
   /**
-   * Checks internal consistency between `v1`, `comparison`, `firstVisibleDifference`,
-   * `unusedCommandTicks`, and `replay_case.cjs --home` stopping rules.
+   * Checks internal consistency between `mission`, `v1`, `comparison`,
+   * `firstVisibleDifference`, `unusedCommandTicks`, `timing`, `observations`,
+   * and Yard engine / `replay_case.cjs --home` rules.
    */
-  function checkReportConsistency(original, home, firstVisibleDifference, unusedCommandTicks, contradictions, reasons) {
+  function checkReportConsistency(
+    mission,
+    original,
+    home,
+    firstVisibleDifference,
+    unusedCommandTicks,
+    timing,
+    observations,
+    contradictions,
+    reasons
+  ) {
+    const pushContradiction = (code, message) => {
+      if (!contradictions.includes(code)) contradictions.push(code);
+      reasons.push(message);
+    };
+
+    const maxTicks = mission !== null ? MISSION_MAX_TICKS[mission] : null;
+    for (const [label, side] of [['v1', original], ['comparison', home]]) {
+      if (!side.present) continue;
+      if (maxTicks !== null && side.tick !== null && side.tick > maxTicks) {
+        pushContradiction(
+          'horizon-exceeds-mission-limit',
+          `Contradictory horizon: \`${label}.tick\` (${side.tick}) exceeds the Yard Mission ${mission} duration (${maxTicks} ticks).`
+        );
+      }
+      if (maxTicks !== null && side.result === 'timeout' && side.tick !== null && side.tick !== maxTicks) {
+        pushContradiction(
+          'timeout-tick-mismatch',
+          `Contradictory timeout: \`${label}.result\` is \`timeout\` at tick ${side.tick}, but Mission ${mission} times out at tick ${maxTicks}.`
+        );
+      }
+      if (side.result === 'starvation' && side.sugar !== null && side.sugar !== 0) {
+        pushContradiction(
+          'starvation-with-nonzero-sugar',
+          `Contradictory starvation: \`${label}.result\` is \`starvation\`, yet \`${label}.sugar\` is ${side.sugar} instead of 0.`
+        );
+      }
+    }
+
+    if (mission === 4) {
+      if (
+        (original.present && original.daughterFood !== null && original.daughterFood > 0) ||
+        (home.present && home.daughterFood !== null && home.daughterFood > 0)
+      ) {
+        pushContradiction(
+          'mission4-daughter-deliveries',
+          'Impossible Mission 4 report: Yard Mission 4 has no daughter nest, so `daughterFood` must be 0.'
+        );
+      }
+      if (
+        observations.status === 'present' &&
+        observations.items.some((ev) => ev.kind.trim().toLowerCase() === 'founding')
+      ) {
+        pushContradiction(
+          'mission4-founding-observation',
+          'Impossible Mission 4 report: Yard Mission 4 has no daughter nest founding (`founding` observation).'
+        );
+      }
+      if (typeof firstVisibleDifference === 'number') {
+        pushContradiction(
+          'mission4-visible-divergence',
+          `Impossible Mission 4 divergence: Mission 4 has no planter expansion, so \`comparison.firstVisibleDifference\` must be \`null\` (got ${firstVisibleDifference}).`
+        );
+      }
+    }
+
+    if (timing.status === 'present' && timing.data) {
+      const t = timing.data;
+      const c = t.counts;
+      if (t.activeTicks === 0) {
+        if (t.first !== null || t.last !== null) {
+          pushContradiction(
+            'silent-run-with-order-ticks',
+            'Contradictory timing: `timing.activeTicks` is 0, so `timing.first` and `timing.last` must both be `null`.'
+          );
+        }
+        if (c && ['movement', 'assign', 'recall', 'brood', 'expedition'].some((k) => c[k] !== null && c[k] > 0)) {
+          pushContradiction(
+            'silent-run-with-nonzero-counts',
+            'Contradictory timing: `timing.activeTicks` is 0, so all `timing.counts` fields must be 0.'
+          );
+        }
+        if (original.present && original.tick !== null && t.longestQuietTicks !== null && t.longestQuietTicks !== original.tick) {
+          pushContradiction(
+            'silent-run-quiet-gap-mismatch',
+            `Contradictory timing: silent run has \`longestQuietTicks\` (${t.longestQuietTicks}) != \`v1.tick\` (${original.tick}).`
+          );
+        }
+      } else if (t.activeTicks !== null && t.activeTicks > 0) {
+        if (t.first === null || t.last === null) {
+          pushContradiction(
+            'active-run-missing-order-bounds',
+            'Contradictory timing: `timing.activeTicks` > 0 requires non-null `timing.first` and `timing.last`.'
+          );
+        } else {
+          if (t.first > t.last) {
+            pushContradiction(
+              'inverted-order-bounds',
+              `Contradictory timing: \`timing.first\` (${t.first}) is after \`timing.last\` (${t.last}).`
+            );
+          }
+          if (t.activeTicks === 1 && t.first !== t.last) {
+            pushContradiction(
+              'single-order-bounds-mismatch',
+              `Contradictory timing: \`timing.activeTicks\` is 1, so \`timing.first\` (${t.first}) must equal \`timing.last\` (${t.last}).`
+            );
+          }
+        }
+        if (c && c.movement !== null && c.assign !== null && c.recall !== null && c.brood !== null && c.expedition !== null) {
+          const actionTotal = c.assign + c.recall + c.brood + c.expedition;
+          if (c.movement > t.activeTicks || actionTotal > t.activeTicks) {
+            pushContradiction(
+              'timing-counts-exceed-active-ticks',
+              'Contradictory timing: movement or action counts exceed `timing.activeTicks`.'
+            );
+          }
+        }
+        if (unusedCommandTicks !== null && unusedCommandTicks > t.activeTicks) {
+          pushContradiction(
+            'unused-commands-exceed-active-ticks',
+            `Contradictory order count: \`comparison.unusedCommandTicks\` (${unusedCommandTicks}) exceeds \`timing.activeTicks\` (${t.activeTicks}).`
+          );
+        }
+        if (home.present && home.tick !== null && unusedCommandTicks !== null && t.last !== null) {
+          if (unusedCommandTicks === 0 && t.last >= home.tick) {
+            pushContradiction(
+              'order-after-home-cutoff-without-unused-count',
+              `Contradictory timing: \`timing.last\` (${t.last}) is at or after Home cutoff (${home.tick}), yet \`unusedCommandTicks\` is 0.`
+            );
+          } else if (unusedCommandTicks > 0 && t.last < home.tick) {
+            pushContradiction(
+              'unused-commands-without-order-after-cutoff',
+              `Contradictory timing: \`unusedCommandTicks\` is ${unusedCommandTicks}, yet \`timing.last\` (${t.last}) is before Home cutoff (${home.tick}).`
+            );
+          }
+        }
+      }
+
+      if (c && c.brood !== null) {
+        if (original.present && original.broods !== null && original.broods > c.brood) {
+          pushContradiction(
+            'broods-exceed-brood-orders',
+            `Impossible brood count: \`v1.broods\` (${original.broods}) exceeds recorded \`timing.counts.brood\` (${c.brood}).`
+          );
+        }
+        if (home.present && home.broods !== null && home.broods > c.brood) {
+          pushContradiction(
+            'broods-exceed-brood-orders',
+            `Impossible brood count: \`comparison.broods\` (${home.broods}) exceeds recorded \`timing.counts.brood\` (${c.brood}).`
+          );
+        }
+      }
+
+      if (mission === 5 && c && c.expedition === 0) {
+        if (
+          (original.present && original.daughterFood !== null && original.daughterFood > 0) ||
+          (home.present && home.daughterFood !== null && home.daughterFood > 0)
+        ) {
+          pushContradiction(
+            'daughter-deliveries-without-expedition',
+            'Impossible daughter deliveries: `daughterFood` > 0 requires at least one expedition order (`timing.counts.expedition` >= 1).'
+          );
+        }
+        if (
+          observations.status === 'present' &&
+          observations.items.some((ev) => ev.kind.trim().toLowerCase() === 'founding')
+        ) {
+          pushContradiction(
+            'founding-without-expedition',
+            'Impossible founding observation: a `founding` event requires at least one expedition order (`timing.counts.expedition` >= 1).'
+          );
+        }
+      }
+    }
+
+    const earliestOrderTick = timing.status === 'present' && timing.data && timing.data.first !== null
+      ? timing.data.first
+      : 0;
+    for (const [label, side] of [['v1', original], ['comparison', home]]) {
+      if (!side.present || side.broods === null || side.broods === 0 || side.tick === null) continue;
+      const minHatchTick = earliestOrderTick + side.broods * BROOD_HATCH_TICKS;
+      if (side.tick < minHatchTick) {
+        pushContradiction(
+          'broods-exceed-time-capacity',
+          `Impossible brood timing: \`${label}.broods\` (${side.broods}) cannot hatch by tick ${side.tick} (requires at least tick ${minHatchTick}).`
+        );
+      }
+    }
+
+    if (observations.status === 'present') {
+      if (original.present && original.tick !== null && observations.items.some((ev) => ev.tick > original.tick)) {
+        pushContradiction(
+          'observation-after-original-horizon',
+          `Contradictory observations: an event occurs after \`v1.tick\` (${original.tick}).`
+        );
+      }
+      if (timing.status === 'present' && timing.data && timing.data.activeTicks !== null) {
+        const t = timing.data;
+        if (t.activeTicks === 0) {
+          if (observations.items.some((ev) => ev.ticksSinceOrder !== null || ev.ticksToNextOrder !== null)) {
+            pushContradiction(
+              'observation-order-distance-in-silent-run',
+              'Contradictory observations: silent run (`activeTicks: 0`) must have `null` order distances.'
+            );
+          }
+        } else if (t.first !== null && t.last !== null) {
+          for (const ev of observations.items) {
+            if (ev.tick <= t.first && ev.ticksSinceOrder !== null) {
+              pushContradiction(
+                'observation-order-distance-mismatch',
+                `Contradictory observation at tick ${ev.tick}: \`ticksSinceOrder\` must be \`null\` on or before \`timing.first\` (${t.first}).`
+              );
+              break;
+            }
+            if (ev.tick > t.first && (ev.ticksSinceOrder === null || ev.tick - ev.ticksSinceOrder < t.first)) {
+              pushContradiction(
+                'observation-order-distance-mismatch',
+                `Contradictory observation at tick ${ev.tick}: \`ticksSinceOrder\` is inconsistent with \`timing.first\` (${t.first}).`
+              );
+              break;
+            }
+            if (ev.tick > t.last && (ev.ticksToNextOrder !== null || ev.ticksSinceOrder !== ev.tick - t.last)) {
+              pushContradiction(
+                'observation-order-distance-mismatch',
+                `Contradictory observation at tick ${ev.tick}: order distances after \`timing.last\` (${t.last}) must have \`ticksToNextOrder: null\` and \`ticksSinceOrder: ${ev.tick - t.last}\`.`
+              );
+              break;
+            }
+          }
+        }
+      }
+    }
+
     if (!original.present || !home.present) return;
 
     if (original.result === 'unfinished') {
-      contradictions.push('unfinished-original');
-      reasons.push(
+      pushContradiction(
+        'unfinished-original',
         'Contradictory report: original (`v1`) result is `unfinished`, but `replay_case.cjs` only accepts finished replays.'
       );
     }
 
     if (original.tick !== null && home.tick !== null) {
       if (home.tick > original.tick) {
-        contradictions.push('home-horizon-exceeds-original');
-        reasons.push(
+        pushContradiction(
+          'home-horizon-exceeds-original',
           `Incoherent horizons: Home tick (${home.tick}) is after original tick (${original.tick}), which \`replay_case.cjs --home\` cannot produce because it stops on or before the original cutoff.`
         );
       } else if (home.tick < original.tick && home.result === 'unfinished') {
-        contradictions.push('unfinished-before-cutoff');
-        reasons.push(
+        pushContradiction(
+          'unfinished-before-cutoff',
           `Contradictory outcome: Home stopped early at tick ${home.tick} (before original tick ${original.tick}) while still \`unfinished\`.`
         );
       } else if (home.tick === original.tick && unusedCommandTicks !== null && unusedCommandTicks > 0) {
-        contradictions.push('unused-commands-at-equal-horizon');
-        reasons.push(
+        pushContradiction(
+          'unused-commands-at-equal-horizon',
           `Contradictory order count: \`comparison.unusedCommandTicks\` is ${unusedCommandTicks}, but Home ran through the full original horizon (tick ${original.tick}).`
         );
       }
@@ -420,27 +704,27 @@
         }
       }
       if (differing.length > 0) {
-        contradictions.push('null-divergence-with-unequal-finals');
-        reasons.push(
+        pushContradiction(
+          'null-divergence-with-unequal-finals',
           `Contradictory observation data: \`comparison.firstVisibleDifference\` is \`null\` (identical observations throughout), yet \`v1\` and \`comparison\` disagree on: ${differing.join(', ')}.`
         );
       }
     } else if (typeof firstVisibleDifference === 'number') {
       if (firstVisibleDifference === 0) {
-        contradictions.push('zero-divergence-tick');
-        reasons.push(
+        pushContradiction(
+          'zero-divergence-tick',
           'Contradictory observation data: `comparison.firstVisibleDifference` cannot be tick 0 because divergence is checked after each simulation step (earliest tick 1).'
         );
       }
       if (home.tick !== null && firstVisibleDifference > home.tick) {
-        contradictions.push('divergence-after-home-horizon');
-        reasons.push(
+        pushContradiction(
+          'divergence-after-home-horizon',
           `Contradictory observation data: \`comparison.firstVisibleDifference\` (${firstVisibleDifference}) is after Home ended (tick ${home.tick}).`
         );
       }
       if (original.tick !== null && firstVisibleDifference > original.tick) {
-        contradictions.push('divergence-after-original-horizon');
-        reasons.push(
+        pushContradiction(
+          'divergence-after-original-horizon',
           `Contradictory observation data: \`comparison.firstVisibleDifference\` (${firstVisibleDifference}) is after original ended (tick ${original.tick}).`
         );
       }
@@ -511,11 +795,16 @@
     }
 
     const ticksPerSecond =
-      isFiniteNumber(report.ticksPerSecond) && report.ticksPerSecond > 0
-        ? report.ticksPerSecond
+      report.ticksPerSecond === EXPECTED_TICKS_PER_SECOND
+        ? EXPECTED_TICKS_PER_SECOND
         : null;
-    if (report.ticksPerSecond !== undefined && ticksPerSecond === null) {
-      reasons.push('`ticksPerSecond` is invalid; displaying ticks without seconds conversion.');
+    if (ticksPerSecond === null) {
+      missingFields.push('ticksPerSecond');
+      reasons.push(
+        report.ticksPerSecond === undefined
+          ? 'Missing `ticksPerSecond` (expected `30` from `replay_case.cjs`).'
+          : `Unsupported \`ticksPerSecond\` (${safeDescribeValue(report.ticksPerSecond)}): \`replay_case.cjs\` records at 30 Hz.`
+      );
     }
 
     const original = validateScoreSection(report.v1, 'v1', missingFields, invalidDetails);
@@ -549,16 +838,26 @@
         reasons.push('Missing or invalid `comparison.unusedCommandTicks`.');
       }
 
-      if (typeof report.comparison.policy === 'string' && report.comparison.policy.trim()) {
-        policy = report.comparison.policy.trim();
-      } else {
+      if (typeof report.comparison.policy !== 'string' || !report.comparison.policy.trim()) {
         missingFields.push('comparison.policy');
-        reasons.push('Missing or invalid `comparison.policy` (expected non-empty policy label).');
+        reasons.push('Missing or invalid `comparison.policy` (expected `Home · fixed orders, no player adaptation`).');
+      } else if (!KNOWN_COMPARISON_POLICIES.includes(report.comparison.policy)) {
+        missingFields.push('comparison.policy');
+        reasons.push(
+          `Unknown \`comparison.policy\` (${safeDescribeValue(report.comparison.policy)}): only \`${KNOWN_COMPARISON_POLICIES[0]}\` from \`replay_case.cjs --home\` is supported.`
+        );
+      } else {
+        policy = report.comparison.policy;
       }
     }
 
-    if (missingFields.some((f) => f.startsWith('v1.') || f.startsWith('comparison.'))) {
-      const fieldList = missingFields.filter((f) => f.startsWith('v1.') || f.startsWith('comparison.'));
+    const timing = validateTiming(report.timing, missingFields, reasons);
+    const observations = validateObservations(report.observations, missingFields, reasons);
+
+    if (missingFields.some((f) => f.startsWith('v1.') || f.startsWith('comparison.') || f.startsWith('timing.'))) {
+      const fieldList = missingFields.filter(
+        (f) => f.startsWith('v1.') || f.startsWith('comparison.') || f.startsWith('timing.')
+      );
       reasons.push(`Missing or invalid required report fields: ${fieldList.join(', ')}.`);
     }
     for (const detail of invalidDetails) {
@@ -566,10 +865,13 @@
     }
 
     checkReportConsistency(
+      missionValid ? report.mission : null,
       original,
       home,
       firstVisibleDifference,
       unusedCommandTicks,
+      timing,
+      observations,
       contradictions,
       reasons
     );
@@ -583,8 +885,6 @@
     }
 
     const deltas = original.present && home.present ? computeMetricDeltas(original, home) : [];
-    const timing = validateTiming(report.timing);
-    const observations = validateObservations(report.observations);
 
     const schemaValid = missingFields.length === 0 && missionValid && reportedVerified;
     const internallyConsistent = contradictions.length === 0;
@@ -659,6 +959,10 @@
 
   return {
     SUPPORTED_MISSIONS,
+    EXPECTED_TICKS_PER_SECOND,
+    KNOWN_COMPARISON_POLICIES,
+    MISSION_MAX_TICKS,
+    BROOD_HATCH_TICKS,
     MAX_REPORT_BYTES,
     MAX_BROODS,
     RESULT_META,
