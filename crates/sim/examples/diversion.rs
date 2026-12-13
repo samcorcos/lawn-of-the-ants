@@ -55,3 +55,31 @@ fn main() {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_warning_expires_after_shortcut_recovers() {
+        let mut pilot = Confirm::default();
+        let mut miss = View::default();
+        miss.last.empty = 3;
+        let mut hit = View::default();
+        hit.last.shortcut = 3;
+        assert_eq!(pilot.decide(miss), Order::FollowTrail);
+        assert_eq!(pilot.decide(hit), Order::FollowTrail);
+        assert_eq!(pilot.decide(miss), Order::FollowTrail);
+        assert_eq!(pilot.decide(View::default()), Order::FollowTrail);
+        assert_eq!(pilot.decide(miss), Order::Divert);
+    }
+
+    #[test]
+    fn replay_same_start_with_different_endings() {
+        // (immediate, confirmed). Neither controller sees the duration.
+        assert_eq!(compare(Memory::Long, 40, 0), (228, 228));
+        assert_eq!(compare(Memory::Long, 40, 1), (213, 225));
+        assert_eq!(compare(Memory::Long, 40, 12), (201, 198));
+        assert_eq!(compare(Memory::Long, 40, 30), (180, 183));
+    }
+}
