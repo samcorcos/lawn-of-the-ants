@@ -31,7 +31,7 @@ python3 assets/food/larva/check.py
 
 Observed results:
 
-- **Light (`#ffffff`) and dark (`#121613`) edge compositing:** Across `1743` semi-transparent edge pixels, both `dark_halo_overshoot` (over `#121613` vs. `5×5` interior opaque neighbors) and `light_fringe_undershoot` (over `#ffffff`) measured `0.00`.
+- **Light (`#ffffff`, RGB `255,255,255`) and dark (`#121613`, RGB `18,22,19`) edge compositing:** Across `1743` semi-transparent edge pixels, both `dark_halo_overshoot` (over `#121613` vs. `5×5` interior opaque neighbors) and `light_fringe_undershoot` (over `#ffffff`) measured `0.00`.
 - **Color & luminance restraint:** Mean opaque (`alpha >= 220`) RGB `(116, 136, 85)`, relative luminance `128.0` (muted olive-leaf green rather than high-saturation lime).
 - **Reduced-scale & zoom silhouette checks** (`alpha` box-averaged down at `>= 0.35` coverage):
   - `115%` tile (`304×304`): `6468` opaque px (`7.00%`), span `109 × 104` px (`94.7 × 90.3` world), bbox fill `0.571`
@@ -44,6 +44,8 @@ Observed results:
 
 - **Author:** `gemini` family (Issue #93).
 - **Exact tool used:** Built-in `image-generator` subagent powered by Google **Nano Banana 3** (generating a `1024 × 1024` native RGBA overhead cutout of a curled caterpillar), followed by a dependency-free Python 3 script for single-component cleanup (`alpha >= 16` + 2-px AA border), edge de-haloing and luminance clamping against `5×5` interior opaque pixels, premultiplied 3×3 supersampled centering/resampling to `594 × 594` RGBA PNG (`95.11 × 90.67` world units), and a subtle body-only hue shift toward muted leaf green while preserving the brown head capsule. No external assets, third-party media, paid API batching, subscription changes, or external uploads were used.
+- **Scope of human editing:** None — zero manual/human pixel editing, retouching, overpainting, or external image-editor modifications were performed. All post-generation adjustments were automated by the Python 3 script noted above; no private prompts or credentials are committed.
+- **Third-party notices ([THIRD_PARTY_NOTICES.md](../../../THIRD_PARTY_NOTICES.md)):** None required. No third-party media, reference photos, external assets, or external crate/package dependencies are bundled, referenced, or required by `assets/food/larva/` (`check.py` uses Python 3 standard library only).
 - **Exclusions verified:** No dirt, ground shadow, ants, icons, text, or annotations.
 - **Reuse terms:** Original project creative asset reserved under [LICENSE-ART](../../../LICENSE-ART) (Copyright 2026 Sam Corcos; all rights reserved). Cleared for repository display and personal noncommercial building, testing, and development of `samcorcos/lawn-of-the-ants`.
 

@@ -4,8 +4,9 @@
 Verifies 594x594 8-bit RGBA format, zero leaked RGB on transparent pixels,
 single connected component, world-unit footprint under 100 world units
 (594 px = 264 world units -> 2.25 px / world unit), clear alpha padding,
-light/dark/tan-soil edge compositing (no halo overshoot), open transparent
-south approach corridor, and reduced-scale silhouette checks (33% and 115%).
+light (#ffffff, RGB 255,255,255) and dark (#121613, RGB 18,22,19) edge compositing
+(no halo overshoot), open transparent south approach corridor, and reduced-scale
+silhouette checks (115% tile 304px, far-atlas 198px, 33% tile 87px, 64x64, 32x32).
 """
 
 from __future__ import annotations
@@ -24,6 +25,8 @@ MAX_FOOTPRINT_WORLD = 100.0
 PROCEDURAL_CATERPILLAR_DIAMETER_WORLD = 116.0  # 2 * (39 + 19) in objects.js:387-389
 ASSETS_DIR = pathlib.Path(__file__).resolve().parent
 SPRITE_FILE = "larva-curled.png"
+LIGHT_BG_RGB = (255, 255, 255)  # #ffffff
+DARK_BG_RGB = (18, 22, 19)  # #121613
 
 
 def decode_rgba(path: pathlib.Path) -> tuple[int, int, bytearray]:
@@ -198,10 +201,14 @@ def main() -> int:
                         q.append(nb)
     assert comps == 1, f"Expected 1 connected component, got {comps}"
 
-    # Light (#ffffff) and dark (#121613) edge halo check
+    # Light (#ffffff / RGB 255,255,255) and dark (#121613 / RGB 18,22,19) edge halo check
     dark_overshoot = 0.0
     light_undershoot = 0.0
     edge_px = 0
+    lr, lg, lb = LIGHT_BG_RGB
+    dr, dg, db = DARK_BG_RGB
+    dark_bg_lum = rel_lum(dr, dg, db)
+    light_bg_lum = rel_lum(lr, lg, lb)
     for y in range(h):
         for x in range(w):
             i = (y * w + x) * 4
@@ -222,10 +229,10 @@ def main() -> int:
             lo, hi = min(nbr_lums), max(nbr_lums)
             af = a / 255.0
             r, g, b = buf[i], buf[i + 1], buf[i + 2]
-            dark_l = rel_lum(r * af + 18 * (1 - af), g * af + 22 * (1 - af), b * af + 19 * (1 - af))
-            light_l = rel_lum(r * af + 255 * (1 - af), g * af + 255 * (1 - af), b * af + 255 * (1 - af))
-            dark_overshoot = max(dark_overshoot, dark_l - max(hi, rel_lum(18, 22, 19)))
-            light_undershoot = max(light_undershoot, min(lo, 255.0) - light_l)
+            dark_l = rel_lum(r * af + dr * (1 - af), g * af + dg * (1 - af), b * af + db * (1 - af))
+            light_l = rel_lum(r * af + lr * (1 - af), g * af + lg * (1 - af), b * af + lb * (1 - af))
+            dark_overshoot = max(dark_overshoot, dark_l - max(hi, dark_bg_lum))
+            light_undershoot = max(light_undershoot, min(lo, light_bg_lum) - light_l)
 
     assert dark_overshoot <= 2.0 and light_undershoot <= 2.0, (
         f"Edge halo detected: dark_overshoot={dark_overshoot:.2f}, light_undershoot={light_undershoot:.2f}"
@@ -287,7 +294,8 @@ def main() -> int:
         f"arch_center_fill(top={top_center_fill:.3f}, bottom={bot_center_fill:.3f})"
     )
     print(
-        f"  edges={edge_px} px | dark_halo_overshoot={dark_overshoot:.2f} | "
+        f"  edges={edge_px} px (light=#ffffff, dark=#121613) | "
+        f"dark_halo_overshoot={dark_overshoot:.2f} | "
         f"light_fringe_undershoot={light_undershoot:.2f} | "
         f"mean_rgb=({mean_rgb[0]:.0f},{mean_rgb[1]:.0f},{mean_rgb[2]:.0f}) lum={mean_lum:.1f}"
     )
@@ -304,7 +312,10 @@ def main() -> int:
             f"bbox_fill={st['bbox_fill']:.3f}"
         )
 
-    print("PASS: all bounds, open south approach, edge compositing, and reduced-silhouette checks passed.")
+    print(
+        "PASS: all bounds, open south approach, light/dark (#ffffff/#121613) edge compositing, "
+        "and reduced-silhouette checks passed."
+    )
     return 0
 
 
