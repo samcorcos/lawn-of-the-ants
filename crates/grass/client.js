@@ -215,7 +215,7 @@
     show(
       'Field guide',
       'Grassland   /   How to play',
-      '<p><b>Read the trails.</b> Red ↗ counts ants approaching or waiting at food. Returning carriers are excluded. Select a working trail with Q or click a worker. Choose a trail you have opened with 1–4 or click food to move the whole party. X recalls it. Esc cancels remaining orders. Workers finish their trips first.</p>' +
+      '<p><b>Read the trails.</b> Red ↗ counts ants approaching or waiting at food. Returning carriers are excluded. Select a working trail with Q or click a worker. Choose how many to move with [ and ] or the count buttons. Hover over an open trail to preview the change. Click or press 1–4 to send them, or X to recall that many. Esc cancels remaining orders. Workers finish their trips first.</p>' +
       '<p><b>Scout.</b> Hold WASD to walk past food. Click anywhere to move, or choose food with a click or 1–4 to lead a trail. If your scout is carrying food, the next order waits until it gets home.</p>' +
         '<p><b>Recruit.</b> Your first delivery calls up to two followers. Use + and − to set the size of each party. If no worker is free, + transfers one from the largest other party. Trips already underway finish first.</p>' +
         '<p><b>Set a fallback.</b> After a discovery, pick a trail under “When food runs out”. One worker per second switches from a depleted insect or plum while that trail has food. Leave workers in place to claim a refill sooner.</p>' +
@@ -396,6 +396,17 @@
     if (parties.order(s, i)) return;
     scout(i);
   }
+  let aim = -1, pointer = null;
+  function preview(i, point = null) {
+    aim = i;
+    pointer = point;
+    if (parties.source >= 0) dirty = true;
+  }
+  function adjust(delta) {
+    if (parties.adjust(s, delta)) dirty = true;
+  }
+  $('crewFewer').onclick = () => adjust(-1);
+  $('crewMore').onclick = () => adjust(1);
   $('pickParty').onclick = () => parties.pick(s);
   $('recallParty').onclick = () => parties.order(s, -1);
   for (const [i, name] of sources.entries()) {
@@ -429,6 +440,8 @@
       '">+</button>';
     $('assign').append(row);
     $('lead' + i).onclick = () => chooseFood(i);
+    $('lead' + i).onpointerenter = $('lead' + i).onfocus = () => preview(i);
+    $('lead' + i).onpointerleave = $('lead' + i).onblur = () => preview(-1);
     $('minus' + i).onclick = () => enqueue(5 + i);
     $('plus' + i).onclick = () => enqueue(1 + i);
   }
@@ -509,7 +522,29 @@
               ? 'Need ' + short + ' more protein including brood'
               : 'Protein secured · Keep bringing sugar',
     );
-    const choosing = parties.source >= 0;
+    const portion = parties.portion(s);
+    const choosing = !!portion;
+    let note = '';
+    $('crewSize').hidden = !choosing;
+    txt('pickParty', choosing ? 'Trail (Q)' : 'Select trail (Q)');
+    if (portion) {
+      const { id, count, total } = portion;
+      txt('crewCount', count + ' / ' + total);
+      $('crewFewer').disabled = count === 1;
+      $('crewMore').disabled = count === total;
+      if (pointer) aim = foodUnder(pointer).i;
+      const source = sources[id];
+      if (aim === id) note = source + ' selected · Click again to cancel';
+      else if (aim < 0) note = source + ' selected · ' + (total - count) +
+        (total - count === 1 ? ' stays' : ' stay') + ' · [ ] resize · 1–4 send';
+      else if (!parties.available(s, aim)) note = sources[aim] +
+        (s[sites[aim] + 4] ? ' is empty · Choose another trail' : ' needs a scout delivery first');
+      else {
+        const there = s[sites[aim] + 5];
+        note = source + ' ' + total + '→' + (total - count) + '  /  ' + sources[aim] +
+          ' ' + there + '→' + (there + count) + ' · Click to send';
+      }
+    }
     $('pickParty').setAttribute('aria-pressed', String(choosing));
     $('pickParty').disabled = !sites.some((r) => s[r + 5]);
     $('recallParty').disabled = !choosing;
@@ -522,6 +557,8 @@
       const note = incoming[i] + ' red heading to ' + sources[i];
       $('incoming' + i).title = note;
       $('lead' + i).parentElement.classList.toggle('picked', parties.source === i);
+      $('lead' + i).parentElement.classList.toggle('receiving',
+        choosing && aim === i && i !== parties.source && parties.available(s, i));
       $('lead' + i).setAttribute('aria-label', (choosing ? 'Transfer to ' : 'Scout ') + sources[i] +
         ' · ' + note + ' · ' + count + ' assigned');
       txt('load' + i, s[r + 2] ? '+' + Math.min(s[r + 2], s[r + 7]) : '—');
@@ -534,7 +571,7 @@
     txt(
       'orderHelp',
       choosing
-        ? sources[parties.source] + ' selected · 1–4 or click an open trail · Esc to cancel'
+        ? note
         : parties.batch
           ? parties.describe() + ' · One worker per ½ second · Esc to stop'
           : $('fallback').value !== '-1'
@@ -825,13 +862,19 @@
     if (run && running) saveView();
     requestAnimationFrame(frame);
   }
-  c.onpointerdown = (e) => {
-    if (e.button !== 0) return;
+  function foodUnder(e) {
     const rect = c.getBoundingClientRect(),
       x = left + ((e.clientX - rect.left) * 1200) / rect.width / zoom,
       y = top + ((e.clientY - rect.top) * 800) / rect.height / zoom;
     let i = tactical ? tactical.hit(x, y, zoom) : labelHit(x, y, zoom);
     if (i < 0) i = sites.findIndex((r) => Math.hypot(x - s[r], y - s[r + 1]) <= 80);
+    return { x, y, i };
+  }
+  c.onpointermove = (e) => preview(-1, { clientX: e.clientX, clientY: e.clientY });
+  c.onpointerleave = () => preview(-1);
+  c.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    const { x, y, i } = foodUnder(e);
     if (i >= 0 && parties.order(s, i)) return;
     if (i < 0) {
       const route = parties.hit(visible, x, y, zoom);
@@ -904,11 +947,13 @@
       e.preventDefault();
       return;
     }
-    if (key === ' ' && ['liveMap', 'pickParty', 'recallParty'].includes(e.target.id)) return;
+    if (key === ' ' && ['liveMap', 'pickParty', 'recallParty', 'crewFewer', 'crewMore'].includes(e.target.id)) return;
     if (tactical && key === ' ' && ['marks', 'routeView'].includes(e.target.id)) return;
     if (key === 'm' && $('liveMap') && e.target.tagName !== 'SELECT') $('liveMap').click();
     else if (tactical && key === 'r') $('routeView').click();
     else if (key === 'q' && e.target.tagName !== 'SELECT') $('pickParty').click();
+    else if ((key === '[' || key === ']') && parties.source >= 0 && e.target.tagName !== 'SELECT')
+      adjust(key === '[' ? -1 : 1);
     else if (key === 'x' && e.target.tagName !== 'SELECT') parties.order(s, -1);
     else if (key === 'escape' && parties.cancel()) dirty = true;
     else if (/^[1-4]$/.test(key)) chooseFood(Number(key) - 1);
@@ -940,7 +985,7 @@
       fallback: Number($('fallback').value),
       order: order && [...order],
       queued: [...queued],
-      parties: parties.save(),
+      parties: parties.save(s),
       nextTransfer,
       transfer: transfer && { ...transfer },
       acc,

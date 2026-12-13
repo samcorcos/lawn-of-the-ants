@@ -27,6 +27,8 @@ In the [red worker photo](https://commons.wikimedia.org/wiki/File:Myrmica_rubra_
 
 At scout distance the earlier soft black patch followed the abdomen like an extra body segment. The mesh now casts its own shadow with a smaller contact patch. It projects at 78% of the full height to keep the shadow close at this scale. The red head and abdomen are darker. A cool sky reflection remains when a leaf blocks the sun.
 
+Each foot has a short soft shadow between the ankle and toe. This shadow stays under the foot as it turns and fades as it lifts. The existing shadow pass draws all six patches, so adding them costs twelve triangles per visible worker and no extra draw calls. This approximates contact on a flat surface. Feet still cannot follow individual soil grains.
+
 Blender traces the fixed sun from six scene units above the floor, mounds and pot. Run the following command from this folder and inspect `target/sunlight.r8` before replacing the runtime copy. It contains 300 × 200 unsigned bytes in screen order. Each texel averages 16 rays. Both passes sample the same location on the ant. Depletable food is excluded. The backyard uses its own terrain and receives no meadow shading.
 
 ```sh
@@ -46,11 +48,12 @@ Antennae reach at different times, pause, and turn slightly toward nearby visibl
 ```sh
 node anatomy.cjs
 node antennae.cjs
+node support.cjs --metal
 node sunlight.cjs --metal
 node cuticle.cjs --metal
 ```
 
-The light test checks pan stability and the neutral fallback. The last test draws fixed poses over sunny ground and shade at two magnifications, with empty jaws and two kinds of cargo. Optionally supply another local swarm.js as the first argument for a comparison. The generated plate goes to the Grass target directory. Pixel contrast cannot validate identification by people. Black workers can still disappear against dark soil. The light map is fixed. Wind and moving leaf shadows remain open.
+The support test renders both worker profiles at 1× and 2.25× with and without the six foot patches. It checks for added opacity around planted feet and its disappearance at peak lift. The light test checks pan stability and the neutral fallback. The last test draws fixed poses over sunny ground and shade at two magnifications, with empty jaws and two kinds of cargo. Optionally supply another local swarm.js as the first argument for a comparison. The generated plate goes to the Grass target directory. Pixel contrast cannot validate identification by people. Black workers can still disappear against dark soil. The light map is fixed. Wind and moving leaf shadows remain open.
 
 ## Verify actual play
 

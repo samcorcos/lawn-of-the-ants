@@ -312,6 +312,16 @@
     }
     #partyHead button {font-size: 12px; padding: 5px 7px; border-radius: 6px}
     #partyHead #recallParty {margin-right: auto}
+    #partyHead:has(#crewSize:not([hidden])) {gap: 2px}
+    #partyHead:has(#crewSize:not([hidden])) #free {display: none}
+    #crewSize {display: flex; align-items: center; gap: 2px; margin: 0 auto}
+    #crewCount {color: var(--honey); font-size: 12px; font-weight: 650; min-width: 33px;
+      text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap}
+    #partyHead #crewSize button {min-width: 25px; padding: 4px 5px; font-size: 14px}
+    .row.receiving {box-shadow: inset 3px 0 var(--mint); background: #84f0c00a}
+    .row.receiving .name {padding-left: 6px}
+    .row.receiving .worker {color: var(--mint)}
+    .row.picked .worker {color: var(--honey)}
     #pickParty[aria-pressed="true"] {background: var(--honey); color: #14281e}
     .row.picked {box-shadow: inset 3px 0 var(--honey); background: #ffcf7410}
     .row.picked .name {padding-left: 6px}
@@ -665,6 +675,11 @@
         <section>
           <div class="between" id="partyHead">
             <button id="pickParty" aria-keyshortcuts="Q" aria-pressed="false">Select trail (Q)</button>
+            <span id="crewSize" role="group" aria-label="Workers to move" hidden>
+              <button id="crewFewer" aria-label="Move one fewer worker" aria-keyshortcuts="[" title="Move one fewer ([)">−</button>
+              <span id="crewCount" aria-live="polite"></span>
+              <button id="crewMore" aria-label="Move one more worker" aria-keyshortcuts="]" title="Move one more (])">+</button>
+            </span>
             <button id="recallParty" aria-keyshortcuts="X" disabled>Recall (X)</button>
             <span id="free" class="mint"></span>
           </div>

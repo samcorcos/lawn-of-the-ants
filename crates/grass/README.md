@@ -24,11 +24,11 @@ Open `target/grass.html` in a desktop browser. The file includes the Rust simula
 
 ## Read and move a party
 
-The red arrow counts ants approaching or waiting for that food, including the red scout. The field labels include returning workers and exclude the scout. Press **Q** to cycle staffed trails or click a working ant between patches. Gold rings mark the selected party. Choose another established trail by name, number or click. **X** recalls the selected crew and **Esc** cancels any remaining changes. The campaign restores unfinished changes on reload.
+The red arrow counts ants approaching or waiting for that food, including the red scout. The field labels include returning workers and exclude the scout. Press **Q** to cycle staffed trails or click a working ant between patches. Gold rings mark the selected party. Use **[** and **]** or the size buttons to choose how many workers to move. Hover over another trail or food row to preview the new sizes. Choose the destination by name, number or click. **X** recalls the selected crew and **Esc** cancels any remaining changes. The campaign restores unfinished changes on reload.
 
 Transfers use ordinary assignment controls, one worker per half second. If a nurse or a new discovery takes the vacancy, the transfer stops. Click **+** or **−** to take over. A loaded worker still delivers to its original trail. Selecting a party suspends empty-trail automation until the selection or transfer ends. Use **Space** to plan.
 
-Run `node --test steer.test.cjs parties.test.cjs` after the standard build. The [contested pickup study](counterplay.md) found a narrow reversal that a fixed script bypassed. Do not use this as evidence that responding to red is necessary.
+Run `node --test steer.test.cjs parties.test.cjs portion.test.cjs` after the standard build. Run `node portion.cjs target/grass.html target/tactical.html` after building both views to compare partial transfers with manual orders, including deliveries already in transit. The [contested pickup study](counterplay.md) found a narrow reversal that a fixed script bypassed. Do not use this as evidence that responding to red is necessary.
 
 ## Win the patch
 

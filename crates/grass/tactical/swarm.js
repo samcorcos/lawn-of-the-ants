@@ -24,7 +24,16 @@ function createSwarm(canvas, sunlight) {
       mat2 rotate = mat2(origin.z, origin.w, -origin.w, origin.z);
       vec3 p = point, n = normal;
       int link = int(part.y);
-      if (link > 0) {
+      if (part.x == 9.) {
+        // A soft patch under the tarsus, aligned from ankle to toe. These
+        // quads live only in the shadow pass. No offset from the sun.
+        vec3 ankle = readAt(link).xyz, toe = readAt(link+2).xyz;
+        vec2 axis = toe.xy - ankle.xy;
+        vec2 side = normalize(vec2(-axis.y, axis.x));
+        float radius = .11 + .08 / camera.z;
+        p = vec3(mix(ankle.xy, toe.xy, .5 + .75*point.x) + side*radius*point.y, 0.);
+        local = vec3(point.xy, toe.z);
+      } else if (link > 0) {
         vec3 a = readAt(link).xyz, b = readAt(link+1).xyz;
         vec3 axis = b-a;
         float invLength = inversesqrt(dot(axis, axis));
@@ -48,15 +57,15 @@ function createSwarm(canvas, sunlight) {
         }
         p = vec3(1.881, 0., .71) + p * style.z;
       }
-      local = p;
+      if (part.x != 9.) local = p;
       N = vec3(rotate * n.xy, n.z);
       const vec2 offset = vec2(-.956, 1.);
       vec2 where = rotate * p.xy;
       // Sample the caster, not its displaced shadow. The two passes must
       // meet the same edge of a blade of grass, even while the camera pans.
       ground = (origin.xy + 6. * where) / vec2(1200., 800.);
-      // Compress the height for a less detached shadow at tactical scale.
-      if (shadowPass) where += offset * (.78 * p.z);
+      // Ease the soft body contact patch toward the projected silhouette.
+      if (shadowPass) where += offset * (part.x == 8. ? .18 : .78 * p.z);
       vec2 screen = ((origin.xy + 6. * where) - camera.xy) * camera.z;
       gl_Position = vec4(screen / vec2(600., -400.) + vec2(-1., 1.), .85 - p.z * .76, 1.);
     }`;
@@ -80,14 +89,24 @@ function createSwarm(canvas, sunlight) {
         // projected geometry. MAX blending avoids darkening through every limb.
         float facing = abs(dot(normalize(N), normalize(vec3(.65,-.68,.68))));
         float a = (.15 + .205*smoothstep(.0, .65, facing)) * direct;
-        if (part == 4) a += .23*(1.-smoothstep(.02,.36,local.z));
+        // Thin elevated limbs cast a fainter shadow than grounded legs.
+        if (part == 4) {
+          a *= 1. - .24 * smoothstep(.21,1.22,local.z);
+          a += .23 * (1. - smoothstep(.02,.36,local.z));
+        }
+        if (part == 9) {
+          // Fade with the swing, leaving the ordinary cast shadow in flight.
+          float contact = 1. - smoothstep(.015,.18,local.z);
+          float weight = max(0., 1. - dot(local.xy, local.xy));
+          a = .49 * contact * weight * weight;
+        }
         if (part == 8) {
           // Keep a soft, tight contact patch directly under the body. The
           // cast silhouette comes only from the articulated meshes.
           float rear = info.y > .5 ? 1.88 : 1.47;
           float contact = max(blob(local.xy+vec2(rear,0.),vec2(.96,.59)),
                               blob(local.xy-vec2(.66,0.),vec2(1.26,.52)));
-          a = .235*contact;
+          a = .298*contact;
         }
         color = vec4(.125,.061,.032,1.) * a;
         return;
@@ -360,7 +379,7 @@ function createSwarm(canvas, sunlight) {
     ]);
   }
   // Head capsules, trunks, rigged limbs and cargo share vertices. Each contiguous
-  // index range ends with its shadow-only quad.
+  // index range ends with shadow-only body and tarsal contact quads.
   const shared = indices.splice(0), quad = vertices.length / 8;
   for (const [x, y] of [
     [-4, -3],
@@ -369,10 +388,17 @@ function createSwarm(canvas, sunlight) {
     [-4, 3],
   ])
     vertices.push(x, y, 0, 0, 0, 1, 8, 0);
+  for (let i = 0; i < 6; i++) {
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]])
+      vertices.push(x, y, 0, 0, 0, 1, 9, 5 + i * 6);
+  }
+  const contact = [];
+  for (let k = quad; k < vertices.length / 8; k += 4)
+    contact.push(k, k + 1, k + 2, k, k + 2, k + 3);
   const profiles = [black, red].map((body) => {
     const offset = indices.length * Uint16Array.BYTES_PER_ELEMENT;
     indices.push(...body, ...trunk, ...shared);
-    indices.push(quad, quad + 1, quad + 2, quad, quad + 2, quad + 3);
+    indices.push(...contact);
     return { offset, solid: body.length + trunk.length + shared.length };
   });
 
@@ -617,7 +643,7 @@ function createSwarm(canvas, sunlight) {
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.MAX);
     gl.uniform1i(shadowPass, 1);
-    batches(blackCount, count, 6);
+    batches(blackCount, count, contact.length);
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
     gl.uniform1i(shadowPass, 0);

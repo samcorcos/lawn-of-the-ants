@@ -10,26 +10,51 @@ class GrassParties {
     this.source = -1;
     this.batch = null;
     this.due = 0;
+    this.limit = null;
   }
-  save() {
-    return { source: this.source, batch: this.batch && { ...this.batch }, due: this.due };
+  save(s) {
+    const d = { source: this.source, batch: this.batch && { ...this.batch }, due: this.due };
+    if (this.source >= 0 && this.limit !== null) {
+      if (s && !s[45 + 16 * this.source]) d.source = -1;
+      else d.portion = s ? this.portion(s).count : this.limit;
+    }
+    return d;
   }
   restore(s, d) {
     this.reset();
     const known = (i) => Number.isInteger(i) && i >= 0 && i < 4 && s[44 + 16 * i];
     const b = d?.batch;
+    if (Number.isInteger(d?.due)) this.due = Math.max(0, Math.min(Math.round(s[0] * 30) + 15, d.due));
+    // An invalid cap must not turn into a full transfer or a pending send.
+    if (d && Object.hasOwn(d, 'portion')) {
+      if (!known(d.source) || b != null || !Number.isInteger(d.portion) ||
+          d.portion < 1 || d.portion >= s[9] || d.portion > s[45 + 16 * d.source]) return;
+      this.limit = d.portion;
+    }
     if (known(d?.source) && s[45 + d.source * 16]) this.source = d.source;
     else if (known(b?.from) && (known(b.to) || b.to === -1) && b.to !== b.from &&
         Number.isInteger(b.left) && b.left >= 0 && b.left < s[9] &&
         typeof b.released === 'boolean' && (b.left || b.released) && (b.to >= 0 || !b.released)) {
       this.batch = { from: b.from, to: b.to, left: b.left, released: b.released };
     }
-    if (Number.isInteger(d?.due)) this.due = Math.max(0, Math.min(Math.round(s[0] * 30) + 15, d.due));
+  }
+  portion(s) {
+    const id = this.source;
+    if (id < 0) return null;
+    const total = s[45 + 16 * id];
+    return total ? { id, total, count: Math.min(total, this.limit ?? total) } : null;
+  }
+  adjust(s, delta) {
+    const p = this.portion(s);
+    if (!p || (delta !== 1 && delta !== -1)) return false;
+    this.limit = Math.max(1, Math.min(p.total, p.count + delta));
+    return true;
   }
   cancel() {
     if (!this.batch && this.source < 0) return false;
     this.batch = null;
     this.source = -1;
+    this.limit = null;
     this.notify('Cancelled · Orders already sent still stand');
     return true;
   }
@@ -43,6 +68,7 @@ class GrassParties {
     if (!active.includes(i)) return;
     this.batch = null;
     this.source = i;
+    this.limit = null;
     this.notify(this.names[i] + ' selected · Choose an open trail or X to recall');
   }
   hit(s, x, y, zoom) {
@@ -69,8 +95,10 @@ class GrassParties {
       this.notify(s[44 + 16 * to] ? 'Empty · Choose another trail' : 'Scout that food first · Esc to release selection');
       return true;
     }
+    // Snapshot the number requested. Later recruitment cannot enlarge it.
+    const left = this.portion(s)?.count;
     this.source = -1;
-    const left = s[45 + 16 * from];
+    this.limit = null;
     if (left) {
       this.batch = { from, to, left, released: false };
       this.notify(this.describe() + ' · Workers finish their trips');
