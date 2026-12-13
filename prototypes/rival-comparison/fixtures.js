@@ -38,13 +38,13 @@
           daughterFood: 84,
         },
         timing: {
-          activeTicks: 29,
+          activeTicks: 30,
           first: 0,
           last: 2010,
           longestQuietTicks: 1045,
           counts: {
             movement: 5,
-            assign: 19,
+            assign: 21,
             recall: 0,
             brood: 3,
             expedition: 1,
@@ -108,7 +108,7 @@
       id: 'unequal-horizons',
       label: 'Mission 5 · Unequal horizons (2940 vs 2580)',
       description:
-        'Synthetic unequal-endpoint case: original ended in starvation at tick 2940, while Home reached victory earlier at tick 2580 leaving 3 recorded orders unused.',
+        'Synthetic unequal-endpoint case: original ended in starvation at tick 2940, while Home won earlier at tick 2580 via rival starvation (before reaching the 70 sugar / 12 protein target), leaving 3 recorded orders unused.',
       report: {
         mission: 5,
         verified: true,
@@ -156,7 +156,7 @@
       id: 'early-divergence-same-winner',
       label: 'Mission 5 · Early divergence, same winner',
       description:
-        'Synthetic case where observations diverge early at tick 420 and both runs end in victory at tick 2700, with different food and brood counts.',
+        'Synthetic case where observations diverge early at tick 420 and both runs end in victory at tick 2700 (original via rival starvation with 2 broods, Home with 3 broods and higher food).',
       report: {
         mission: 5,
         verified: true,
@@ -177,7 +177,7 @@
           result: 'victory',
           sugar: 74,
           protein: 14,
-          broods: 4,
+          broods: 3,
           daughterFood: 96,
         },
         timing: {

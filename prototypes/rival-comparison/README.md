@@ -6,9 +6,9 @@ Offline, dependency-free comparison view for `replay_case.cjs --home` JSON repor
 
 - Side-by-side **Original (`v1`)** vs **Home-only (`comparison`)** outcomes for **food** (`sugar`, `protein`, `daughterFood`), **hatching** (`broods`), and **result** (`result`, `tick`).
 - **Earliest observed difference** (`firstVisibleDifference`) and `unusedCommandTicks`, plus command timing and observation timeline annotations when present.
-- **Measured horizons** (`v1.tick` vs `comparison.tick`), explicitly flagging when the two horizons differ.
-- Clear distinction between an **unfinished** race (still live at the cutoff, not a loss) and a loss (`starvation`, `rival victory`, `timeout`).
-- Explicit **insufficient evidence** diagnostics when required fields are missing, malformed, or from an incompatible mission—without guessing defaults or inventing hidden rival state.
+- **Measured horizons** (`v1.tick` vs `comparison.tick`), explicitly flagging when Home stops earlier than the original cutoff (`comparison.tick <= v1.tick`).
+- Clear distinction between an **unfinished** race (still live at the cutoff, not a loss) and a loss (`starvation`, `rival victory`, `timeout`), without assuming wins always met stockpile targets (rival starvation can also win).
+- Explicit **insufficient evidence** diagnostics when required fields (including `comparison.policy`) are missing, malformed, from an incompatible mission, exceed Yard limits (such as the 3-brood maximum), or contradict each other—separating the input's `verified: true` flag from this viewer's schema and internal consistency checks.
 
 ## Usage
 

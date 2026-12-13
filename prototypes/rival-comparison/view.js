@@ -7,8 +7,19 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  /**
+   * Converts values to strings without invoking untrusted object `.toString()` or
+   * `.valueOf()` properties, then escapes HTML metacharacters.
+   */
+  function safeString(value) {
+    if (typeof value === 'string') return value;
+    if (value === null || value === undefined) return String(value);
+    if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+    return '[object]';
+  }
+
   function escapeHtml(value) {
-    return String(value)
+    return safeString(value)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -177,11 +188,18 @@
   }
 
   function renderInsufficientEvidence(model) {
-    const reasonsHtml = model.reasons
+    const reasons = Array.isArray(model.reasons) ? model.reasons : [];
+    const missingFields = Array.isArray(model.missingFields) ? model.missingFields : [];
+    const contradictions = Array.isArray(model.contradictions) ? model.contradictions : [];
+
+    const reasonsHtml = reasons
       .map((reason) => `<li>${escapeHtml(reason)}</li>`)
       .join('');
-    const missingHtml = model.missingFields.length
-      ? `<p class="missing-fields"><strong>Missing or invalid fields:</strong> <code>${model.missingFields.map(escapeHtml).join('</code>, <code>')}</code></p>`
+    const missingHtml = missingFields.length
+      ? `<p class="missing-fields"><strong>Missing or invalid fields:</strong> <code>${missingFields.map(escapeHtml).join('</code>, <code>')}</code></p>`
+      : '';
+    const contradictionsHtml = contradictions.length
+      ? `<p class="missing-fields"><strong>Consistency checks failed:</strong> <code>${contradictions.map(escapeHtml).join('</code>, <code>')}</code></p>`
       : '';
 
     const hasPartialSides =
@@ -200,9 +218,10 @@
           <span class="badge badge-insufficient">Insufficient evidence</span>
           <h2>Cannot complete rival comparison</h2>
         </div>
-        <p>Required fields from a <code>replay_case.cjs --home</code> JSON report are missing, malformed, or from an incompatible mission. No missing values were filled in or guessed.</p>
+        <p>Required fields from a <code>replay_case.cjs --home</code> JSON report are missing, malformed, from an incompatible mission, or internally inconsistent. Even if the input asserts <code>verified: true</code>, this viewer rejects contradictory data and never fills in or guesses missing values.</p>
         <ul class="reason-list">${reasonsHtml}</ul>
         ${missingHtml}
+        ${contradictionsHtml}
       </section>
       ${partialHtml}`;
   }
@@ -261,8 +280,9 @@
       <section class="panel banner banner-summary" aria-label="Comparison summary">
         <div class="meta-strip">
           <span class="pill">Yard Mission ${escapeHtml(String(model.mission))}</span>
-          <span class="pill">Verified report</span>
-          <span class="pill">${escapeHtml(model.policy || 'Home · fixed orders, no player adaptation')}</span>
+          <span class="pill">Input claims verified: ${model.reportedVerified ? 'true' : 'false'}</span>
+          <span class="pill">Viewer check: schema &amp; consistency passed</span>
+          <span class="pill">${escapeHtml(model.policy)}</span>
         </div>
         <h2>${escapeHtml(model.changes.headline)}</h2>
         <ul class="change-list">${changeItems}</ul>
@@ -314,7 +334,7 @@
       </section>
 
       <footer class="panel limits-footer">
-        <strong>Open-loop limits:</strong> Recorded orders ran at their original ticks without player adaptation. Changing a rival can alter observations before a finish without proving what a human player would have changed, and one comparison cannot establish opponent strength.
+        <strong>Open-loop limits:</strong> Recorded orders ran at their original ticks without player adaptation. Changing a rival can alter observations before a finish without proving what a human player would have changed, and one comparison cannot establish opponent strength. This viewer validates JSON schema and internal consistency only; it does not re-run the WASM replay.
       </footer>`;
   }
 

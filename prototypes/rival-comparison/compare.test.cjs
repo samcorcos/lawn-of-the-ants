@@ -21,6 +21,10 @@ test('Mission 5 scripted counterexample shows win vs unfinished at tick 3056 and
 
   assert.equal(model.status, 'ready');
   assert.equal(model.mission, 5);
+  assert.equal(model.reportedVerified, true);
+  assert.equal(model.viewerChecks.schemaValid, true);
+  assert.equal(model.viewerChecks.internallyConsistent, true);
+  assert.equal(model.viewerChecks.passed, true);
   assert.equal(model.original.result, 'victory');
   assert.equal(model.original.tick, 3056);
   assert.equal(model.original.sugar, 71);
@@ -46,6 +50,9 @@ test('Mission 5 scripted counterexample shows win vs unfinished at tick 3056 and
   assert.equal(byKey.broods.delta, 0);
 
   const html = renderComparisonHtml(model);
+  assert.match(html, /Input claims verified: true/);
+  assert.match(html, /Viewer check: schema &amp; consistency passed/);
+  assert.doesNotMatch(html, /Verified report/);
   assert.match(html, /Original rival \(v1\)/);
   assert.match(html, /Home-only rival \(comparison\)/);
   assert.match(html, /Unfinished · Still active at cutoff/);
@@ -80,7 +87,7 @@ test('Mission 4 matched control confirms identical observations and zero deltas'
   assert.doesNotMatch(html, /Horizons differ/);
 });
 
-test('Unequal endpoints flag differing horizons and unused command ticks in both directions', () => {
+test('Unequal endpoints flag earlier Home finish and reject Home ending after original cutoff', () => {
   const shorterHome = getFixtureById('unequal-horizons');
   const shorterModel = buildComparisonViewModel(shorterHome.report);
 
@@ -95,21 +102,19 @@ test('Unequal endpoints flag differing horizons and unused command ticks in both
   assert.match(shorterHtml, /original ended at tick 2940, while Home was measured through tick 2580 \(360 ticks earlier\)/);
   assert.match(shorterHtml, /3 later recorded order\(s\) could not run/);
 
+  // replay_case.cjs --home stops on or before v1.tick; a later Home ending cannot be a real report.
   const longerReport = structuredClone(shorterHome.report);
   longerReport.v1.tick = 1950;
   longerReport.comparison.tick = 2400;
   longerReport.comparison.unusedCommandTicks = 0;
   const longerModel = buildComparisonViewModel(longerReport);
-  assert.equal(longerModel.horizon.status, 'home-longer');
-  assert.equal(longerModel.horizon.differs, true);
-  assert.equal(longerModel.horizon.deltaTicks, 450);
-
-  const longerHtml = renderComparisonHtml(longerModel);
-  assert.match(longerHtml, /Horizons differ/);
-  assert.match(longerHtml, /450 ticks later/);
+  assert.equal(longerModel.status, 'insufficient_evidence');
+  assert.equal(longerModel.viewerChecks.internallyConsistent, false);
+  assert(longerModel.contradictions.includes('home-horizon-exceeds-original'));
+  assert.match(renderComparisonHtml(longerModel), /Insufficient evidence/);
 });
 
-test('Early divergence with same winner highlights altered food and hatching despite matching result', () => {
+test('Early divergence with same winner highlights altered food and hatching within 3-brood maximum', () => {
   const fixture = getFixtureById('early-divergence-same-winner');
   const model = buildComparisonViewModel(fixture.report);
 
@@ -117,6 +122,8 @@ test('Early divergence with same winner highlights altered food and hatching des
   assert.equal(model.firstVisibleDifference, 420);
   assert.equal(model.original.result, 'victory');
   assert.equal(model.home.result, 'victory');
+  assert.equal(model.original.broods, 2);
+  assert.equal(model.home.broods, 3);
   assert.equal(model.horizon.differs, false);
   assert.equal(model.changes.foodChanged, true);
   assert.equal(model.changes.hatchingChanged, true);
@@ -125,13 +132,13 @@ test('Early divergence with same winner highlights altered food and hatching des
   const byKey = Object.fromEntries(model.deltas.map((d) => [d.key, d]));
   assert.equal(byKey.sugar.delta, 16);
   assert.equal(byKey.protein.delta, 4);
-  assert.equal(byKey.broods.delta, 2);
+  assert.equal(byKey.broods.delta, 1);
   assert.equal(byKey.daughterFood.delta, 20);
 
   const html = renderComparisonHtml(model);
   assert.match(html, /Same finish, but observed observations or quantities diverged/);
   assert.match(html, /First difference at tick 420/);
-  assert.match(html, /Broods \+2 \(2 → 4\)/);
+  assert.match(html, /Broods \+1 \(2 → 3\)/);
   assert.match(html, /\+16/);
 });
 
@@ -198,6 +205,11 @@ test('Incompatible mission, missing fields, bare reports, and malformed JSON rep
     [(r) => { r.comparison.result = 'unknown-state'; }, 'comparison.result'],
     [(r) => { delete r.comparison.firstVisibleDifference; }, 'comparison.firstVisibleDifference'],
     [(r) => { r.comparison.unusedCommandTicks = null; }, 'comparison.unusedCommandTicks'],
+    [(r) => { delete r.comparison.policy; }, 'comparison.policy'],
+    [(r) => { r.comparison.policy = '   '; }, 'comparison.policy'],
+    [(r) => { r.comparison.broods = 4; }, 'comparison.broods'],
+    [(r) => { r.v1.broods = 4; }, 'v1.broods'],
+    [(r) => { r.v1.sugar = -1; }, 'v1.sugar'],
     [(r) => { r.verified = false; }, 'verified'],
   ];
 
@@ -231,6 +243,94 @@ test('Incompatible mission, missing fields, bare reports, and malformed JSON rep
     parseAndBuildComparison(' '.repeat(MAX_REPORT_BYTES + 1)).status,
     'insufficient_evidence'
   );
+
+  // 6. Objects with null/poisoned toString must not throw during validation or rendering
+  const poisonedModel = parseAndBuildComparison('{"mission":{"toString":null}}');
+  assert.equal(poisonedModel.status, 'insufficient_evidence');
+  assert(poisonedModel.missingFields.includes('mission'));
+  assert.match(renderComparisonHtml(poisonedModel), /Incompatible mission \(object\)/);
+});
+
+test('Contradictory reports return insufficient evidence even when input asserts verified: true', () => {
+  const rescue = getFixtureById('mission5-counterexample').report;
+
+  // 1. Rescue example mutated to firstVisibleDifference: null while keeping unequal final observations
+  const nullFvdUnequal = structuredClone(rescue);
+  nullFvdUnequal.comparison.firstVisibleDifference = null;
+  const nullFvdModel = buildComparisonViewModel(nullFvdUnequal);
+  assert.equal(nullFvdModel.status, 'insufficient_evidence');
+  assert.equal(nullFvdModel.reportedVerified, true);
+  assert.equal(nullFvdModel.viewerChecks.internallyConsistent, false);
+  assert.equal(nullFvdModel.viewerChecks.passed, false);
+  assert(nullFvdModel.contradictions.includes('null-divergence-with-unequal-finals'));
+  const nullFvdHtml = renderComparisonHtml(nullFvdModel);
+  assert.match(nullFvdHtml, /Insufficient evidence/);
+  assert.doesNotMatch(nullFvdHtml, /Viewer check: schema &amp; consistency passed/);
+
+  // 2. Home stopped before original tick while still unfinished
+  const earlyUnfinished = structuredClone(rescue);
+  earlyUnfinished.comparison.tick = 2000;
+  earlyUnfinished.comparison.result = 'unfinished';
+  const earlyModel = buildComparisonViewModel(earlyUnfinished);
+  assert.equal(earlyModel.status, 'insufficient_evidence');
+  assert(earlyModel.contradictions.includes('unfinished-before-cutoff'));
+
+  // 3. Equal horizons yet unusedCommandTicks > 0
+  const unusedAtEqual = structuredClone(rescue);
+  unusedAtEqual.comparison.unusedCommandTicks = 2;
+  const unusedModel = buildComparisonViewModel(unusedAtEqual);
+  assert.equal(unusedModel.status, 'insufficient_evidence');
+  assert(unusedModel.contradictions.includes('unused-commands-at-equal-horizon'));
+
+  // 4. Divergence tick after Home horizon or at tick 0
+  const lateFvd = structuredClone(getFixtureById('unequal-horizons').report);
+  lateFvd.comparison.firstVisibleDifference = 2600;
+  const lateFvdModel = buildComparisonViewModel(lateFvd);
+  assert.equal(lateFvdModel.status, 'insufficient_evidence');
+  assert(lateFvdModel.contradictions.includes('divergence-after-home-horizon'));
+
+  const zeroFvd = structuredClone(rescue);
+  zeroFvd.comparison.firstVisibleDifference = 0;
+  assert(buildComparisonViewModel(zeroFvd).contradictions.includes('zero-divergence-tick'));
+
+  // 5. Original v1 cannot be unfinished in a finished replay report
+  const unfinishedOrig = structuredClone(rescue);
+  unfinishedOrig.v1.result = 'unfinished';
+  assert(buildComparisonViewModel(unfinishedOrig).contradictions.includes('unfinished-original'));
+});
+
+test('Wins via rival starvation below stockpile targets remain valid without inferring target completion', () => {
+  const report = structuredClone(getFixtureById('mission4-control').report);
+  report.v1.result = 'victory';
+  report.v1.sugar = 18;
+  report.v1.protein = 4;
+  report.v1.broods = 1;
+  report.comparison.result = 'victory';
+  report.comparison.sugar = 18;
+  report.comparison.protein = 4;
+  report.comparison.broods = 1;
+
+  const model = buildComparisonViewModel(report);
+  assert.equal(model.status, 'ready');
+  const html = renderComparisonHtml(model);
+  assert.match(html, /rival starvation/);
+});
+
+test('Synthetic fixture timing counts and brood bounds are internally consistent', () => {
+  const rescue = getFixtureById('mission5-counterexample').report;
+  assert.equal(rescue.timing.activeTicks, 30);
+  assert.equal(rescue.timing.counts.assign, 21);
+
+  for (const fixture of SYNTHETIC_FIXTURES) {
+    const r = fixture.report;
+    assert(r.v1.broods <= 3, `${fixture.id} v1.broods exceeds 3`);
+    if (r.comparison) {
+      assert(r.comparison.broods <= 3, `${fixture.id} comparison.broods exceeds 3`);
+    }
+    const c = r.timing.counts;
+    const sum = c.movement + c.assign + c.recall + c.brood + c.expedition;
+    assert.equal(sum, r.timing.activeTicks, `${fixture.id} timing counts sum mismatch`);
+  }
 });
 
 test('Silent run timing and missing ticksPerSecond are handled safely without guessing', () => {
@@ -305,5 +405,98 @@ test('Browser script globals load cleanly without CommonJS and render all fixtur
     const html = context.RivalComparisonView.renderComparisonHtml(model);
     assert.ok(html.length > 100);
   }
+});
+
+test('app.js clears previous comparison on all failures including poisoned mission objects', async () => {
+  const vm = require('node:vm');
+  const dir = __dirname;
+
+  function makeElement(tagName) {
+    const listeners = {};
+    const attrs = {};
+    const children = [];
+    return {
+      tagName,
+      value: '',
+      innerHTML: '',
+      textContent: '',
+      dataset: {},
+      className: '',
+      type: '',
+      children,
+      setAttribute(name, val) { attrs[name] = String(val); },
+      getAttribute(name) { return attrs[name] ?? null; },
+      appendChild(child) { children.push(child); return child; },
+      querySelectorAll() { return children; },
+      addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+      async trigger(type, event = {}) {
+        for (const fn of listeners[type] || []) {
+          await fn(event);
+        }
+      },
+    };
+  }
+
+  const elements = {
+    'fixture-list': makeElement('div'),
+    'fixture-description': makeElement('p'),
+    'report-file': makeElement('input'),
+    'report-json': makeElement('textarea'),
+    'compare-btn': makeElement('button'),
+    'clear-btn': makeElement('button'),
+    'comparison-output': makeElement('div'),
+  };
+
+  const context = vm.createContext({
+    globalThis: null,
+    document: {
+      getElementById(id) { return elements[id] || null; },
+      createElement(tag) { return makeElement(tag); },
+    },
+  });
+  context.globalThis = context;
+
+  for (const file of ['compare.js', 'fixtures.js', 'view.js', 'app.js']) {
+    vm.runInContext(fs.readFileSync(path.join(dir, file), 'utf8'), context, { filename: file });
+  }
+
+  // Initial load shows the first fixture
+  assert.match(elements['comparison-output'].innerHTML, /Original rival \(v1\)/);
+  assert.match(elements['comparison-output'].innerHTML, /Tick 3056/);
+
+  // Submitting {"mission":{"toString":null}} clears old comparison and shows insufficient evidence
+  elements['report-json'].value = '{"mission":{"toString":null}}';
+  await elements['compare-btn'].trigger('click');
+  assert.doesNotMatch(elements['comparison-output'].innerHTML, /Tick 3056/);
+  assert.match(elements['comparison-output'].innerHTML, /Insufficient evidence/);
+
+  // Load valid fixture again, then trigger an unreadable file error -> must clear previous output
+  await elements['fixture-list'].children[0].trigger('click');
+  assert.match(elements['comparison-output'].innerHTML, /Tick 3056/);
+
+  await elements['report-file'].trigger('change', {
+    target: {
+      files: [{
+        name: 'broken.json',
+        size: 100,
+        text() { return Promise.reject(new Error('read failed')); },
+      }],
+    },
+  });
+  assert.doesNotMatch(elements['comparison-output'].innerHTML, /Tick 3056/);
+  assert.match(elements['comparison-output'].innerHTML, /Insufficient evidence/);
+
+  // Load valid fixture again, then simulate an unexpected throw in parseAndBuildComparison
+  await elements['fixture-list'].children[0].trigger('click');
+  assert.match(elements['comparison-output'].innerHTML, /Tick 3056/);
+
+  const origParse = context.RivalComparisonModel.parseAndBuildComparison;
+  context.RivalComparisonModel.parseAndBuildComparison = () => {
+    throw new TypeError('simulated failure');
+  };
+  await elements['compare-btn'].trigger('click');
+  context.RivalComparisonModel.parseAndBuildComparison = origParse;
+  assert.doesNotMatch(elements['comparison-output'].innerHTML, /Tick 3056/);
+  assert.match(elements['comparison-output'].innerHTML, /Insufficient evidence/);
 });
 

@@ -9,6 +9,7 @@
 
   const SUPPORTED_MISSIONS = Object.freeze([4, 5]);
   const MAX_REPORT_BYTES = 200000;
+  const MAX_BROODS = 3;
 
   const RESULT_META = Object.freeze({
     unfinished: Object.freeze({
@@ -27,7 +28,7 @@
       shortLabel: 'Victory',
       isLoss: false,
       isFinished: true,
-      note: 'Player colony completed the scenario finish condition.',
+      note: 'Player colony won (by reaching scenario targets or rival starvation).',
     }),
     timeout: Object.freeze({
       key: 'timeout',
@@ -86,6 +87,20 @@
     return typeof value === 'number' && Number.isFinite(value);
   }
 
+  /**
+   * Formats an arbitrary untrusted JSON value for diagnostics without calling
+   * object `.toString()` or `.valueOf()` hooks (safe against `{"toString": null}`).
+   */
+  function safeDescribeValue(value) {
+    if (value === null) return 'null';
+    if (value === undefined) return 'undefined';
+    const kind = typeof value;
+    if (kind === 'string') return JSON.stringify(value.slice(0, 64));
+    if (kind === 'number' || kind === 'boolean') return String(value);
+    if (Array.isArray(value)) return `array(len=${value.length})`;
+    return 'object';
+  }
+
   function classifyResult(result) {
     if (typeof result === 'string' && Object.prototype.hasOwnProperty.call(RESULT_META, result)) {
       return RESULT_META[result];
@@ -108,7 +123,7 @@
     return `${(tick / ticksPerSecond).toFixed(1)}s`;
   }
 
-  function validateScoreSection(section, prefix, missingFields) {
+  function validateScoreSection(section, prefix, missingFields, invalidDetails) {
     if (!isPlainObject(section)) {
       missingFields.push(prefix);
       return {
@@ -139,7 +154,19 @@
 
     for (const { key } of METRIC_SPECS) {
       const value = section[key];
-      if (isFiniteNumber(value)) {
+      if (key === 'broods') {
+        if (isNonNegativeInt(value) && value <= MAX_BROODS) {
+          parsed[key] = value;
+        } else {
+          parsed[key] = null;
+          missingFields.push(`${prefix}.${key}`);
+          if (isFiniteNumber(value) && value > MAX_BROODS) {
+            invalidDetails.push(
+              `Invalid \`${prefix}.broods\` (${value}): Yard missions 4 and 5 allow at most ${MAX_BROODS} broods.`
+            );
+          }
+        }
+      } else if (isFiniteNumber(value) && value >= 0) {
         parsed[key] = value;
       } else {
         parsed[key] = null;
@@ -173,7 +200,7 @@
         ? `${Math.abs(deltaTicks)} ticks earlier`
         : `${deltaTicks} ticks later`;
       return {
-        status: deltaTicks < 0 ? 'home-shorter' : 'home-longer',
+        status: deltaTicks < 0 ? 'home-shorter' : 'incoherent',
         differs: true,
         originalTick: original.tick,
         homeTick: home.tick,
@@ -350,17 +377,96 @@
     };
   }
 
+  /**
+   * Checks internal consistency between `v1`, `comparison`, `firstVisibleDifference`,
+   * `unusedCommandTicks`, and `replay_case.cjs --home` stopping rules.
+   */
+  function checkReportConsistency(original, home, firstVisibleDifference, unusedCommandTicks, contradictions, reasons) {
+    if (!original.present || !home.present) return;
+
+    if (original.result === 'unfinished') {
+      contradictions.push('unfinished-original');
+      reasons.push(
+        'Contradictory report: original (`v1`) result is `unfinished`, but `replay_case.cjs` only accepts finished replays.'
+      );
+    }
+
+    if (original.tick !== null && home.tick !== null) {
+      if (home.tick > original.tick) {
+        contradictions.push('home-horizon-exceeds-original');
+        reasons.push(
+          `Incoherent horizons: Home tick (${home.tick}) is after original tick (${original.tick}), which \`replay_case.cjs --home\` cannot produce because it stops on or before the original cutoff.`
+        );
+      } else if (home.tick < original.tick && home.result === 'unfinished') {
+        contradictions.push('unfinished-before-cutoff');
+        reasons.push(
+          `Contradictory outcome: Home stopped early at tick ${home.tick} (before original tick ${original.tick}) while still \`unfinished\`.`
+        );
+      } else if (home.tick === original.tick && unusedCommandTicks !== null && unusedCommandTicks > 0) {
+        contradictions.push('unused-commands-at-equal-horizon');
+        reasons.push(
+          `Contradictory order count: \`comparison.unusedCommandTicks\` is ${unusedCommandTicks}, but Home ran through the full original horizon (tick ${original.tick}).`
+        );
+      }
+    }
+
+    if (firstVisibleDifference === null) {
+      const differing = [];
+      if (original.tick !== null && home.tick !== null && original.tick !== home.tick) differing.push('tick');
+      if (original.result !== null && home.result !== null && original.result !== home.result) differing.push('result');
+      for (const { key } of METRIC_SPECS) {
+        if (original[key] !== null && home[key] !== null && original[key] !== home[key]) {
+          differing.push(key);
+        }
+      }
+      if (differing.length > 0) {
+        contradictions.push('null-divergence-with-unequal-finals');
+        reasons.push(
+          `Contradictory observation data: \`comparison.firstVisibleDifference\` is \`null\` (identical observations throughout), yet \`v1\` and \`comparison\` disagree on: ${differing.join(', ')}.`
+        );
+      }
+    } else if (typeof firstVisibleDifference === 'number') {
+      if (firstVisibleDifference === 0) {
+        contradictions.push('zero-divergence-tick');
+        reasons.push(
+          'Contradictory observation data: `comparison.firstVisibleDifference` cannot be tick 0 because divergence is checked after each simulation step (earliest tick 1).'
+        );
+      }
+      if (home.tick !== null && firstVisibleDifference > home.tick) {
+        contradictions.push('divergence-after-home-horizon');
+        reasons.push(
+          `Contradictory observation data: \`comparison.firstVisibleDifference\` (${firstVisibleDifference}) is after Home ended (tick ${home.tick}).`
+        );
+      }
+      if (original.tick !== null && firstVisibleDifference > original.tick) {
+        contradictions.push('divergence-after-original-horizon');
+        reasons.push(
+          `Contradictory observation data: \`comparison.firstVisibleDifference\` (${firstVisibleDifference}) is after original ended (tick ${original.tick}).`
+        );
+      }
+    }
+  }
+
   function buildComparisonViewModel(report) {
     const reasons = [];
     const missingFields = [];
+    const invalidDetails = [];
+    const contradictions = [];
 
     if (!isPlainObject(report)) {
       return {
         status: 'insufficient_evidence',
         reasons: ['Input is not a JSON object from `replay_case.cjs --home`.'],
         missingFields: ['report'],
+        contradictions: [],
         mission: null,
-        verified: false,
+        rawMission: null,
+        reportedVerified: false,
+        viewerChecks: {
+          schemaValid: false,
+          internallyConsistent: false,
+          passed: false,
+        },
         ticksPerSecond: null,
         original: null,
         home: null,
@@ -377,9 +483,11 @@
     }
 
     if (
-      ('tape' in report || 'commands' in report || 'checksum' in report) &&
-      !('v1' in report) &&
-      !('comparison' in report)
+      (Object.prototype.hasOwnProperty.call(report, 'tape') ||
+        Object.prototype.hasOwnProperty.call(report, 'commands') ||
+        Object.prototype.hasOwnProperty.call(report, 'checksum')) &&
+      !Object.prototype.hasOwnProperty.call(report, 'v1') &&
+      !Object.prototype.hasOwnProperty.call(report, 'comparison')
     ) {
       reasons.push(
         'Input appears to be a raw replay record or command tape rather than a `replay_case.cjs --home` JSON report.'
@@ -392,13 +500,14 @@
       reasons.push(
         report.mission === undefined || report.mission === null
           ? 'Missing `mission` field (supported Yard missions are 4 and 5).'
-          : `Incompatible mission (${String(report.mission)}): only Yard missions 4 and 5 are supported.`
+          : `Incompatible mission (${safeDescribeValue(report.mission)}): only Yard missions 4 and 5 are supported.`
       );
     }
 
-    if (report.verified !== true) {
+    const reportedVerified = report.verified === true;
+    if (!reportedVerified) {
       missingFields.push('verified');
-      reasons.push('Report does not confirm `verified: true`.');
+      reasons.push('Report does not assert `verified: true`.');
     }
 
     const ticksPerSecond =
@@ -409,13 +518,13 @@
       reasons.push('`ticksPerSecond` is invalid; displaying ticks without seconds conversion.');
     }
 
-    const original = validateScoreSection(report.v1, 'v1', missingFields);
+    const original = validateScoreSection(report.v1, 'v1', missingFields, invalidDetails);
     if (!original.present) {
       reasons.push('Missing `v1` (original rival) section.');
     }
 
     const hasComparison = isPlainObject(report.comparison);
-    const home = validateScoreSection(report.comparison, 'comparison', missingFields);
+    const home = validateScoreSection(report.comparison, 'comparison', missingFields, invalidDetails);
     if (!hasComparison) {
       reasons.push('Missing `comparison` (--home) section; a single-run report cannot show a rival comparison.');
     }
@@ -442,6 +551,9 @@
 
       if (typeof report.comparison.policy === 'string' && report.comparison.policy.trim()) {
         policy = report.comparison.policy.trim();
+      } else {
+        missingFields.push('comparison.policy');
+        reasons.push('Missing or invalid `comparison.policy` (expected non-empty policy label).');
       }
     }
 
@@ -449,6 +561,18 @@
       const fieldList = missingFields.filter((f) => f.startsWith('v1.') || f.startsWith('comparison.'));
       reasons.push(`Missing or invalid required report fields: ${fieldList.join(', ')}.`);
     }
+    for (const detail of invalidDetails) {
+      reasons.push(detail);
+    }
+
+    checkReportConsistency(
+      original,
+      home,
+      firstVisibleDifference,
+      unusedCommandTicks,
+      contradictions,
+      reasons
+    );
 
     const horizon = original.present && home.present
       ? computeHorizon(original, home, ticksPerSecond)
@@ -462,7 +586,9 @@
     const timing = validateTiming(report.timing);
     const observations = validateObservations(report.observations);
 
-    const status = missingFields.length === 0 && missionValid && report.verified === true
+    const schemaValid = missingFields.length === 0 && missionValid && reportedVerified;
+    const internallyConsistent = contradictions.length === 0;
+    const status = schemaValid && internallyConsistent
       ? 'ready'
       : 'insufficient_evidence';
 
@@ -479,9 +605,18 @@
       status,
       reasons,
       missingFields,
+      contradictions,
       mission: missionValid ? report.mission : null,
-      rawMission: report.mission ?? null,
-      verified: report.verified === true,
+      rawMission:
+        typeof report.mission === 'number' || typeof report.mission === 'string'
+          ? report.mission
+          : null,
+      reportedVerified,
+      viewerChecks: {
+        schemaValid,
+        internallyConsistent,
+        passed: status === 'ready',
+      },
       ticksPerSecond,
       original,
       home,
@@ -525,6 +660,7 @@
   return {
     SUPPORTED_MISSIONS,
     MAX_REPORT_BYTES,
+    MAX_BROODS,
     RESULT_META,
     METRIC_SPECS,
     classifyResult,

@@ -17,9 +17,33 @@
 
   let activeFixtureId = null;
 
+  /** Clears the active fixture highlight state when switching to manual/file input. */
+  function clearFixtureSelection() {
+    activeFixtureId = null;
+    for (const btn of fixtureListEl.querySelectorAll('button[data-fixture-id]')) {
+      btn.setAttribute('aria-pressed', 'false');
+    }
+  }
+
+  /**
+   * Clears any previously rendered comparison before parsing and rendering new input,
+   * ensuring failures never leave stale results visible.
+   */
   function renderRaw(rawText, sourceDescription) {
-    const model = Model.parseAndBuildComparison(rawText);
-    outputEl.innerHTML = View.renderComparisonHtml(model);
+    outputEl.innerHTML = '';
+    try {
+      const model = Model.parseAndBuildComparison(rawText);
+      outputEl.innerHTML = View.renderComparisonHtml(model);
+    } catch {
+      outputEl.innerHTML = View.renderComparisonHtml({
+        status: 'insufficient_evidence',
+        reasons: ['Could not parse or render the provided report cleanly.'],
+        missingFields: [],
+        contradictions: [],
+        original: null,
+        home: null,
+      });
+    }
     if (sourceDescription) {
       fixtureDescEl.textContent = sourceDescription;
     }
@@ -49,40 +73,37 @@
   }
 
   compareBtnEl.addEventListener('click', () => {
-    activeFixtureId = null;
-    for (const btn of fixtureListEl.querySelectorAll('button[data-fixture-id]')) {
-      btn.setAttribute('aria-pressed', 'false');
-    }
+    clearFixtureSelection();
     renderRaw(jsonInputEl.value, 'Showing parsed JSON input from the local editor (in-memory only).');
   });
 
   clearBtnEl.addEventListener('click', () => {
-    activeFixtureId = null;
+    clearFixtureSelection();
     jsonInputEl.value = '';
     fileInputEl.value = '';
-    for (const btn of fixtureListEl.querySelectorAll('button[data-fixture-id]')) {
-      btn.setAttribute('aria-pressed', 'false');
-    }
     renderRaw('', 'Input cleared. Select a synthetic fixture or load a local --home JSON report.');
   });
 
   fileInputEl.addEventListener('change', async (event) => {
     const file = event.target.files && event.target.files[0];
     if (!file) return;
+    clearFixtureSelection();
     if (file.size > Model.MAX_REPORT_BYTES) {
+      jsonInputEl.value = '';
       renderRaw(
         'x'.repeat(Model.MAX_REPORT_BYTES + 1),
         `Local file "${file.name}" exceeds the ${Model.MAX_REPORT_BYTES} byte limit.`
       );
       return;
     }
-    const text = await file.text();
-    jsonInputEl.value = text;
-    activeFixtureId = null;
-    for (const btn of fixtureListEl.querySelectorAll('button[data-fixture-id]')) {
-      btn.setAttribute('aria-pressed', 'false');
+    try {
+      const text = await file.text();
+      jsonInputEl.value = text;
+      renderRaw(text, `Loaded local file "${file.name}" in-memory only.`);
+    } catch {
+      jsonInputEl.value = '';
+      renderRaw('', `Could not read local file "${file.name}".`);
     }
-    renderRaw(text, `Loaded local file "${file.name}" in-memory only.`);
   });
 
   if (Fixtures.SYNTHETIC_FIXTURES.length > 0) {
