@@ -300,7 +300,10 @@ const yardMarkers = (() => {
       c.restore();
     }
     // A scout can be sent into unknown ground, so its order must survive fog.
-    if (s[18] >= 0 && s[19] >= 0) yardMotion.drawWaypointFlag(c, s[18], s[19], t, k);
+    // Held steering puts the waypoint under the scout every tick.
+    const gap = Math.hypot(s[18] - s[296], s[19] - s[297]);
+    if (s[18] >= 0 && s[19] >= 0 && gap > 32 * Math.max(1, 0.78 / cam.z) + 12 / cam.z)
+      yardMotion.drawWaypointFlag(c, s[18], s[19], t, k);
     c.restore();
   }
 

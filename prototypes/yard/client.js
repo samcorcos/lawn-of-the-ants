@@ -7,6 +7,8 @@ const yardMotion = LawnMotion.createMotionPreference();
     : querySeed !== null || document.documentElement.hasAttribute('data-planter');
   const practice = !run && document.documentElement.hasAttribute('data-crews');
   const skirmish = !run && document.documentElement.hasAttribute('data-skirmish');
+  const match = skirmish && window.yardMatch;
+  const backToCampaign = match ? [['Back to campaign', match.exit, 'exitMatch']] : [];
   const victoryKey = skirmish ? 'yard-skirmish-wins-1' : practice ? 'yard-crew-wins-1' : planter ? 'yard-planter-wins-1' : 'yard-wins-1';
   const planters = [576, 584];
   const directions = ['North', 'South'];
@@ -297,7 +299,8 @@ const yardMotion = LawnMotion.createMotionPreference();
         return { worker: following ? worker : null, paused, waiting, known: known.slice() };
       },
     };
-    if (typeof run.openMap !== 'function') return;
+    const host = run || match;
+    if (typeof host?.openMap !== 'function') return;
     const button = document.createElement('button');
     button.id = 'liveMap';
     button.textContent = 'Live map';
@@ -307,7 +310,7 @@ const yardMotion = LawnMotion.createMotionPreference();
       if (!open()) return;
       clearInput();
       saveView();
-      run.openMap();
+      host.openMap();
     };
     $('new').before(button);
   }
@@ -467,6 +470,7 @@ const yardMotion = LawnMotion.createMotionPreference();
     // The historical recording checksum includes all original Rust slots.
     // No rendering or player controls consume this raw snapshot.
     if (run) return run.finish(rawSnapshot());
+    if (match) match.closeMap();
     const won = s[2] === 1;
     if (won) {
       highest++;
@@ -540,6 +544,7 @@ const yardMotion = LawnMotion.createMotionPreference();
       [
         ['Replay this yard', () => start(seed)],
         ['New yard →', () => brief(seed + 1)],
+        ...backToCampaign,
       ],
     );
     if (plan) {
@@ -934,10 +939,10 @@ const yardMotion = LawnMotion.createMotionPreference();
     txt('toast', hint);
   }
   const liveWorkers =
-    skirmish && typeof createYardRenderer === 'function'
+    typeof createYardRenderer === 'function'
       ? createYardRenderer(() => (dirty = true))
       : drawAnts;
-  const objects = skirmish
+  const objects = typeof nestTile !== 'undefined'
     ? (g, s, t, cam, selected) => drawObjects(g, s, t, cam, selected, nestTile)
     : drawObjects;
   const cleanPainters = [
@@ -960,7 +965,7 @@ const yardMotion = LawnMotion.createMotionPreference();
         drawLabels,
         drawPlanterLabels,
       ]
-    : [drawTerrain, drawRoutes, drawObjects, ...(tactics ? [(g, s, t, cam) => drawContact(g, s, cam)] : []), drawAnts, drawFog, drawLabels];
+    : [drawTerrain, drawRoutes, objects, ...(tactics ? [(g, s, t, cam) => drawContact(g, s, cam)] : []), liveWorkers, drawFog, drawLabels];
   function workerNumber() {
     return String(worker).padStart(2, '0');
   }
@@ -1015,6 +1020,7 @@ const yardMotion = LawnMotion.createMotionPreference();
         g.restore();
       }
     }
+    if (tactics && !clean) drawSighting(g, tactics.report(s), cam);
     tactics?.draw(g, s, cam);
     if (following && worker && board.clientWidth) drawWorkerLock();
     drawMini(m, s, cam);
@@ -1209,12 +1215,13 @@ const yardMotion = LawnMotion.createMotionPreference();
   $('reset').onclick = () => start(seed);
   $('new').onclick = () =>
     show(
-      'Start a fresh yard?',
+      match ? 'Leave this skirmish?' : 'Start a fresh yard?',
       'New expedition',
       '<p>The current race will end. Food and landmarks on your field map will be forgotten.</p>',
       [
         ['Keep exploring', close],
         ['New yard', () => brief(seed + 1)],
+        ...backToCampaign,
       ],
     );
   $('sound').onclick = () => {
@@ -1276,14 +1283,21 @@ const yardMotion = LawnMotion.createMotionPreference();
     if (document.hidden) saveView();
   });
   field.onload = () => (dirty = true);
+  if (liveWorkers === drawAnts) window.tacticalMode = () => 'canvas';
+  if (typeof nestTile !== 'undefined') nestTile.onload = () => (dirty = true);
   if (skirmish) {
-    if (liveWorkers === drawAnts) window.tacticalMode = () => 'canvas';
-    nestTile.onload = () => (dirty = true);
     // Starting on the lawn bypasses the normal start button gesture.
     window.addEventListener('pointerdown', soundscape.start, { once: true });
     window.addEventListener('keydown', soundscape.start, { once: true });
   }
   if (run) mount();
-  else brief();
+  else {
+    brief();
+    if (match) {
+      txt('new', 'Menu');
+      mountLens();
+      window.focus();
+    }
+  }
   requestAnimationFrame(frame);
 })();

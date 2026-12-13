@@ -58,3 +58,55 @@ function drawContact(g, s, cam) {
     g.restore();
   }
 }
+
+// One field annotation for the observed worker. This HUD pass runs above the
+// decorative mist so the first glimpse at the edge of sight remains legible.
+// A stale report loses its cargo flag and brackets immediately. No track,
+// extrapolation or hidden worker data is available to this painter.
+function drawSighting(g, report, cam) {
+  if (!report || report.nest) return;
+  const { x, y } = report;
+  if (x < cam.x || x >= cam.x + cam.w || y < cam.y || y >= cam.y + cam.h) return;
+  const live = report.at !== undefined;
+  const radius = live ? Math.max(19, 22 * cam.z) : 10;
+  const label = live ? (report.loaded ? 'Carrier' : 'Red') : report.text;
+  const accent = live ? '#ff9980' : '#ebc3a7';
+  g.save();
+  g.translate(x, y);
+  g.scale(1 / cam.z, 1 / cam.z);
+  g.lineCap = 'round';
+  g.beginPath();
+  if (live) {
+    for (const dx of [-1, 1]) {
+      for (const dy of [-1, 1]) {
+        g.moveTo(dx * (radius - 8), dy * radius);
+        g.lineTo(dx * radius, dy * radius);
+        g.lineTo(dx * radius, dy * (radius - 8));
+      }
+    }
+  } else {
+    g.setLineDash([3, 5]);
+    g.arc(0, 0, radius, 0, Math.PI * 2);
+  }
+  g.lineWidth = 5;
+  g.strokeStyle = '#281910e0';
+  g.stroke();
+  g.lineWidth = 2.4;
+  g.strokeStyle = accent;
+  g.stroke();
+  g.setLineDash([]);
+  g.font = '700 16px system-ui';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const half = Math.ceil(g.measureText(label).width / 2) + 9;
+  const offset = Math.max(half - (x - cam.x) * cam.z, Math.min(0, (cam.x + cam.w - x) * cam.z - half));
+  const above = (y - cam.y) * cam.z >= radius + 32;
+  const top = above ? -radius - 30 : radius + 4;
+  g.fillStyle = '#2c1b16ef';
+  g.beginPath();
+  g.roundRect(offset - half, top, 2 * half, 26, 6);
+  g.fill();
+  g.fillStyle = accent;
+  g.fillText(label, offset, top + 12);
+  g.restore();
+}

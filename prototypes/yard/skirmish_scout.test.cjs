@@ -37,6 +37,7 @@ test('first contact locates the visible carrier without guessing a route or a ne
   const sighting = observe(orders, s);
   assert.deepEqual([sighting.x, sighting.y], [1580, 910]);
   assert.match(sighting.text, /2 reds in sight/i);
+  assert.equal(sighting.loaded, true);
   // A hidden destination or changed facing must never project a future position.
   s[544 + 4] = 9;
   s[544 + 2] = 0;
@@ -88,6 +89,8 @@ test('sight loss freezes the location, pause preserves age, expiry and retry cle
   const stale = observe(orders, hidden);
   assert.deepEqual([stale.x, stale.y], [2480, 980]);
   assert.match(stale.text, /Red last seen 5s ago/i);
+  assert.equal(stale.at, undefined);
+  assert.equal(stale.loaded, undefined);
   assert.deepEqual(observe(orders, hidden), stale);
   assert.match(observe(orders, view(55)).text, /15s ago/);
   assert.equal(observe(orders, view(56)), null);

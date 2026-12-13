@@ -5,7 +5,7 @@ import base64
 import subprocess
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--swarm", type=Path, help="Embed the supplied tactical/swarm.js in Skirmish only")
+parser.add_argument("--swarm", type=Path, help="Embed the supplied tactical/swarm.js in Skirmish and a separate tactical yard page")
 args = parser.parse_args()
 swarm = args.swarm.read_text() if args.swarm else None
 
@@ -30,6 +30,7 @@ html = html.replace('<div id="screen">', (root / "skirmish.html").read_text().re
 crew = "\n;\n".join((root / f"{name}.js").read_text() for name in ["crew", "crew_ui"])
 practice = html.replace('<html lang="en">', '<html lang="en" data-planter data-crews>', 1)
 (out / "crews.html").write_text(practice.replace("/*GAME*/", crew + "\n;\n" + code))
+standard = html
 html = html.replace("/*GAME*/", code)
 # The campaign injects a session into the one inline script. A duplicate
 # opening tag, even in a JS comment, would break its string replacement.
@@ -58,5 +59,10 @@ extras = [f"const nestTile = new Image(); nestTile.src = 'data:image/png;base64,
 if swarm is not None:
     extras.extend([swarm, (root / "skirmish_3d.js").read_text()])
 controls = "\n;\n".join(extras)
+if swarm is not None:
+    # Keep the original WASM and commands. Only share the skirmish painters.
+    tactical = standard.replace("/*GAME*/", controls + "\n;\n" + code)
+    (out / "yard-tactical.html").write_text(tactical)
+    print(out / "yard-tactical.html")
 (out / "skirmish.html").write_text(source.replace("/*GAME*/", controls + "\n;\n" + code))
 print(out / "skirmish.html")

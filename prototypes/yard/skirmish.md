@@ -19,7 +19,7 @@ For articulated workers, supply a local copy of [swarm.js from Grass #18](https:
 python3 build.py --swarm ../../crates/grass/tactical/swarm.js
 ```
 
-Both builds write the same file. The default uses Canvas. The optional build draws live WebGL 2 workers over a 2D field and falls back to Canvas if necessary. Append `?canvas=1` to compare. Terrain, shadows and footing do not simulate a fully 3D world.
+Both builds write the same file. With the [campaign build](https://github.com/samcorcos/lawn-of-the-ants/pull/26) the same race opens directly from **Backyard skirmish**. Press **M** for the live map and **Menu → Back to campaign** to leave without overwriting a mission. The default uses Canvas. The optional build draws live WebGL 2 workers over a 2D field and falls back to Canvas if necessary. Append `?canvas=1` to compare. Terrain, shadows and footing do not simulate a fully 3D world.
 
 ## Play a first race
 
@@ -37,7 +37,9 @@ Press **R** or click **Locate** to look at a report. An observed caravan or a co
 
 The standalone skirmish now excludes underground nurses from both seats’ sightings and patch pressure. Run the studies with `--cfg skirmish` for this observation rule. Normal campaign observations and recordings use the previous rules. The opposing entrance is in the same place every game. Seeing an enemy still cannot threaten your workers directly.
 
-The next [experiment under review](https://github.com/samcorcos/lawn-of-the-ants/issues/71) asks whether scouting reveals a column early enough to bring defenders from another job. In [the reference playthrough](https://www.youtube.com/watch?v=MQTze0CF6kg&t=3948s), the lead ant falls back near a rock before a larger group advances. Test whether the player can decide to fall back, gather or press on based on nearby ants and arrival times. No defense order is available here.
+Look for coral brackets on a visible red. **Carrier** means it has a load. Once sight is lost, a dotted circle shows the last observed position and age for up to 15 seconds. The marker stays put and loses the cargo label immediately. Use **V** for an unobstructed view. Close waypoints no longer cover the scout.
+
+The [crossing proposal](https://github.com/samcorcos/lawn-of-the-ants/issues/71) failed independent design review. In the [convoy study](convoy_sight.md), watching for the rival caravan changed settlement outcomes but never changed who won. [Holding a food queue](https://github.com/samcorcos/lawn-of-the-ants/issues/72) is a separate question under review. No defense order is available here.
 
 ## What to test
 

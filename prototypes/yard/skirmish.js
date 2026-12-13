@@ -77,6 +77,7 @@ class FieldOrders {
           : seen + (seen === 1 ? ' red' : ' reds') + ' in sight',
       };
     }
+    if (target >= 0 && !this.sighting.nest) this.sighting.loaded = !!s[target + 3];
     return target >= 0;
   }
   report(s) {
@@ -86,7 +87,7 @@ class FieldOrders {
     if (ticks < 0 || ticks > 15 * 30) return null;
     if (!ticks) return r;
     const text = (r.nest ? 'Red nest seen ' : 'Red last seen ') + Math.ceil(ticks / 30) + 's ago';
-    return { x: r.x, y: r.y, text };
+    return { x: r.x, y: r.y, nest: r.nest, text };
   }
   cancel() {
     if (this.source < 0 && !this.batch) return false;
