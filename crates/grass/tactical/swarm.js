@@ -26,12 +26,16 @@ function createSwarm(canvas) {
       int link = int(part.y);
       if (link > 0) {
         vec3 a = readAt(link).xyz, b = readAt(link+1).xyz;
-        vec3 u = normalize(b-a), v = normalize(vec3(-u.y, u.x, 0));
+        vec3 axis = b-a;
+        float invLength = inversesqrt(dot(axis, axis));
+        vec3 u = axis * invLength, v = normalize(vec3(-u.y, u.x, 0));
         mat3 basis = mat3(u, v, cross(u,v));
         // Preserve narrow distal segments at map scale.
         float width = 1.0 + .47 / camera.z;
         p = mix(a, b, point.x) + basis * vec3(0, point.yz * width);
-        n = basis * normal;
+        // Loft normals use a unit axial span. Apply the inverse transpose
+        // of the link stretch and screen-dependent widening before shading.
+        n = basis * vec3(normal.x * width * invLength, normal.yz);
       }
       info = vec3(part.x, style.x, style.y);
       if (part.x == 6.) {
@@ -258,38 +262,39 @@ function createSwarm(canvas) {
     );
   }
   oval(6, 0, 0, 0, 0.293, 0.26, 0.234);
-  const link = (slot, profile) =>
-    loft(
-      4,
-      slot,
-      profile.map(([x, r]) => [x, r, r]),
-      6,
-    );
+  const link = (slot, profile, sides = 6) =>
+    loft(4, slot, profile.map(([x, width, depth = width, rise = 0]) => [x, width, depth, rise]), sides);
   for (let i = 0; i < 6; i++) {
     const slot = 2 + i * 6;
+    // Spend the femur's radial detail along its length. Flatten its sides,
+    // bow the upper edge and seat the narrow tibia inside the rounded knee.
+    // Keep the same ankle and toe positions as the tripod solver.
     link(slot, [
-      [-0.12, 0.078],
-      [0.38, 0.094],
-      [1.05, 0.05],
-    ]);
+      [-0.12, 0.074],
+      [0.45, 0.102, 0.112],
+      [1.05, 0.046],
+    ], 5);
     link(slot + 1, [
-      [-0.035, 0.043],
-      [0.43, 0.07],
-      [1.032, 0.042],
-    ]);
+      [-0.035, 0.046],
+      [0.31, 0.078, 0.096, 0.022],
+      [0.77, 0.058, 0.07, 0.012],
+      [0.99, 0.052, 0.053],
+      [1.054, 0.015],
+    ], 5);
     link(slot + 2, [
-      [-0.03, 0.042],
-      [0.21, 0.033],
-      [1.02, 0.048],
-    ]);
+      [-0.02, 0.04],
+      [0.16, 0.036, 0.04, -0.008],
+      [0.9, 0.052, 0.054, 0.01],
+      [1.02, 0.036],
+    ], 4);
     link(slot + 3, [
-      [-0.06, 0.033],
-      [1.05, 0.027],
-    ]);
+      [-0.06, 0.035],
+      [1.05, 0.026],
+    ], 4);
     link(slot + 4, [
       [-0.06, 0.029],
       [1.01, 0.013],
-    ]);
+    ], 4);
   }
   for (const first of [38, 42]) {
     link(first, [

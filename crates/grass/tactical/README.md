@@ -2,7 +2,7 @@
 
 The [planter scene](https://github.com/samcorcos/lawn-of-the-ants/blob/c8ca138/assets/references/planters/planters-tactical-rts.jpg) is the visual target for **playing**. Test the angle, colony silhouettes, contact shadows, leg movement and amber returns while issuing orders. The reference contributes no pixels or measurements to the build.
 
-From the repository root, run `python3 crates/grass/build.py --tactical` and open `crates/grass/target/tactical.html`. No server or online account is required. Start First light and press **1** to contest the clover. **R** frames the ordered trail from nest to food. **V** hides or restores the markings. **Z** follows the scout or returns to the whole meadow. Try switching food while paused. The sidebar still controls crews and brood. The standard build keeps its existing renderer. In the [five-mission campaign](https://github.com/samcorcos/lawn-of-the-ants/pull/26), use the campaign builder's `--tactical` flag to bring this view into the first three missions. A resumed race restores its trail camera and markings.
+From the repository root, run `python3 crates/grass/build.py --tactical` and open `crates/grass/target/tactical.html`. No server or online account is required. Start First light and press **1** to contest the clover. **R** frames the ordered trail from nest to food. **V** hides or restores the markings. **Z** follows the scout or returns to the whole meadow. Try switching food while paused. The sidebar still controls crews and brood. The standard build keeps its existing renderer. In the [five-mission campaign](https://github.com/samcorcos/lawn-of-the-ants/pull/26), use the campaign builder's `--tactical` flag to use this camera in the first three missions. The two backyard missions and the separate skirmish reuse the articulated workers over their own terrain. A resumed race restores its trail camera and markings.
 
 ## What runs live
 
@@ -25,7 +25,7 @@ Inspect the four JPEGs in `target/` together at both zoom levels before replacin
 
 Install Playwright and Chromium for the test runner. From `crates/grass`, run `node tactical/measure.cjs target/tactical.html --perf`. On Apple Silicon, set `CHROMIUM_PATH` to a local Chrome binary and add `--metal`. Check the renderer name in the JSON report. Camera and display parity use a controlled clock. Performance uses a separate browser session, three seconds of warm-up and twelve seconds of real time with eight camera switches.
 
-Run `node tactical/silhouette.cjs` to compare rear outlines without color or shadows. At a 1200 × 800 buffer, 33 opaque pixels differed at 1× and 162 at 2.25× on the test machine, up from zero in both views at b71911a. This checks a stationary pose. It cannot show that humans can spot the difference in motion.
+Run `node tactical/silhouette.cjs` to compare rear outlines without color or shadows. At a 1200 × 800 buffer, 33 opaque pixels differed at 1× and 163 at 2.25× on the test machine, up from zero in both views at b71911a. This checks a stationary pose. It cannot show that humans can spot the difference in motion.
 
 Run `node tactical/restore_error.cjs` to check Canvas fallback after shader and buffer failures and a subsequent return to 3D. Run `node tactical/camera.cjs` to check paused switches to each of the four routes with touch and mouse. Use `node tactical/depletion.cjs` to see the fly, caterpillar and plum run out and return in Nightfall. The test reads an isolated copy of each area to keep pixel readback from switching the live drawing backend.
 
@@ -33,8 +33,10 @@ Six scripted runs compare 720 observation values at 77 checkpoints. The first mi
 
 | Window | Actual field | WebGL median | WebGL p95 | Canvas p95 |
 | --- | --- | ---: | ---: | ---: |
-| 1440 × 900 | 1075 × 717 | 16.6 | 17.6 | 18.6 |
-| 1920 × 1080 | 1368 × 912 | 16.7 | 18.6 | 18.7 |
+| 1440 × 900 | 1075 × 717 | 16.7 | 18.3 | 17.5 |
+| 1920 × 1080 | 1368 × 912 | 16.6 | 17.7 | 17.7 |
+
+Both workers now have a bowed upper leg, a narrower knee transition and a flared ankle. The shader corrects the surface normals as the limb stretches. This changes the mesh around each joint while leaving the foot targets alone. At the normal overhead distance, the visible difference is subtle. The close-up [photo comparison](https://github.com/samcorcos/lawn-of-the-ants/blob/8284653/assets/worker/production.md) still rules out using the offline studies as a realism standard.
 
 The 16.7 ms target is still open. Frame intervals include browser scheduling and are insufficient to assign cost to the GPU. Require a full-size field and separate CPU and GPU timings before accepting performance.
 
