@@ -14,6 +14,10 @@ name = "lawn-core"
 version = "0.1.0"
 
 [[package]]
+name = "lawn-grass"
+version = "0.1.0"
+
+[[package]]
 name = "lawn-sim"
 version = "0.1.0"
 dependencies = [

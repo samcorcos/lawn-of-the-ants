@@ -1,5 +1,11 @@
 # What we know
 
+## Competitive grass · experimental rules 1
+
+[Native sweep](../crates/grass/findings.md) covers 7,128 matches on one map. Early mirrored tests showed seat bias. Matching travel distances and centering the plum produced 98 wins per seat and two draws over the 198 mirror cases. The opening preference flips when the plum dries early. At least one script finishes each selectable start. These scripts are development fixtures. Real human difficulty remains open.
+
+[Browser campaign](../crates/grass/campaign.cjs) exercises a clean start, all three wins, saved unlocks and two [paired standing-order tests](../crates/grass/foraging.md). These are controlled inputs in Chromium. Do not infer a human win rate.
+
 ## Route experiment · rules 1
 
 Run `cargo run --release -p lawn-sim -- 250000 1`, then repeat with 4 threads. Seeds 0 through 249999 select a start from 15 through 60 and duration from 0 through 80 ticks. Many seeds describe the same interruption. These are repeated timing cases, not 250,000 distinct maps.

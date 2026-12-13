@@ -1,0 +1,738 @@
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const c = $('board'),
+    g = c.getContext('2d'),
+    dialog = $('dialog');
+  const sources = ['Clover', 'Split plum', 'Fly', 'Caterpillar'];
+  const titles = ['', 'First light', 'The rush', 'Nightfall'];
+  const intro = [
+    '',
+    'The reds favor the clover. Can you build a family and fill your pantry before they do?',
+    'The reds rush the plum. Contest their richest food, or take the steady nectar while their nest is busy.',
+    'Both colonies must feed three broods and survive to dusk. Hold enough protein to deny the reds their reserve. A big workforce is hungry. What will you keep in reserve?',
+  ];
+  const sites = [40, 56, 72, 88];
+  const fmt = (n) => Math.floor(Math.ceil(n) / 60) + ':' + String(Math.ceil(n) % 60).padStart(2, '0');
+  const txt = (id, value) => {
+    if ($(id).textContent !== String(value)) $(id).textContent = value;
+  };
+  const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
+  function read() {
+    const ptr = wasm.snapshot();
+    return new Float32Array(wasm.memory.buffer, ptr, 720).slice();
+  }
+  let s = read(),
+    level = 1,
+    bonus = 0,
+    seed = 4,
+    running = false,
+    paused = false,
+    muted = false,
+    speed = 1;
+  let zoom = 1,
+    view = 1,
+    left = 0,
+    top = 0,
+    selected = -1,
+    last = performance.now(),
+    acc = 0,
+    queued = [],
+    msg = '',
+    until = 0;
+  let history = [],
+    dirty = true,
+    complete = 0,
+    bests = {},
+    lastMission = 1;
+  const storeKey = 'lawn-grass-v1';
+  try {
+    const save = JSON.parse(localStorage.getItem(storeKey) || '{}');
+    complete = clamp(Number(save.complete) || 0, 0, 3);
+    bests = save.bests || {};
+    lastMission = clamp(complete + 1, 1, 3);
+  } catch {}
+  window.state = () => s.slice();
+  function flash(message, cue = 'mark', seconds = 2.3) {
+    msg = message;
+    until = s[0] + seconds;
+    soundscape.cue(cue);
+  }
+  function record(message) {
+    history.push([Math.floor(s[0]), message]);
+    txt('log', fmt(Math.floor(s[0])) + '  ·  ' + message);
+  }
+  function show(title, tag, body, buttons) {
+    txt('chapter', tag);
+    txt('title', title);
+    $('copy').innerHTML = body;
+    $('actions').replaceChildren();
+    $('chapters').hidden = true;
+    for (const [name, fn, id] of buttons) {
+      const b = document.createElement('button');
+      b.textContent = name;
+      b.className = $('actions').childElementCount ? 'ghost' : 'main';
+      if (id) b.id = id;
+      b.onclick = fn;
+      $('actions').append(b);
+    }
+    if (!dialog.open) dialog.showModal();
+  }
+  function close() {
+    dialog.close();
+    last = performance.now();
+    dirty = true;
+  }
+  function load(l, b, n) {
+    level = l;
+    bonus = b;
+    seed = n;
+    wasm.reset(l, b, n);
+    s = read();
+    zoom = view = 1;
+    left = top = 0;
+    selected = -1;
+    order = null;
+    waiting = true;
+    queued = [];
+    resetTransfer();
+    acc = 0;
+    history = [];
+    msg = '';
+    until = 0;
+    dirty = true;
+    update();
+  }
+  function start(l, b, n) {
+    soundscape.start();
+    soundscape.pause(false);
+    close();
+    running = true;
+    paused = false;
+    load(l, b, n);
+    record('Both nests start on your first move. Press Space to pause.');
+    soundscape.cue('mark');
+  }
+  function goals(a) {
+    return (
+      '<b>' +
+      a[8] +
+      ' brood' +
+      (a[8] === 1 ? '' : 's') +
+      '</b> and <b>' +
+      a[5] +
+      ' sugar</b>' +
+      (a[6] ? ' plus <b>' + a[6] + ' protein</b>' : '')
+    );
+  }
+  function brief(l = lastMission, b = l === 1 ? 0 : 1, n = 4) {
+    running = false;
+    paused = false;
+    load(l, b, n);
+    const choice =
+      l === 1
+        ? ''
+        : '<hr><p><b>Choose the conditions for both nests.</b></p><div class="flex" style="margin:9px 0"><button id="bank" class="' +
+          (b === 1 ? 'chosen' : '') +
+          '">+10 sugar</button><button id="crew" class="' +
+          (b === 2 ? 'chosen' : '') +
+          '">+2 workers</button></div><p class="fact">' +
+          (b === 1
+            ? 'A full pantry buys time to gather protein.'
+            : 'Two extra workers harvest faster but eat more.') +
+          '</p>';
+    const first =
+      l === 1
+        ? '<p>Click food to lead the <span class="mint">ringed worker</span>. Its first delivery recruits followers. Find <span class="gold">sugar</span> for energy and <span class="pink">protein</span> for brood, then press <b>Raise brood</b>.</p>'
+        : '';
+    const timing = l === 3 ? 'At dusk, hold ' : 'Be first to reach ';
+    show(
+      titles[l],
+      'A patch of grass   /   ' + l + ' of 3 · ' + fmt(s[1]),
+      '<p>' +
+        intro[l] +
+        '</p>' +
+        first +
+        '<p>' +
+        timing +
+        goals(s) +
+        '.' +
+        (l === 3 ? ' If both qualify, the largest combined stores win.' : '') +
+        '</p>' +
+        choice +
+        '<p class="fact">' +
+        (s[43] === 60 ? 'Clover in bloom' : 'Sparse clover') +
+        ' · Plum dries in ' +
+        Math.ceil(s[65]) +
+        's. ' +
+        (bests[l] ? 'Best win ' + fmt(bests[l]) + ' · ' : '') +
+        'Meadow ' +
+        (n + 1) +
+        '</p>',
+      [
+        [l === 1 ? 'Start the race →' : 'Begin mission →', () => start(l, b, n), 'begin'],
+        ['New meadow', () => brief(l, b, (n + 1) % 22)],
+        ['Guide', () => guide(() => brief(l, b, n))],
+      ],
+    );
+    $('chapters').hidden = false;
+    $('chapters').replaceChildren();
+    for (let i = 1; i <= 3; i++) {
+      const x = document.createElement('button');
+      x.disabled = i > complete + 1;
+      x.textContent = (i <= complete ? '✓ ' : i + ' ') + titles[i];
+      if (i === l) x.className = 'current';
+      x.onclick = () => brief(i);
+      $('chapters').append(x);
+    }
+    if (l > 1) {
+      $('bank').onclick = () => brief(l, 1, n);
+      $('crew').onclick = () => brief(l, 2, n);
+    }
+  }
+  function guide(back = close) {
+    show(
+      'Field guide',
+      'Grassland   /   How to play',
+      '<p><b>Scout.</b> Click anywhere. Click food or press 1–4 to lead a trail. If your scout is carrying food, the next order waits until it gets home.</p>' +
+        '<p><b>Recruit.</b> Your first delivery calls up to two followers. Use + and − to set the size of each party. If no worker is free, + transfers one from the largest other party. Trips already underway finish first.</p>' +
+        '<p><b>Set a fallback.</b> After a discovery, pick a trail under “When food runs out”. One worker per second switches from a depleted insect or plum while that trail has food. Leave workers in place to claim a refill sooner.</p>' +
+        '<p><b>Race.</b> Both nests pick from the same stock, one group at a time. Gold feeds adults. Pink feeds brood. Clover refills gradually. Fruit can dry out. Watch for new protein.</p>' +
+        '<p><b>Grow.</b> Raise a brood for ' +
+        s[15] +
+        ' sugar and ' +
+        s[16] +
+        ' protein. It ties up a nurse for ' +
+        s[14] +
+        ' seconds. Two new adults mean more carrying capacity and more upkeep. Go 12 seconds without sugar and the colony fails.</p>' +
+        '<p class="fact">The mint and red counts show workers out on each trail. Pause to plan. Press B to raise brood, Z to follow your scout, and Space to pause. Colony growth and changing food supplies are compressed for play.</p>',
+      [
+        ['Back', back],
+        ['Biology notes', () => notes(back)],
+      ],
+    );
+  }
+  function notes(back) {
+    show(
+      'Small lives',
+      'Field notes   /   What is real?',
+      '<p><b>What are they eating?</b> Adult workers use sugars for energy. Growing larvae need protein. The game separates two nutritional needs into counters. Real colonies share and process mixed diets.</p>' +
+        '<p><b>Why does a crowd slow down?</b> Black garden ants recruit with scent. Crowding can shift effort toward other sources. We model limited space by making both colonies wait for a turn at the food.</p>' +
+        '<p><b>Time flies.</b> Ant development takes weeks, not seconds. The two colonies have equal physical abilities here so that their choices decide the race.</p>',
+      [['Back to guide', () => guide(back)]],
+    );
+  }
+  function finish() {
+    running = false;
+    const won = s[2] === 1,
+      draw = s[2] === 5;
+    if (won) {
+      complete = Math.max(complete, level);
+      lastMission = Math.min(3, level + 1);
+      bests[level] = Math.min(s[0], bests[level] || 1000);
+      try {
+        localStorage.setItem(storeKey, JSON.stringify({ complete, bests }));
+      } catch {}
+    }
+    soundscape.cue(won ? 'win' : 'loss');
+    const reason =
+      s[2] === 3
+        ? 'Your colony went 12 seconds without sugar.'
+        : s[362] === 3
+          ? 'The red colony ran out of sugar.'
+          : draw
+            ? 'Both colonies finished together.'
+            : s[2] === 2
+              ? 'Dusk fell before either colony met the targets.'
+              : level === 3
+                ? 'Dusk settled the contest. Both stores count after the targets are met.'
+                : won
+                  ? 'Your colony reached all targets first.'
+                  : 'The red colony reached all targets first.';
+    const compare =
+      '<hr><p><b class="mint">Home</b> · ' +
+      s[3] +
+      ' sugar · ' +
+      s[4] +
+      ' protein · ' +
+      s[7] +
+      ' broods<br><b class="red">Rival</b> · ' +
+      s[363] +
+      ' sugar · ' +
+      s[364] +
+      ' protein · ' +
+      s[367] +
+      ' broods</p>';
+    const limiting = level === 3 ? (won ? 360 : 0) : null;
+    const shortage =
+      limiting !== null && s[2] !== 3 && s[362] !== 3 && s[2] !== 2 && s[2] !== 5
+        ? [
+            [7, 8, 'brood'],
+            [4, 6, 'protein'],
+            [3, 5, 'sugar'],
+          ].find(([key, target]) => s[limiting + key] < s[target])
+        : null;
+    const detail = shortage
+      ? '<p><b>' +
+        (won ? 'The reds fell short by ' : 'You fell short by ') +
+        (s[shortage[1]] - s[limiting + shortage[0]]) +
+        ' ' +
+        shortage[2] +
+        '.</b></p>'
+      : '';
+    const shares =
+      '<p class="fact">Food brought home · <span class="mint">Home</span> / <span class="red">Rival</span><br>' +
+      sites
+        .map(
+          (r, i) =>
+            sources[i] +
+            ' <span class="mint">' +
+            s[r + 12] +
+            '</span> / <span class="red">' +
+            s[r + 372] +
+            '</span>',
+        )
+        .join('　 ') +
+      '</p>';
+    const tip = won
+      ? level === 3
+        ? 'Your nursery is safe for the night. The backyard is the next campaign stage.'
+        : 'Try a different opening or take your colony to the next challenge.'
+      : s[7] < s[8]
+        ? 'Scout a protein source early. Start the nursery as soon as you can still feed the adults.'
+        : s[4] < s[6]
+          ? 'Try sending a scout to their caterpillar before the reds pick it clean.'
+          : s[3] < s[5]
+            ? 'Move workers off depleted sources. A steady clover trail can protect your pantry.'
+            : 'Move workers to contested food before the red colony settles in.';
+    const log = history
+      .filter((x) => /brood|dried|opened|hatched/i.test(x[1]))
+      .slice(-4)
+      .map((a) => fmt(a[0]) + ' · ' + a[1])
+      .join('<br>');
+    const buttons = [];
+    if (won && level < 3) buttons.push(['Next mission →', () => brief(level + 1, 1, (seed + 5) % 22)]);
+    buttons.push(
+      ['Retry meadow', () => start(level, bonus, seed)],
+      ['Campaign', () => brief(lastMission)],
+    );
+    show(
+      draw
+        ? 'A photo finish'
+        : won
+          ? level === 3
+            ? 'The grass is yours.'
+            : 'Your colony thrives.'
+          : s[2] === 4
+            ? 'The reds win.'
+            : 'A hard season.',
+      titles[level] + '   /   ' + fmt(s[0]) + ' elapsed',
+      '<p>' +
+        reason +
+        '</p>' +
+        detail +
+        compare +
+        shares +
+        '<p class="fact">' +
+        log +
+        '</p><hr><p>' +
+        tip +
+        '</p>',
+      buttons,
+    );
+  }
+  let order = null,
+    waiting = true;
+  function scout(i, x, y) {
+    if (!running) return;
+    if (waiting) {
+      last = performance.now();
+      waiting = false;
+    }
+    selected = i;
+    if (i >= 0) {
+      x = s[sites[i]];
+      y = s[sites[i] + 1];
+    }
+    order = [Math.round(x), Math.round(y)];
+    flash((s[109] === 2 ? 'After delivery → ' : 'Scouting → ') + (sources[i] || 'Open ground'));
+    update();
+  }
+  for (const [i, name] of sources.entries()) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML =
+      '<button class="name" id="lead' +
+      i +
+      '" aria-label="Scout ' +
+      name +
+      '"><kbd>' +
+      (i + 1) +
+      '</kbd>' +
+      name +
+      '</button><span id="load' +
+      i +
+      '" class="yield ' +
+      (i < 2 ? 'gold' : 'pink') +
+      '"></span><button id="minus' +
+      i +
+      '" aria-label="Recall from ' +
+      name +
+      '">−</button><span class="worker" id="party' +
+      i +
+      '"></span><button id="plus' +
+      i +
+      '" aria-label="Send to ' +
+      name +
+      '">+</button>';
+    $('assign').append(row);
+    $('lead' + i).onclick = () => scout(i);
+    $('minus' + i).onclick = () => enqueue(5 + i);
+    $('plus' + i).onclick = () => enqueue(1 + i);
+  }
+  function enqueue(action) {
+    if (!running || queued.length >= 32 || (action === 9 && queued.includes(9))) return;
+    queued.push(action);
+    soundscape.cue('mark');
+    update();
+  }
+  function update() {
+    txt('stage', 'Grass 0' + level + ' · Meadow ' + (seed + 1));
+    txt('mapTitle', titles[level]);
+    txt('clock', fmt(s[1] - s[0]));
+    txt('income', '−' + s[23] + ' sugar / min');
+    txt('pause', paused ? 'Resume' : 'Pause');
+    txt('zoom', view > 1 ? 'Whole meadow' : 'Follow scout');
+    txt(
+      'objective',
+      level === 3
+        ? 'Meet every goal at dusk. If both qualify, the most food wins.'
+        : 'Meet all goals at once before the reds do.',
+    );
+    for (const [base, prefix, bar] of [
+      [0, 'a', 'usBar'],
+      [360, 'b', 'themBar'],
+    ]) {
+      let n = 0,
+        total = 0;
+      for (const [key, target] of [
+        [3, 5],
+        [4, 6],
+        [7, 8],
+      ]) {
+        const v = s[base + key],
+          goal = s[target];
+        txt(prefix + key, v);
+        txt('g' + target, goal || '—');
+        $(prefix + key).className = goal && v >= goal ? (base ? 'red' : 'mint') : '';
+        if (goal) {
+          total += Math.min(1, v / goal);
+          n++;
+        }
+      }
+      $(bar).style.width = (total * 100) / n + '%';
+    }
+    txt('free', s[24] + ' free');
+    // Forecast the actual nutrient constraint, including future brood costs.
+    const needed = s[6] + (s[8] - s[7] - Number(!!s[12])) * s[16];
+    let carried = 0;
+    for (let i = 0; i < s[9]; i++) if (s[108 + i * 8] >= 2) carried += s[107 + i * 8];
+    const short = needed - s[4] - carried;
+    const proteinLeft = s[74] + s[90];
+    const out = short > proteinLeft && s[82] === 0;
+    const contested = sites
+      .filter((r) => s[r + 6] && s[r + 366])
+      .sort((a, b) => s[b + 366] - s[a + 366])[0];
+    txt(
+      'contest',
+      out
+        ? 'Too little protein left to win · Retry'
+        : short > 0 && short >= proteinLeft && s[82]
+          ? 'Insects refill in ' + Math.ceil(s[81]) + 's · Need ' + short + ' more protein'
+          : contested
+            ? sources[sites.indexOf(contested)] +
+              ' contested · ' +
+              s[contested + 12] +
+              ' vs ' +
+              s[contested + 372] +
+              ' delivered'
+            : short > 0
+              ? 'Need ' + short + ' more protein including brood'
+              : 'Protein secured · Keep bringing sugar',
+    );
+    for (const [i, r] of sites.entries()) {
+      const open = s[r + 4],
+        count = s[r + 5];
+      $('fallback').options[i + 1].disabled = !open;
+      txt('party' + i, open ? count : '·');
+      txt('load' + i, s[r + 2] ? '+' + Math.min(s[r + 2], s[r + 7]) : '—');
+      $('minus' + i).disabled = !count;
+      $('plus' + i).disabled = !open || count >= s[9] - 1 - (s[12] ? 1 : 0);
+      $('lead' + i).style.color = selected === i ? 'var(--mint)' : '';
+      $('lead' + i).title = s[r + 2] + ' left · ' + s[r + 6] + ' traveling';
+    }
+    const discovered = sites.filter((r) => s[r + 4]);
+    txt(
+      'orderHelp',
+      $('fallback').value !== '-1'
+        ? 'Empty fruit and insect parties move here one per second. Reassign after refills.'
+        : !discovered.length
+          ? 'Click food to scout. Return with a load to recruit followers.'
+          : !s[24]
+            ? 'All assigned. Use + to transfer a worker from the largest other party.'
+            : 'Use + to send workers. Returning ants finish their trip before switching.',
+    );
+    txt('adults', s[9] + ' adults · ' + s[369] + ' rivals');
+    const done = s[7] >= s[8],
+      growing = s[12] === 2;
+    $('brood').disabled = done || !s[17] || queued.includes(9);
+    $('brood').classList.toggle('progress', growing);
+    $('brood').style.setProperty('--pct', 100 * (1 - s[13] / s[14]) + '%');
+    txt(
+      'brood',
+      done
+        ? 'Brood goal met'
+        : growing
+          ? 'Hatching in ' + Math.ceil(s[13]) + 's'
+          : s[12]
+            ? 'Waiting for a nurse'
+            : 'Raise brood · ' + s[15] + ' sugar + ' + s[16] + ' protein',
+    );
+    txt(
+      'nurseryHelp',
+      done
+        ? 'Protect your stores. Keep enough sugar for upkeep.'
+        : s[12]
+          ? 'One nurse is needed until two new workers hatch.'
+          : 'Gain two workers. One nurse leaves the trails for ' + s[14] + ' seconds.',
+    );
+    const warn = s[3] === 0;
+    let hint =
+      out && !warn
+        ? 'Protein exhausted · Retry to contest the insects earlier.'
+        : warn
+          ? 'Starving! Bring sugar home within ' + Math.ceil(s[11]) + 's.'
+          : s[0] < until
+            ? msg
+            : !discovered.length
+              ? 'Lead your scout to food · Click or press 1–4'
+              : !s[44] && !s[60]
+                ? 'Scout clover or plum to feed the colony.'
+                : !s[76] && !s[92]
+                  ? 'Scout the fly or caterpillar for protein.'
+                  : s[17] && !done
+                    ? 'Brood available · Grow now or bank food.'
+                    : s[24]
+                      ? 'Assign free workers with +'
+                      : s[66] === 1
+                        ? 'Plum dries in ' + Math.ceil(s[65]) + 's'
+                        : 'Watch the red trails for competition.';
+    if (
+      !waiting &&
+      !paused &&
+      s[0] >= until &&
+      !warn &&
+      !out &&
+      sites.some((r, i) => i && s[r + 5] && !s[r + 2]) &&
+      $('fallback').value === '-1'
+    )
+      hint = 'Empty trail · Set a fallback or wait for a refill.';
+    if (waiting) hint = 'Click food to start both colonies · 1–4';
+    if (paused)
+      hint =
+        'Paused · ' +
+        (queued.length || order ? 'Orders queued' : 'Plan your next move') +
+        ' · Space to resume';
+    txt('toast', hint);
+    $('toast').className = warn ? 'warn' : '';
+  }
+  // An optional standing order. Issue the same two button commands a player
+  // would use, leaving traveling workers and dispatch times to the Rust model.
+  let nextTransfer = 0,
+    transfer = null;
+  function resetTransfer() {
+    $('fallback').value = '-1';
+    nextTransfer = 0;
+    transfer = null;
+  }
+  $('fallback').onchange = () => {
+    record(
+      $('fallback').value === '-1'
+        ? 'Workers will wait for refills.'
+        : 'Empty patches → ' + sources[Number($('fallback').value)] + '. Reassign after refills.',
+    );
+    update();
+  };
+  function nextAction() {
+    if (transfer) {
+      const { from, to } = transfer;
+      transfer = null;
+      if (s[24] && s[sites[to] + 2]) {
+        const note = sources[from] + ' empty → 1 worker to ' + sources[to];
+        record(note);
+        flash(note, 'mark', 1);
+        return to + 1;
+      }
+      // The last portion vanished between orders. Restore the assignment if possible.
+      return s[24] ? from + 1 : 0;
+    }
+    if (queued.length) return queued.shift();
+    const to = Number($('fallback').value),
+      r = sites[to];
+    if (to < 0 || !s[r + 4] || !s[r + 2] || s[0] < nextTransfer) return 0;
+    // Clover replenishes every second, so a brief gap there never releases crews.
+    const from = sites.findIndex((a, i) => i > 0 && i !== to && !s[a + 2] && s[a + 5]);
+    if (from < 0) return 0;
+    transfer = { from, to };
+    nextTransfer = s[0] + 1;
+    return 5 + from;
+  }
+  function tick() {
+    const old = s;
+    const [x, y] = order && s[109] < 2 ? order : [-1, -1];
+    if (x !== -1) order = null;
+    wasm.step(x, y, nextAction());
+    s = read();
+    for (const [i, r] of sites.entries()) {
+      if (!old[r + 4] && s[r + 4]) {
+        record(sources[i] + ' trail established.');
+        flash(sources[i] + ' trail open · Add workers with +', 'found');
+      }
+      if (!old[360 + r + 4] && s[360 + r + 4]) {
+        record('Reds reached the ' + sources[i].toLowerCase() + '.');
+        soundscape.cue('rival');
+      }
+      if (old[r + 2] && !s[r + 2] && i > 0)
+        record(i === 1 && old[r + 9] < 0.1 ? 'The plum dried up.' : sources[i] + ' picked clean.');
+      if (!old[r + 2] && s[r + 2] && i > 0) {
+        record(sources[i] + ' opened.');
+        flash('Fresh food · ' + sources[i], 'found');
+      }
+    }
+    for (const [b, who] of [
+      [360, 'Reds'],
+      [0, 'Your colony'],
+    ]) {
+      if (s[b + 12] && !old[b + 12]) {
+        record(who + ' started a brood.');
+        soundscape.cue(b ? 'rival' : 'brood');
+      }
+      if (s[b + 7] > old[b + 7]) {
+        record(who + ' hatched two workers.');
+        flash(who + ' hatched two workers.', b ? 'rival' : 'hatch', 3);
+      }
+    }
+    if (!s[3] && old[3]) soundscape.cue('warning');
+    if (s[2]) {
+      update();
+      finish();
+    }
+    dirty = true;
+  }
+  function render() {
+    const w = Math.round(c.clientWidth * Math.min(2, devicePixelRatio)),
+      h = Math.round((w * 2) / 3);
+    if (w !== c.width || h !== c.height) {
+      c.width = w;
+      c.height = h;
+    }
+    left = clamp(s[104] - 600 / zoom, 0, 1200 - 1200 / zoom);
+    top = clamp(s[105] - 400 / zoom, 0, 800 - 800 / zoom);
+    g.setTransform(
+      (w / 1200) * zoom,
+      0,
+      0,
+      (h / 800) * zoom,
+      ((-left * w) / 1200) * zoom,
+      ((-top * h) / 800) * zoom,
+    );
+    if (field.naturalWidth) g.drawImage(field, 0, 0, 1200, 800);
+    for (const draw of [drawRoutes, drawObjects, drawAnts, drawLight, drawLabels]) {
+      g.save();
+      draw(g, s, s[0], zoom, selected);
+      g.restore();
+    }
+  }
+  function frame(now) {
+    const dt = clamp((now - last) / 1000, 0, 0.5);
+    last = now;
+    if (running && !paused && !waiting && !dialog.open) {
+      acc += dt * speed * 30;
+      while (acc >= 1 && running) {
+        tick();
+        acc--;
+      }
+    }
+    if (view !== zoom) {
+      zoom += clamp(view - zoom, -6 * dt, 6 * dt);
+      dirty = true;
+    }
+    if (dirty) {
+      render();
+      update();
+      dirty = false;
+    }
+    requestAnimationFrame(frame);
+  }
+  c.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    const rect = c.getBoundingClientRect(),
+      x = left + ((e.clientX - rect.left) * 1200) / rect.width / zoom,
+      y = top + ((e.clientY - rect.top) * 800) / rect.height / zoom;
+    let i = labelHit(x, y, zoom);
+    if (i < 0) i = sites.findIndex((r) => Math.hypot(x - s[r], y - s[r + 1]) <= 80);
+    scout(i, x, y);
+  };
+  $('pause').onclick = () => {
+    paused = !paused;
+    last = performance.now();
+    soundscape.pause(paused);
+    update();
+  };
+  $('speed').onclick = () => {
+    speed = speed === 1 ? 2 : speed === 2 ? 4 : speed === 4 ? 0.5 : 1;
+    txt('speed', speed + '×');
+  };
+  $('reset').onclick = () => start(level, bonus, seed);
+  $('zoom').onclick = () => {
+    view = view === 1 ? 2.25 : 1;
+    update();
+  };
+  $('audio').onclick = () => {
+    muted = !muted;
+    soundscape.mute(muted);
+    txt('audio', muted ? 'Unmute' : 'Mute');
+  };
+  $('brood').onclick = () => enqueue(9);
+  $('help').onclick = () => guide();
+  $('map').onclick = () =>
+    show(
+      'Leave this race?',
+      'Campaign',
+      '<p>Completed missions stay unlocked. Your current race will end.</p>',
+      [
+        ['Keep playing', close],
+        ['Go to campaign', () => brief(level, bonus, seed)],
+      ],
+    );
+  dialog.oncancel = (e) => {
+    e.preventDefault();
+    if (running) close();
+  };
+  window.addEventListener('keydown', (e) => {
+    if (!running || dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    const key = e.key.toLowerCase();
+    if ('1234'.includes(key)) scout(Number(key) - 1);
+    else if (key === 'b') $('brood').click();
+    else if (key === 'z') $('zoom').click();
+    else if (key === ' ' || key === 'escape') $('pause').click();
+    else return;
+    e.preventDefault();
+  });
+  window.addEventListener('resize', () => (dirty = true));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && running && !paused && !dialog.open) $('pause').click();
+  });
+  field.onload = () => (dirty = true);
+  brief();
+  requestAnimationFrame(frame);
+})();

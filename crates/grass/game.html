@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Lawn of the Ants · First light</title>
+  <style>
+    :root {
+      --bg: #101f1c;
+      --tray: #192f2a;
+      --ink: #fff7e1;
+      --muted: #afc4b9;
+      --mint: #89ebcc;
+      --red: #ff967e;
+      --honey: #ffcf74;
+      --protein: #ffa6a1;
+      --line: #ffffff24;
+      color-scheme: dark;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      display: grid;
+      align-content: center;
+      background: radial-gradient(ellipse at 40% 15%, #273d31 0%, #13241e 46%, #0b1918 88%);
+      font:
+        14px/1.4 -apple-system,
+        BlinkMacSystemFont,
+        'Segoe UI',
+        sans-serif;
+      color: var(--ink);
+    }
+    main {
+      margin: auto;
+      width: min(97vw, calc((100svh - 140px) * 1.5 + 325px), 1690px);
+      min-width: min(97vw, 940px);
+      padding: 8px 0;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1,
+    h2,
+    h3 {
+      font-family: Georgia, serif;
+      font-weight: 500;
+      letter-spacing: -0.045em;
+      line-height: 1.08;
+    }
+    h1 {
+      font-size: clamp(24px, 2.3vw, 37px);
+    }
+    h1 em {
+      font-size: 0.76em;
+      color: var(--honey);
+    }
+    header,
+    .flex,
+    footer,
+    .row,
+    .between,
+    .tools {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    header,
+    .between,
+    footer {
+      justify-content: space-between;
+    }
+    header {
+      margin: 0 0 12px;
+    }
+    button {
+      font: inherit;
+      font-weight: 600;
+      color: var(--ink);
+      background: #29423a;
+      border: 1px solid #d5f2d12b;
+      border-radius: 9px;
+      cursor: pointer;
+      line-height: 1.2;
+      padding: 9px 12px;
+      transition:
+        background 0.13s,
+        color 0.13s;
+      touch-action: manipulation;
+    }
+    button:hover:enabled {
+      background: #3d5b4f;
+    }
+    button:active:enabled {
+      transform: translateY(1px);
+    }
+    button:focus-visible {
+      outline: 3px solid var(--mint);
+      outline-offset: 2px;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    button.main {
+      background: var(--honey);
+      color: #20251b;
+      border: 0;
+      font-size: 15px;
+      padding: 12px 17px;
+    }
+    button.main:hover:enabled {
+      background: #ffdf98;
+    }
+    button.ghost {
+      background: transparent;
+      border-color: var(--line);
+    }
+    button.chosen {
+      background: #375949;
+      border-color: var(--mint);
+      color: var(--mint);
+    }
+    button.tiny {
+      padding: 6px 9px;
+      font-size: 12px;
+    }
+    small,
+    .kicker,
+    dt {
+      font:
+        700 10px/1.3 -apple-system,
+        BlinkMacSystemFont,
+        sans-serif;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    #clock {
+      font-variant-numeric: tabular-nums;
+      font-size: 21px;
+      min-width: 60px;
+      text-align: center;
+      font-weight: 650;
+    }
+    #screen {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 310px;
+      gap: 12px;
+      align-items: stretch;
+    }
+    #surface {
+      position: relative;
+      align-self: center;
+      overflow: hidden;
+      border-radius: 18px;
+      box-shadow: 0 10px 45px #060c0947;
+      background: #554630;
+      aspect-ratio: 1.5;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    .overlay {
+      position: absolute;
+      left: 14px;
+      top: 14px;
+      background: #0e251eef;
+      padding: 9px 13px;
+      border-radius: 11px;
+      box-shadow: 0 2px 14px #20180c30;
+      pointer-events: none;
+    }
+    #mapTitle {
+      font: 500 21px/1.22 Georgia;
+      letter-spacing: -0.025em;
+    }
+    #zoom {
+      position: absolute;
+      right: 13px;
+      top: 13px;
+      background: #0e251ee8;
+      border-color: #eeffdd66;
+    }
+    #toast {
+      pointer-events: none;
+      position: absolute;
+      left: 50%;
+      bottom: 12px;
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: 92%;
+      border-radius: 13px;
+      background: #0f211df2;
+      color: var(--ink);
+      font-size: clamp(12px, 1vw, 15px);
+      font-weight: 550;
+      line-height: 1.32;
+      padding: 10px 16px;
+      text-align: center;
+      box-shadow: 0 2px 10px #321e1140;
+    }
+    #toast.warn {
+      background: #692e22;
+      color: #ffeadb;
+    }
+    #panel {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      justify-content: space-between;
+      background: linear-gradient(150deg, #223c33, #152b26);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 16px;
+      min-width: 0;
+    }
+    section + section {
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+    }
+    .mint {
+      color: var(--mint);
+    }
+    .pink {
+      color: var(--protein);
+    }
+    .gold {
+      color: var(--honey);
+    }
+    .red {
+      color: var(--red);
+    }
+    .mute {
+      color: var(--muted);
+    }
+    .target {
+      display: grid;
+      align-items: center;
+      text-align: center;
+      grid-template-columns: 1.22fr 1fr 1fr 1fr;
+      gap: 3px;
+    }
+    .target > * {
+      padding: 3px 0;
+    }
+    .target > *:nth-child(4n + 1) {
+      text-align: left;
+    }
+    .target strong {
+      font-size: 19px;
+      font-variant-numeric: tabular-nums;
+    }
+    .target small {
+      font-size: 9px;
+      letter-spacing: 0.05em;
+    }
+    .target span {
+      font-weight: 650;
+    }
+    .target .threshold {
+      font-size: 12px;
+      color: #bfd6cb;
+    }
+    .track {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin: 4px 0;
+    }
+    .track > div {
+      background: #091b16;
+      border-radius: 8px;
+      height: 6px;
+      overflow: hidden;
+      flex: 1;
+    }
+    .track i {
+      display: block;
+      height: 100%;
+      background: var(--mint);
+      border-radius: 8px;
+      transition: width 0.15s;
+    }
+    #themBar {
+      background: var(--red);
+    }
+    .note {
+      font-size: 12px;
+      color: #c1d4c6;
+      line-height: 1.4;
+    }
+    #objective {
+      margin-top: 7px;
+    }
+    #contest {
+      margin-top: 6px;
+      color: var(--honey);
+      min-height: 17px;
+    }
+    #orderHelp {
+      min-height: 32px;
+    }
+    .row {
+      gap: 5px;
+      padding: 4px 0;
+    }
+    .row .name {
+      flex: 1;
+      min-width: 0;
+      text-align: left;
+      padding: 6px 3px;
+      background: transparent;
+      border: none;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .row .name:hover {
+      color: var(--honey);
+      background: #ffffff0a;
+    }
+    kbd {
+      font: 600 11px sans-serif;
+      border: 1px solid #e9ffd63b;
+      color: var(--muted);
+      display: inline-grid;
+      place-items: center;
+      border-radius: 5px;
+      width: 19px;
+      height: 20px;
+    }
+    .row .worker {
+      min-width: 24px;
+      text-align: center;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .row button:not(.name) {
+      height: 30px;
+      min-width: 31px;
+      font-size: 17px;
+      display: grid;
+      place-items: center;
+      padding: 0;
+    }
+    .lead {
+      font-size: 12px !important;
+      color: var(--mint);
+      width: 96px;
+    }
+    .yield {
+      font-size: 12px;
+      font-weight: 650;
+      white-space: nowrap;
+    }
+    #orders {
+      margin: 4px 0;
+    }
+    #fallback {
+      font: inherit;
+      background: #142b24;
+      color: var(--mint);
+      border: 1px solid var(--line);
+      padding: 5px;
+      border-radius: 6px;
+      max-width: 52%;
+    }
+    #brood {
+      width: 100%;
+      margin: 7px 0;
+      font-size: 14px;
+      position: relative;
+      overflow: hidden;
+    }
+    #brood:disabled {
+      opacity: 1;
+      background: #30483d;
+      color: #ccdbca;
+      border: 1px solid var(--line);
+    }
+    #brood.progress {
+      background: linear-gradient(90deg, #4f7f68 var(--pct), #264134 var(--pct));
+    }
+    #income {
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    #nursery {
+      font-size: 15px;
+    }
+    footer {
+      margin-top: 11px;
+      color: #c7d7cb;
+      font-size: 12px;
+    }
+    dialog {
+      background: linear-gradient(145deg, #243f34 0%, #122620 80%);
+      color: var(--ink);
+      width: min(94vw, 535px);
+      max-height: 94svh;
+      border: 1px solid #ecfff150;
+      border-radius: 22px;
+      box-shadow: 0 16px 100px #020d07a3;
+      padding: clamp(22px, 3vw, 38px);
+    }
+    dialog::backdrop {
+      background: #06181287;
+      backdrop-filter: blur(3px);
+    }
+    #chapter {
+      color: var(--honey);
+    }
+    h2 {
+      font-size: clamp(31px, 4vw, 49px);
+      margin: 10px 0 15px;
+    }
+    h3 {
+      font-size: 21px;
+    }
+    #copy {
+      font-size: 15px;
+      color: #e3ebdf;
+    }
+    #copy p + p {
+      margin-top: 11px;
+    }
+    #copy b {
+      color: var(--ink);
+    }
+    #copy hr {
+      border: none;
+      border-top: 1px solid var(--line);
+      margin: 14px 0;
+    }
+    #copy .fact {
+      font-size: 13px;
+      color: #b6d3bf;
+    }
+    #actions {
+      margin-top: 22px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    #actions > button:first-child {
+      flex: 1;
+    }
+    #chapters {
+      display: flex;
+      gap: 6px;
+      margin: 0 0 19px;
+    }
+    #chapters button {
+      flex: 1;
+      font-size: 12px;
+      padding: 8px 6px;
+    }
+    #chapters .current {
+      border-color: var(--mint);
+      background: #356456;
+    }
+    #brand svg {
+      width: 38px;
+      height: 38px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-height: 815px), (max-width: 1180px) {
+      #panel {
+        gap: 6px;
+        padding: 12px;
+      }
+      section + section {
+        padding-top: 7px;
+      }
+      .row {
+        padding: 2px 0;
+      }
+      .target > * {
+        padding: 1px 0;
+      }
+      .target strong {
+        font-size: 17px;
+      }
+      #brood {
+        padding: 9px;
+        margin: 5px 0;
+      }
+      #screen {
+        grid-template-columns: minmax(0, 1fr) 292px;
+      }
+      .tools {
+        gap: 5px;
+      }
+      .tools button {
+        padding: 8px 10px;
+      }
+      header {
+        margin-bottom: 8px;
+      }
+      footer {
+        margin-top: 7px;
+      }
+    }
+    @media (max-width: 920px) {
+      #screen {
+        grid-template-columns: 1fr;
+      }
+      #panel {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      #panel section:nth-child(2) {
+        grid-column: 2;
+        grid-row: 1/3;
+        border: 0;
+        padding: 0;
+      }
+      .tools {
+        flex-wrap: wrap;
+      }
+      #brand svg,
+      .hint {
+        display: none;
+      }
+      h1 {
+        font-size: 23px;
+      }
+    }
+    @media (max-width: 650px) {
+      header {
+        align-items: flex-start;
+        flex-wrap: wrap;
+      }
+      #panel {
+        display: flex;
+        gap: 10px;
+      }
+      #surface {
+        border-radius: 10px;
+      }
+      .tools button {
+        padding: 7px;
+        font-size: 12px;
+      }
+      #tagline {
+        display: none;
+      }
+      #panel section + section {
+        padding-top: 8px !important;
+        border-top: 1px solid var(--line) !important;
+      }
+      #zoom,
+      .overlay {
+        top: 5px;
+        padding: 5px 7px;
+        font-size: 11px;
+        right: 5px;
+      }
+      .overlay {
+        left: 5px;
+        right: auto;
+      }
+      #mapTitle {
+        font-size: 13px;
+      }
+      .overlay small {
+        display: none;
+      }
+      #toast {
+        font-size: 10px;
+        padding: 5px 8px;
+        bottom: 4px;
+      }
+      footer {
+        flex-wrap: wrap;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div class="flex" id="brand">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <g
+            transform="rotate(34 24 24)"
+            stroke="#ffcf74"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            fill="none"
+          >
+            <path
+              d="M19 12L12 7 10 3M29 12L36 7 38 3M21 21L11 16 6 11M27 21L37 16 42 11M21 24L12 25 6 30M27 24L36 25 42 30M21 27L12 32 10 43M27 27L36 32 38 43"
+            />
+            <g fill="#ffcf74">
+              <ellipse cx="24" cy="13" rx="5" ry="4" />
+              <ellipse cx="24" cy="24" rx="3" ry="6" />
+              <ellipse cx="24" cy="37" rx="6" ry="8" />
+            </g>
+          </g>
+        </svg>
+        <h1>Lawn <em>of the</em> Ants</h1>
+      </div>
+      <div class="tools">
+        <span id="clock">0:00</span><button id="speed">1×</button><button id="pause">Pause</button
+        ><button id="reset">Retry</button><button id="audio">Mute</button><button id="help">Guide</button
+        ><button id="map">Campaign</button>
+      </div>
+    </header>
+    <div id="screen">
+      <div id="surface">
+        <canvas
+          id="board"
+          width="1200"
+          height="800"
+          aria-label="Two colonies share a patch of grass. Click food to move your scout."
+        ></canvas>
+        <div class="overlay">
+          <small id="stage">Meadow · 01</small>
+          <div id="mapTitle">First light</div>
+        </div>
+        <button id="zoom">Follow scout</button>
+        <div id="toast" role="status"></div>
+      </div>
+      <aside id="panel">
+        <section>
+          <div class="between"><small>Race to dusk</small><span id="income" class="gold"></span></div>
+          <div class="target">
+            <small>Colony</small><small class="gold">Sugar</small><small class="pink">Protein</small
+            ><small>Broods</small> <span class="mint">Home</span><strong id="a3"></strong
+            ><strong id="a4"></strong><strong id="a7"></strong> <span class="red">Rival</span
+            ><strong id="b3"></strong><strong id="b4"></strong><strong id="b7"></strong>
+            <span class="threshold">Goal</span><span class="threshold" id="g5"></span
+            ><span class="threshold" id="g6"></span><span class="threshold" id="g8"></span>
+          </div>
+          <div class="track">
+            <div><i id="usBar"></i></div>
+            <div><i id="themBar"></i></div>
+          </div>
+          <p class="note" id="objective"></p>
+          <div class="note" id="contest"></div>
+        </section>
+        <section>
+          <div class="between"><small>Foraging parties</small><span id="free" class="mint"></span></div>
+          <div id="assign"></div>
+          <label class="between note" id="orders"
+            >When food runs out
+            <select id="fallback" aria-label="When food runs out">
+              <option value="-1">Keep workers</option>
+              <option value="0" disabled>→ Clover</option>
+              <option value="1" disabled>→ Split plum</option>
+              <option value="2" disabled>→ Fly</option>
+              <option value="3" disabled>→ Caterpillar</option>
+            </select></label
+          >
+          <p id="orderHelp" class="note"></p>
+        </section>
+        <section>
+          <div class="between">
+            <strong id="nursery">Nursery</strong><span id="adults" class="mute"></span>
+          </div>
+          <button id="brood" class="main">Raise brood</button>
+          <p class="note" id="nurseryHelp"></p>
+        </section>
+      </aside>
+    </div>
+    <footer>
+      <span id="log">Select a food source to lead your first trail.</span
+      ><span class="hint">1–4 Scout · B Brood · Z Zoom · Space Pause</span>
+    </footer>
+  </main>
+  <dialog id="dialog" aria-labelledby="title">
+    <div id="chapters" hidden></div>
+    <div class="kicker" id="chapter"></div>
+    <h2 id="title"></h2>
+    <div id="copy"></div>
+    <div id="actions"></div>
+  </dialog>
+  <script>
+    'use strict';
+    const wasm = new WebAssembly.Instance(
+      new WebAssembly.Module(Uint8Array.from(atob('WASM_BYTES'), (b) => b.charCodeAt(0))),
+    ).exports;
+    const field = new Image();
+    field.src = 'data:image/png;base64,GRASS_BYTES';
+    /*objects*/
+    /*trails*/
+    /*ants*/
+    /*light*/
+    /*sound*/
+    /*client*/
+  </script>
+</html>
