@@ -19,6 +19,10 @@ Each ID identifies one body or developmental stage. Keep wing loss, loads and du
 
 A dash means no production or validation started. For both workers, turning, reversing, navigating grit, pickup and release, contact with a rival, retreat, feeding and brood care remain open. An optional solid morsel is a pose study. Neither comparison includes a load. Match the actual simulation event and contact point before adding a clip. A player should be able to distinguish an ant probing an unknown path from one returning with food.
 
+## Compare the studies with scanned workers
+
+[Head measurements](calipers/README.md) give a concrete mismatch. The two studies have nearly identical width ratios across and behind the eyes, about 1.07. The black specimen measures 0.99 and the red 1.12. Compare the eye and cheek together in the next pass. Verify additional specimens before treating these ratios as species traits. The folded legs in these scans do not establish the live hip pivots. No production model or game mesh changed in this check.
+
 ## Second pass · same workers and camera
 
 **Revise both again.** In matched 1920 × 1080 portraits the red worker improved most. Its head and abdomen are darker than its middle, the ridges turn near the eye and fine hairs catch light on the face. The black worker’s rear thigh broadens and narrows and the abdominal seams are softer. Both still have conspicuously rounded hip joints. The black abdomen still reads as a single polished shell. The straight run on a flat rim shows almost no response to surface relief. The overhead game uses a different mesh and a separate material trial. It has not inherited these changes.
