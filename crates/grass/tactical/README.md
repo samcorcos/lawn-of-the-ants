@@ -23,6 +23,12 @@ Inspect the four JPEGs in `target/` together at both zoom levels before replacin
 
 ## Light and movement at the entrance
 
+A black worker used to disappear against the black opening at its destination. Each nest now has a patch of lit ground in front of the tunnel. The two seeded patches are painted below the ants, trail marks and selection rings. Delivery coordinates stay fixed. The recess is painted, so a crossing worker can still appear to walk over a hole.
+
+Against 7ddbc1f at 1440 × 900 with marks off, the average absolute difference in luma between opaque black worker pixels and the surface beneath them rose from 38 to 120 at 1× and 38 to 103 at 2.25×. These are just nine and seven isolated appearances within 17 world units of home. The same 32.5 seconds sampled every half second with marks off and on preserved the public state and the worker layer checksum. This checks what was drawn. Human recognition and performance on slower devices remain open.
+
+To inspect, start the tactical build, toggle V and press 1. Zoom with Z at nine seconds, inspect the scout near home at twelve and compare the red entrance around twenty-two seconds. Repeat with marks on. Check especially for a circular seam when the ground is empty.
+
 In the [red worker photo](https://commons.wikimedia.org/wiki/File:Myrmica_rubra_1.jpg), the head and abdomen are much darker than the middle and the legs pick up amber light. In the [black worker photo](https://commons.wikimedia.org/wiki/File:Lasius_Niger.jpg), tiny hairs interrupt the bright rim of the shell. The live models still have pointed feet and a smooth, regular highlight. The angles and light differ, so these are visual cues rather than measured colors.
 
 At scout distance the earlier soft black patch followed the abdomen like an extra body segment. The mesh now casts its own shadow with a smaller contact patch. It projects at 78% of the full height to keep the shadow close at this scale. The red head and abdomen are darker. A cool sky reflection remains when a leaf blocks the sun.
