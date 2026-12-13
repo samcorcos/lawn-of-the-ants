@@ -58,6 +58,7 @@ async function check(browser) {
   const focused = () => page.evaluate(() => document.activeElement.id);
   async function exit(opener) {
     await click('match', 'new');
+    if (opener === 'fieldPractice') assert.equal(await match.locator('#saveMatch').count(), 0);
     await click('match', 'exitMatch');
     await page.locator('#match').waitFor({ state: 'detached' });
     assert.equal(await focused(), opener, 'Lost focus when leaving a skirmish');
@@ -68,7 +69,11 @@ async function check(browser) {
   await page.locator('#fieldPractice').focus();
   await page.keyboard.press('Enter');
   await picker.waitFor();
-  assert.equal(await picker.locator('button[data-scene]').count(), 4);
+  assert.equal(await picker.locator('button[data-scene]').count(), 5);
+  const split = picker.getByRole('button', { name: /Split the trail.*1:31/i });
+  assert(await split.isVisible());
+  assert(await picker.evaluate((el) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth),
+    'Choices clipped on a 1280 × 720 desktop');
   if (process.argv[3]) await page.screenshot({ path: resolve(process.argv[3]) });
   await page.keyboard.press('Escape');
   await picker.waitFor({ state: 'hidden' });
@@ -76,9 +81,20 @@ async function check(browser) {
   assert.equal(await page.locator('#match').count(), 0);
 
   // A drill must mount its own opening and stay paused until takeover.
-  for (const [scene, tick] of [[1, 540], [2, 840], [3, 720], [4, 2460]]) {
-    await page.click('#fieldPractice');
-    await picker.locator('button[data-scene="' + scene + '"]').click();
+  for (const [scene, tick] of [[1, 540], [2, 840], [3, 720], [4, 2460], [5, 2730]]) {
+    if (scene === 5) {
+      // Return focus from the prior practice, then choose this one entirely
+      // with the keyboard. Red carrier and Contested trails precede it.
+      await page.keyboard.press('Enter');
+      await picker.waitFor();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab');
+      assert(await split.evaluate((el) => document.activeElement === el));
+      await page.keyboard.press('Enter');
+    } else {
+      await page.click('#fieldPractice');
+      await picker.locator('button[data-scene="' + scene + '"]').click();
+    }
     await picker.waitFor({ state: 'hidden' });
     await page.waitForFunction(() => !!document.querySelector('#match')?.contentWindow?.state);
     const initial = await advance();
@@ -110,6 +126,36 @@ async function check(browser) {
       await click('match', 'reset');
       assert.deepEqual(await advance(), initial, 'Retry missed the decision');
     }
+    if (scene === 5) {
+      // Check the names in discovery order, independent of the engine slots.
+      const field = await (await page.locator('#match').elementHandle()).contentFrame();
+      const button = (id) => field.locator('#' + id);
+      assert.match(await button('yard').innerText(), /Yard 400433/i);
+      assert.deepEqual(initial.slice(3, 9), [48, 8, 70, 12, 3, 3]);
+      assert.match(await button('site5').innerText(), /^Clover 1\b/i);
+      assert.match(await button('site6').innerText(), /^Fly 11\b/i);
+      assert.match(await button('data6').innerText(), /12 protein · 1 red/i);
+      const crews = (s) => [s[125], s[141]];
+      assert.deepEqual(crews(initial), [3, 0]);
+      await page.keyboard.press('q');
+      assert.deepEqual(await advance(), initial);
+      assert(await field.locator('#site5.active').count(), 'Q did not select Clover 1');
+      assert.equal(await button('crewCount').innerText(), '3 / 3');
+      await page.keyboard.press('[');
+      assert.deepEqual(await advance(), initial);
+      assert.equal(await button('crewCount').innerText(), '2 / 3');
+      await button('site6').press('Enter');
+      assert.deepEqual(await advance(), initial, 'Crew moved under pause');
+      await page.keyboard.press('Space');
+      assert.deepEqual(crews(await advance()), [2, 1]);
+      assert.deepEqual(crews(await advance()), [1, 2]);
+      const working = await advance(3);
+      assert.deepEqual([working[126], working[142]], [1, 2], 'Wrong number of travelers');
+      await click('match', 'reset');
+      assert.deepEqual(await advance(2), initial, 'Retry lost the split decision');
+      assert.equal(await button('pause').innerText(), 'Resume');
+      assert(await button('crewSize').isHidden(), 'Retry retained the prior selection');
+    }
     await exit('fieldPractice');
   }
 
@@ -124,7 +170,7 @@ async function check(browser) {
   await page.reload();
   assert.deepEqual(await open('launch', 'play'), checkpoint, 'Grass save did not resume');
   assert.deepEqual(errors, []);
-  console.log('PASS · Four field decisions, focus, live tracking, regular skirmish and grass resume');
+  console.log('PASS · Five field decisions, keyboard focus, crew split, live tracking, regular skirmish and grass resume');
 }
 
 (async () => {

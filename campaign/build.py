@@ -63,8 +63,9 @@ if match.count("<script>") != 1 or match.count(field) != 1 or match.count(' data
     parser.error("The campaign needs the standalone yard skirmish. See campaign/README.md.")
 if 'match.replay(wasm, read)' not in match or 'scoutPath: route.save()' not in yard:
     parser.error("Build with the Yard client supporting resumable field orders and skirmishes.")
-if 'dataset.decision' not in match or not all((args.yard / f"target/decision-{i}.html").is_file() for i in range(1, 5)):
-    parser.error("Build with the Yard client supporting all four decisions. See campaign/README.md.")
+if ('dataset.decision' not in match or 'id="crewCount"' not in match
+        or not all((args.yard / f"target/decision-{i}.html").is_file() for i in range(1, 6))):
+    parser.error("Build with the Yard client supporting all five decisions and partial trail orders. See campaign/README.md.")
 match = match.replace(field, "@@HABITAT@@").replace("<script>", "<script>window.yardMatch = parent.yardMatch;\n")
 art = encoded(repo / "assets/references/grass/grass-macro-contest.jpg")
 practice = json.loads((root / "practice.json").read_text()) if args.practice else None
