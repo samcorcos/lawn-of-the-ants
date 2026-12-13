@@ -573,38 +573,29 @@ impl SeatSlot {
     fn apply_on_tick(&mut self, tick: Tick, kind: MissionEventKind) {
         self.current_tick_events.push(kind);
         self.current_tick_events.sort_by_key(canonical_event_key);
+        // Deduplicate identical same-tick events (in particular closure markers)
+        // before resolving any prior interval so duplicate ends/starts cannot
+        // synthesize a spurious empty epoch or suppress a valid restart.
+        self.current_tick_events.dedup();
         let mut next = self.committed.clone();
         // A closure that starts and ends on the same tick with no prior open closure is
         // an empty epoch [t, t] and must be harmless in every same-tick permutation
         // rather than leaving a phantom active closure when End sorts before Start.
-        let ends_on_tick = self
+        let has_end = self
             .current_tick_events
             .iter()
-            .filter(|k| matches!(k, MissionEventKind::SeasonalClosureEnded))
-            .count();
-        let starts_on_tick = self
+            .any(|k| matches!(k, MissionEventKind::SeasonalClosureEnded));
+        let has_start = self
             .current_tick_events
             .iter()
-            .filter(|k| matches!(k, MissionEventKind::SeasonalClosureStarted))
-            .count();
-        let consumed_ends_for_prior =
-            usize::from(self.committed.active_closure.is_some() && ends_on_tick > 0);
-        let has_empty_epoch = starts_on_tick > 0 && ends_on_tick > consumed_ends_for_prior;
+            .any(|k| matches!(k, MissionEventKind::SeasonalClosureStarted));
+        let has_empty_epoch = self.committed.active_closure.is_none() && has_end && has_start;
 
-        let mut handled_prior_end = false;
         for &ev_kind in &self.current_tick_events {
             match ev_kind {
-                MissionEventKind::SeasonalClosureEnded => {
-                    if !handled_prior_end && consumed_ends_for_prior == 1 {
-                        handled_prior_end = true;
-                        next.apply_event(tick, ev_kind);
-                    }
-                }
-                MissionEventKind::SeasonalClosureStarted => {
-                    if !has_empty_epoch {
-                        next.apply_event(tick, ev_kind);
-                    }
-                }
+                MissionEventKind::SeasonalClosureEnded
+                | MissionEventKind::SeasonalClosureStarted
+                    if has_empty_epoch => {}
                 _ => next.apply_event(tick, ev_kind),
             }
         }
@@ -2426,31 +2417,31 @@ mod tests {
         );
     }
 
+    fn all_permutations<T: Clone>(items: &[T]) -> Vec<Vec<T>> {
+        fn heap<T: Clone>(k: usize, buf: &mut [T], out: &mut Vec<Vec<T>>) {
+            if k == 1 {
+                out.push(buf.to_vec());
+                return;
+            }
+            for i in 0..k {
+                heap(k - 1, buf, out);
+                if k.is_multiple_of(2) {
+                    buf.swap(i, k - 1);
+                } else {
+                    buf.swap(0, k - 1);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        let mut buf = items.to_vec();
+        if !buf.is_empty() {
+            heap(buf.len(), &mut buf, &mut out);
+        }
+        out
+    }
+
     #[test]
     fn same_tick_permutations_produce_identical_outcomes() {
-        fn all_permutations<T: Clone>(items: &[T]) -> Vec<Vec<T>> {
-            fn heap<T: Clone>(k: usize, buf: &mut [T], out: &mut Vec<Vec<T>>) {
-                if k == 1 {
-                    out.push(buf.to_vec());
-                    return;
-                }
-                for i in 0..k {
-                    heap(k - 1, buf, out);
-                    if k.is_multiple_of(2) {
-                        buf.swap(i, k - 1);
-                    } else {
-                        buf.swap(0, k - 1);
-                    }
-                }
-            }
-            let mut out = Vec::new();
-            let mut buf = items.to_vec();
-            if !buf.is_empty() {
-                heap(buf.len(), &mut buf, &mut out);
-            }
-            out
-        }
-
         // Red: on tick 25, E_DECOY (60) is lost, E_MAIN (100) is observed, and PlanterSettled
         // + BranchSatisfied arrive on the same tick. Regardless of order, E_DECOY must NOT
         // be called busiest.
@@ -2857,6 +2848,276 @@ mod tests {
                     tick: 31,
                 }
             );
+        }
+    }
+
+    #[test]
+    fn duplicate_same_tick_closure_markers_preserve_restart_and_empty_epoch_semantics() {
+        let duplicated_pairs: &[&[MissionEventKind]] = &[
+            &[
+                MissionEventKind::SeasonalClosureEnded,
+                MissionEventKind::SeasonalClosureEnded,
+                MissionEventKind::SeasonalClosureStarted,
+            ],
+            &[
+                MissionEventKind::SeasonalClosureEnded,
+                MissionEventKind::SeasonalClosureStarted,
+                MissionEventKind::SeasonalClosureStarted,
+            ],
+            &[
+                MissionEventKind::SeasonalClosureEnded,
+                MissionEventKind::SeasonalClosureEnded,
+                MissionEventKind::SeasonalClosureStarted,
+                MissionEventKind::SeasonalClosureStarted,
+            ],
+        ];
+
+        // 1. Review counterexample & all permutations with duplicated markers:
+        // Prerequisites + Y2 & Y3 provisioned, start closure at 15, end + restart at 25
+        // (with End and/or Start duplicated in any same-tick order), both brood at 26.
+        // Must remain Pending without awarding premature victory, and the next real
+        // closure end at 30 + brood at 31 must complete Black victory.
+        for markers in duplicated_pairs {
+            for perm in all_permutations(markers) {
+                let mut events = vec![
+                    ev(
+                        10,
+                        S0,
+                        MissionEventKind::BranchSatisfied(SatisfiedBranch::Black(
+                            BlackBranch::ConcentrateAtChoke,
+                        )),
+                    ),
+                    ev(12, S0, MissionEventKind::PlanterSettled { yard: Y1 }),
+                    ev(13, S0, MissionEventKind::DaughterProvisioned { yard: Y2 }),
+                    ev(14, S0, MissionEventKind::DaughterProvisioned { yard: Y3 }),
+                    ev(15, S0, MissionEventKind::SeasonalClosureStarted),
+                ];
+                for &kind in &perm {
+                    events.push(ev(25, S0, kind));
+                }
+                events.push(ev(
+                    26,
+                    S0,
+                    MissionEventKind::BroodReared {
+                        yard: Y2,
+                        new_brood: 5,
+                    },
+                ));
+                events.push(ev(
+                    26,
+                    S0,
+                    MissionEventKind::BroodReared {
+                        yard: Y3,
+                        new_brood: 5,
+                    },
+                ));
+
+                let mut finish = CampaignFinish::reduce([black_seat(S0, Y0)], events).unwrap();
+                assert_eq!(finish.outcome(), FinishOutcome::Pending);
+                let mid_view = finish.seat_view(S0).unwrap();
+                assert!(!mid_view.closure_traversed);
+                assert_eq!(
+                    mid_view.remaining_obstacle,
+                    RemainingObstacle::BlackSurviveSeasonalClosure
+                );
+
+                for next_ev in [
+                    ev(30, S0, MissionEventKind::SeasonalClosureEnded),
+                    ev(
+                        31,
+                        S0,
+                        MissionEventKind::BroodReared {
+                            yard: Y2,
+                            new_brood: 5,
+                        },
+                    ),
+                    ev(
+                        31,
+                        S0,
+                        MissionEventKind::BroodReared {
+                            yard: Y3,
+                            new_brood: 5,
+                        },
+                    ),
+                ] {
+                    finish.apply(next_ev).unwrap();
+                }
+                assert_eq!(
+                    finish.outcome(),
+                    FinishOutcome::Victory {
+                        winner: Winner {
+                            seat: S0,
+                            species: Species::BlackGarden,
+                        },
+                        tick: 31,
+                    }
+                );
+                assert_eq!(
+                    finish.seat_view(S0).unwrap().remaining_obstacle,
+                    RemainingObstacle::Completed
+                );
+            }
+        }
+
+        // 2. Without a prior open closure, duplicated End/Start markers on tick 25 still
+        // collapse to a harmless empty epoch [25, 25] across all permutations.
+        for markers in duplicated_pairs {
+            for perm in all_permutations(markers) {
+                let mut events = vec![
+                    ev(
+                        10,
+                        S0,
+                        MissionEventKind::BranchSatisfied(SatisfiedBranch::Black(
+                            BlackBranch::SpreadAcrossSmallSources,
+                        )),
+                    ),
+                    ev(20, S0, MissionEventKind::PlanterSettled { yard: Y1 }),
+                    ev(21, S0, MissionEventKind::DaughterProvisioned { yard: Y2 }),
+                ];
+                for &kind in &perm {
+                    events.push(ev(25, S0, kind));
+                }
+                let mut finish = CampaignFinish::reduce([black_seat(S0, Y0)], events).unwrap();
+                assert_eq!(finish.outcome(), FinishOutcome::Pending);
+                assert!(!finish.seat_view(S0).unwrap().closure_traversed);
+                assert_eq!(
+                    finish.seat_view(S0).unwrap().remaining_obstacle,
+                    RemainingObstacle::BlackProvisionAdditionalYards { remaining: 1 }
+                );
+
+                for next_ev in [
+                    ev(26, S0, MissionEventKind::DaughterProvisioned { yard: Y3 }),
+                    ev(30, S0, MissionEventKind::SeasonalClosureStarted),
+                    ev(40, S0, MissionEventKind::SeasonalClosureEnded),
+                    ev(
+                        41,
+                        S0,
+                        MissionEventKind::BroodReared {
+                            yard: Y2,
+                            new_brood: 5,
+                        },
+                    ),
+                    ev(
+                        41,
+                        S0,
+                        MissionEventKind::BroodReared {
+                            yard: Y3,
+                            new_brood: 5,
+                        },
+                    ),
+                ] {
+                    finish.apply(next_ev).unwrap();
+                }
+                assert_eq!(
+                    finish.outcome(),
+                    FinishOutcome::Victory {
+                        winner: Winner {
+                            seat: S0,
+                            species: Species::BlackGarden,
+                        },
+                        tick: 41,
+                    }
+                );
+            }
+        }
+
+        // 3. Duplicate single closure markers (Start+Start or End+End) remain idempotent.
+        let dup_single = CampaignFinish::reduce(
+            [black_seat(S0, Y0)],
+            [
+                ev(
+                    10,
+                    S0,
+                    MissionEventKind::BranchSatisfied(SatisfiedBranch::Black(
+                        BlackBranch::ConcentrateAtChoke,
+                    )),
+                ),
+                ev(12, S0, MissionEventKind::PlanterSettled { yard: Y1 }),
+                ev(13, S0, MissionEventKind::DaughterProvisioned { yard: Y2 }),
+                ev(14, S0, MissionEventKind::DaughterProvisioned { yard: Y3 }),
+                ev(15, S0, MissionEventKind::SeasonalClosureStarted),
+                ev(15, S0, MissionEventKind::SeasonalClosureStarted),
+                ev(25, S0, MissionEventKind::SeasonalClosureEnded),
+                ev(25, S0, MissionEventKind::SeasonalClosureEnded),
+                ev(
+                    26,
+                    S0,
+                    MissionEventKind::BroodReared {
+                        yard: Y2,
+                        new_brood: 5,
+                    },
+                ),
+                ev(
+                    26,
+                    S0,
+                    MissionEventKind::BroodReared {
+                        yard: Y3,
+                        new_brood: 5,
+                    },
+                ),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            dup_single.outcome(),
+            FinishOutcome::Victory {
+                winner: Winner {
+                    seat: S0,
+                    species: Species::BlackGarden,
+                },
+                tick: 26,
+            }
+        );
+
+        // 4. Duplicated empty-epoch markers at tick 25 also leave an already-completed
+        // prior closure [15, 20] intact across all permutations.
+        for markers in duplicated_pairs {
+            for perm in all_permutations(markers) {
+                let mut events = vec![
+                    ev(
+                        10,
+                        S0,
+                        MissionEventKind::BranchSatisfied(SatisfiedBranch::Black(
+                            BlackBranch::SpreadAcrossSmallSources,
+                        )),
+                    ),
+                    ev(12, S0, MissionEventKind::PlanterSettled { yard: Y1 }),
+                    ev(13, S0, MissionEventKind::DaughterProvisioned { yard: Y2 }),
+                    ev(14, S0, MissionEventKind::DaughterProvisioned { yard: Y3 }),
+                    ev(15, S0, MissionEventKind::SeasonalClosureStarted),
+                    ev(20, S0, MissionEventKind::SeasonalClosureEnded),
+                    ev(
+                        22,
+                        S0,
+                        MissionEventKind::BroodReared {
+                            yard: Y2,
+                            new_brood: 4,
+                        },
+                    ),
+                ];
+                for &kind in &perm {
+                    events.push(ev(25, S0, kind));
+                }
+                events.push(ev(
+                    28,
+                    S0,
+                    MissionEventKind::BroodReared {
+                        yard: Y3,
+                        new_brood: 4,
+                    },
+                ));
+                let res = CampaignFinish::reduce([black_seat(S0, Y0)], events).unwrap();
+                assert_eq!(
+                    res.outcome(),
+                    FinishOutcome::Victory {
+                        winner: Winner {
+                            seat: S0,
+                            species: Species::BlackGarden,
+                        },
+                        tick: 28,
+                    }
+                );
+            }
         }
     }
 }
