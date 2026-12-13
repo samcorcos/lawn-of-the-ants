@@ -18,6 +18,12 @@ In all five missions, hold **WASD** to walk your scout. Press **Q** to choose a 
 
 **Each mission starts a fresh world.** The journal connects the races. Workers, trails, food and terrain reset between missions. Both nests live in the same world during the fifth mission. Founding time and daughter deliveries stay in the journal. Continuing that world into the garden and winning a species campaign remain future work.
 
+## Jump into a skirmish
+
+Select **Backyard skirmish** on the title screen. You can play immediately, even with the later chapters locked. Right-click clover to put a worker on sugar. Walk east with **D** to look for rivals. Coral brackets mark a visible worker. **Carrier** means it has a load. Follow it to scout the red nest or stay near the food to redirect your crews. A dotted marker remembers where you lost sight for up to 15 seconds. **R** locates reports. **M** opens the live map. Win the race to three broods, 70 sugar and 12 protein within five minutes. The competition is for food and nest sites. No fighting or territory capture yet.
+
+**Retry** repeats the yard. **Menu → New yard** changes the layout. **Menu → Back to campaign** abandons the skirmish. Its separate opponent can divert a scout toward contested food. A win updates only the skirmish count. Your mission checkpoints, unlocks and replays stay intact. Leaving a match discards it.
+
 ## First contact in the backyard
 
 In missions four and five, hold **WASD** to walk past known food without committing your scout to a delivery. Click food to collect it. **R** locates a visible rival caravan, a contested working trail or the latest report. Follow a loaded red ant to find its entrance. Once the ant leaves sight the report stays put and expires after 15 game seconds. **F** returns to the scout.
@@ -63,13 +69,13 @@ rustup target add wasm32-unknown-unknown
 python3 campaign/build.py
 ```
 
-The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `733e563` for grass and `ab6ed10` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
+The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `b6ce1f8` for grass and `eebf9f8` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
 
 ```sh
 python3 campaign/build.py --grass /path/to/crates/grass --yard /path/to/prototypes/yard
 ```
 
-The builder runs both local build scripts and writes `campaign/target/lawn.html`. It never downloads branches or assets. Add `--tactical` to the build command for articulated 3D workers above fixed overhead terrain in the grass missions. It writes the same filename. Keep the same file location and browser profile to resume existing saves. With WebGL 2 unavailable, workers use Canvas.
+The builder runs both local build scripts and writes `campaign/target/lawn.html`. It never downloads branches or assets. Add `--tactical` to the build command for articulated 3D workers above fixed overhead terrain in all five missions and the independent skirmish. It writes the same filename. Keep the same file location and browser profile to resume existing saves. With WebGL 2 unavailable, workers use Canvas.
 
 ## Saves and checks
 
@@ -86,6 +92,7 @@ node campaign/recovery.cjs
 node campaign/resume.cjs
 node campaign/steer.test-browser.cjs
 node campaign/parties.test-browser.cjs
+node campaign/skirmish.test-browser.cjs
 node campaign/atlas.test-browser.cjs  # includes journey.cjs
 node campaign/focus.test-browser.cjs
 node campaign/live.test-browser.cjs
@@ -95,6 +102,7 @@ node campaign/scout.test-browser.cjs
 # Repeat the browser checks with the tactical build and check the camera.
 python3 campaign/build.py --tactical
 node campaign/tactical.test-browser.cjs
+node campaign/tactical-yard.test-browser.cjs
 NO_WEBGL=1 node campaign/tactical.test-browser.cjs
 node campaign/atlas.test-browser.cjs
 ```

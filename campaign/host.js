@@ -508,6 +508,35 @@
     $('stage').append(frame);
     persist();
   }
+  // The unranked match owns no journal slot, archive or campaign unlock.
+  // Dropping its frame discards all orders and the separate opponent.
+  $('skirmish').onclick = () => {
+    if (active || window.yardMatch) return;
+    const frame = document.createElement('iframe');
+    frame.id = 'match';
+    frame.title = 'Backyard skirmish · Separate race';
+    const match = {
+      openMap() {
+        if (frame.isConnected) Live.open(frame, 5, 'Skirmish', book.name);
+      },
+      closeMap() {
+        if (frame.isConnected) Live.dismiss();
+      },
+      exit() {
+        if (window.yardMatch !== match) return;
+        Live.dismiss();
+        window.yardMatch = null;
+        frame.remove();
+        $('menu').hidden = false;
+        $('skirmish').focus();
+      },
+    };
+    window.yardMatch = match;
+    $('menu').hidden = true;
+    frame.srcdoc = scenes[6].replace('@@HABITAT@@', scenes[0]);
+    $('stage').append(frame);
+    frame.focus();
+  };
   $('launch').onclick = () => start();
   $('name').onchange = () => {
     name();

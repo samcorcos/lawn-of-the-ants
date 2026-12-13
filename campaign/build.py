@@ -12,7 +12,7 @@ repo = root.parent
 parser = argparse.ArgumentParser()
 parser.add_argument("--grass", type=Path, default=repo / "crates/grass")
 parser.add_argument("--yard", type=Path, default=repo / "prototypes/yard")
-parser.add_argument("--tactical", action="store_true", help="Use the live 3D grass workers in missions 1–3")
+parser.add_argument("--tactical", action="store_true", help="Use articulated 3D workers in all five missions")
 parser.add_argument("--practice", action="store_true", help="Open a prepared planter loss in practice mode")
 args = parser.parse_args()
 
@@ -29,12 +29,16 @@ def assemble(folder, name):
         parser.error("The fifth mission needs the planter client. See campaign/README.md.")
     tactical = args.tactical and name == "grass"
     cmd = [sys.executable, "build.py"]
+    page_name = name
     if tactical:
         cmd.append("--tactical")
+        page_name = "tactical"
+    elif args.tactical:
+        cmd.extend(["--swarm", str(args.grass.resolve() / "tactical/swarm.js")])
+        page_name = "yard-tactical"
     subprocess.run(cmd, cwd=folder, check=True)
-    page = (folder / "target" / ("tactical.html" if tactical else f"{name}.html")).read_text()
-    # The tactical scene embeds its own JPEGs. Only the two flat scenes
-    # need the shared PNG, supplied by the yard in either build.
+    page = (folder / "target" / f"{page_name}.html").read_text()
+    # Tactical grass uses its own JPEGs. Both yard variants use the shared PNG.
     picture = None if tactical else encoded(folder / "habitat.png")
     if page.count("<script>") != 1 or (picture and page.count(picture) != 1):
         raise ValueError("Unexpected standalone page format")
@@ -53,9 +57,14 @@ grass_field, grass, grass_engine = assemble(args.grass, "grass")
 field, yard, yard_engine = assemble(args.yard, "yard")
 if grass_field is not None and grass_field != field:
     parser.error("The shared lawn image differs between scenes")
+# A separate opponent and WASM entry point. Never replay it as mission five.
+match = (args.yard / "target/skirmish.html").read_text()
+if match.count("<script>") != 1 or match.count(field) != 1 or 'data-skirmish' not in match:
+    parser.error("The campaign needs the standalone yard skirmish. See campaign/README.md.")
+match = match.replace(field, "@@HABITAT@@").replace("<script>", "<script>window.yardMatch = parent.yardMatch;\n")
 art = encoded(repo / "assets/references/grass/grass-macro-contest.jpg")
 practice = json.loads((root / "practice.json").read_text()) if args.practice else None
-payload = json.dumps([field, grass, yard, grass_engine, yard_engine, practice]).replace("<", r"\u003c")
+payload = json.dumps([field, grass, yard, grass_engine, yard_engine, practice, match]).replace("<", r"\u003c")
 html = (root / "index.html").read_text().replace("TITLE_ART", art)
 html = html.replace("/*REVIEW_CSS*/", (root / "review.css").read_text())
 html = html.replace("/*ATLAS_CSS*/", (root / "atlas.css").read_text())

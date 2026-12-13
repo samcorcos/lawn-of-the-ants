@@ -266,7 +266,14 @@
     #warning {
       color: var(--gold);
     }
-    #play {
+    #skirmish {
+      border-color: var(--mint);
+      color: var(--mint);
+      margin-left: auto;
+      font-weight: 650;
+      padding: 8px 14px;
+    }
+    #play, #match {
       display: block;
       border: 0;
       width: 100%;
@@ -398,6 +405,7 @@
           autocomplete="off"
           aria-label="Colony name" /></label
       ><small id="status"></small>
+      <button id="skirmish" title="Play a separate five-minute race without changing the campaign">Backyard skirmish ↗</button>
     </header>
     <section id="scene">
       <div>
