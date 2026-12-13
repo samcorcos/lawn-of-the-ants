@@ -372,7 +372,7 @@ function render(n, write = true) {
   $('next').disabled = $('latest').disabled = cursor === frames.length - 1;
   $('revision').textContent = f.sha.slice(0, 7);
   $('revision').href = commit(f.sha);
-  $('message').textContent = f.title;
+  $('message').textContent = $('message').title = f.title;
   $('revision').title = f.files == null ? 'Unassessed commit' : f.files + ' changed files';
   $('channel').textContent = f.pr ? 'Draft #' + f.pr : 'Master';
   $('when').textContent = new Date(f.time * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';

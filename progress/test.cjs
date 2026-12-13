@@ -71,6 +71,56 @@ async function check(browser, width) {
       fullPage: true,
     });
 
+    if (width === 1280) {
+      // Keep every collapsed bar on screen throughout the time lapse, even
+      // when the selected commit has a long summary or a different total.
+      for (const [w, h] of [
+        [1511, 826],
+        [1440, 900],
+        [1366, 768],
+        [1280, 720],
+        [1024, 660],
+        [790, 800],
+        [390, 844],
+        [375, 812],
+      ]) {
+        await page.setViewportSize({ width: w, height: h });
+        const errors = await page.evaluate(() => {
+          const slider = document.querySelector('#scrub');
+          const bars = [...document.querySelectorAll('.bar')];
+          const problems = [];
+          if (bars.length !== 27) problems.push('Expected 27 progress bars');
+          for (let i = 0; i <= Number(slider.max); i++) {
+            slider.value = i;
+            slider.dispatchEvent(new Event('input'));
+            const limit = document.querySelector('.timeline').getBoundingClientRect().bottom;
+            const clipped = bars.find((el) => {
+              const r = el.getBoundingClientRect();
+              return (
+                r.height < 8 ||
+                r.width < 75 ||
+                r.top < limit ||
+                r.bottom > innerHeight ||
+                r.right > innerWidth
+              );
+            });
+            if (clipped) {
+              problems.push([
+                innerWidth,
+                innerHeight,
+                i,
+                clipped.closest('summary').getAttribute('aria-label'),
+                clipped.getBoundingClientRect().toJSON(),
+              ]);
+              break;
+            }
+          }
+          return problems;
+        });
+        assert.deepEqual(errors, []);
+      }
+      await page.setViewportSize({ width, height: 900 });
+    }
     await slider.press('End');
     await frame(last);
     await page.click('#previous');
