@@ -640,12 +640,12 @@ function workerAt(x, y) {
   });
   return worker;
 }
-function orderAt(x, y, shift, { right, worker, tag }) {
+function orderAt(x, y, shift, { right, worker, tag, z }) {
   const near = (a, b, r) => Math.hypot(x - a, y - b) <= r;
   if (
     worker >= 0 &&
     (!tag || shift) &&
-    !(!shift && selected && s.sites.some((p) => p && near(p.x, p.y, Math.max(72, 34 / cam.z))))
+    !(!shift && selected && s.sites.some((p) => p && near(p.x, p.y, Math.max(72, 34 / z))))
   ) {
     // A nurse can go underground before release. Never pass that click
     // through to a shelter, a replacement worker or the ground.
@@ -655,7 +655,7 @@ function orderAt(x, y, shift, { right, worker, tag }) {
   // At overview zoom the enlarged shelter halo overlaps food. Keep both
   // radii, but send a scout to the nearer known target. Parties still deploy.
   const patch = tag?.patch ?? s.patches.findIndex((p) => p && near(p.x, p.y, 65));
-  const i = tag?.site ?? s.sites.findIndex((p) => p && near(p.x, p.y, Math.max(72, 34 / cam.z)));
+  const i = tag?.site ?? s.sites.findIndex((p) => p && near(p.x, p.y, Math.max(72, 34 / z)));
   if (i >= 0) {
     const p = s.patches[patch];
     const site = s.sites[i];
@@ -689,6 +689,7 @@ board.onpointerdown = (e) => {
   drag = {
     x,
     y,
+    z: cam.z,
     u: x,
     v: y,
     id: e.pointerId,
@@ -725,7 +726,11 @@ board.onpointerup = (e) => {
         mask |= 1 << (i - 1);
     });
     select(mask);
-  } else if (!d.moved && (d.box || d.right)) orderAt(...point(e), e.shiftKey, d);
+  } else if (!d.moved && (d.box || d.right)) {
+    // R, B or a zoom shortcut can move the camera before release.
+    // Match the pressed location and scale to the captured worker and tag.
+    orderAt(d.x, d.y, e.shiftKey, d);
+  }
 };
 board.onpointercancel = board.onlostpointercapture = (e) => {
   if (drag?.id === e.pointerId) {
@@ -832,9 +837,9 @@ window.onresize = () => {
 document.onvisibilitychange = () => {
   if (document.hidden && !paused) toggle();
 };
-function boot(plums) {
+function boot(tiles) {
   setup();
-  paint = makeField(board, mini, plums);
+  paint = makeField(board, mini, tiles);
   const query = new URLSearchParams(location.search);
   const rival = query.get('rival');
   if (document.documentElement.hasAttribute('data-ridge')) start([18, 560, 2, 0]);
@@ -855,5 +860,5 @@ function boot(plums) {
   requestAnimationFrame(frame);
 }
 const terrainReady = field.naturalWidth ? Promise.resolve() : new Promise((done) => (field.onload = done));
-const plumTiles = typeof preparePlums === 'function' ? preparePlums().catch(() => null) : null;
-Promise.all([terrainReady, plumTiles]).then(([, tiles]) => boot(tiles));
+const foodTiles = typeof prepareFoodTiles === 'function' ? prepareFoodTiles().catch(() => null) : null;
+Promise.all([terrainReady, foodTiles]).then(([, tiles]) => boot(tiles));

@@ -1,7 +1,8 @@
 // The two fragments share the same food type, yield and click radius.
 // Bake once. Keep all highlights and cast shadows out of the fog of war.
-function preparePlums() {
-  return Promise.all(['PLUM_SKIN', 'PLUM_WEDGE'].map(async (png) => {
+function prepareFoodTiles() {
+  return Promise.all(FOOD_IMAGES.map(async (png) => {
+    if (!png) return null;
     const image = new Image();
     image.src = 'data:image/png;base64,' + png;
     await image.decode();
@@ -25,20 +26,31 @@ function preparePlums() {
   }));
 }
 
-function drawPlums(g, view, cam, tiles) {
+function foodTile(tiles, p) {
+  if (p.kind === 3) return tiles[2];
+  if (p.kind === 1) return tiles[Number(p.x >= 1800)];
+  return null;
+}
+
+function drawFoodTiles(g, view, cam, tiles) {
   for (const p of view.patches) {
-    if (!p || p.kind !== 1 || !live(view, p)) continue;
+    if (!p || !live(view, p)) continue;
+    const tile = foodTile(tiles, p);
+    if (!tile) continue;
     const spent = p.stock <= 0;
-    const image = tiles[Number(p.x >= 1800)][Number(spent)][Number(cam.z < 0.65)];
-    // Orient the heavier side away from the shelter. Fit the 65 px food radius.
-    const width = spent ? 154 : 200;
-    // Center the opaque mass, so carriers stop on the fragment itself.
-    const [dx, dy] = p.x < 1800 ? [13.24, -12.23] : [-6.7, -0.11];
+    const image = tile[Number(spent)][Number(cam.z < 0.65)];
+    // The larva keeps the original 264-unit stamp with a clear south approach.
+    // Center the opaque part of each smaller plum over its collection point.
+    const larva = p.kind === 3;
+    const width = larva ? 264 : 200;
+    const [dx, dy] = larva ? [0, 0] : p.x < 1800 ? [13.24, -12.23] : [-6.7, -0.11];
     g.save();
-    if (spent) g.globalAlpha *= 0.53;
     g.translate(p.x, p.y);
-    g.scale(width / 200, width / 200);
-    g.drawImage(image, dx - 100, dy - 100, 200, 200);
+    if (spent) {
+      g.globalAlpha *= 0.53;
+      g.scale(0.77, 0.77);
+    }
+    g.drawImage(image, dx - width / 2, dy - width / 2, width, width);
     g.restore();
   }
 }

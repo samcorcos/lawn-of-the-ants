@@ -1,5 +1,5 @@
 // All marks, including radar and past food sightings, use the left seat's view.
-function makeField(canvas, mini, plums) {
+function makeField(canvas, mini, tiles) {
   const g = canvas.getContext('2d', { alpha: false });
   function sizeBoard() {
     const w = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2));
@@ -107,7 +107,7 @@ function makeField(canvas, mini, plums) {
     else world[31] = world[32] = -1;
     world.set(s.fog, 704);
     s.patches.forEach((p, i) => {
-      if (!p || (plums && p.kind === 1)) return;
+      if (!p || (tiles && foodTile(tiles, p))) return;
       const j = 40 + 16 * i;
       world.set([p.x, p.y, p.stock, 0, 1], j);
       world[j + 10] = p.kind;
@@ -115,7 +115,7 @@ function makeField(canvas, mini, plums) {
     });
     if (field.naturalWidth) drawTerrain(g, world, 0, cam);
     drawObjects(g, world, s.tick / 30, cam);
-    if (plums) drawPlums(g, s, cam, plums);
+    if (tiles) drawFoodTiles(g, s, cam, tiles);
     s.sites.forEach((p, i) => {
       if (p) drawShelter(g, p.x, p.y, i);
     });

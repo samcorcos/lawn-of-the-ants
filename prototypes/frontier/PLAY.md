@@ -8,6 +8,8 @@ Run `python3 play.py` here with stable Rust, the wasm32-unknown-unknown target, 
 
 To compare the two [plum fragments](https://github.com/samcorcos/lawn-of-the-ants/blob/34fa058/assets/food/plum/README.md) from #90, fetch that revision and build with `python3 play.py --plums`. This embeds only two hash-checked PNGs. The default build uses the original fruit. Both versions keep the same public state, food types, yield and pickup radius. Open with `?rival=6` to compare both sides of Center at the same tick. Press M for the overview. The fragment on the left is skin and the one on the right is pulp. Neither grants a bonus.
 
+Add `--larva` for the [curled caterpillar](https://github.com/samcorcos/lawn-of-the-ants/blob/e6c8ee2/assets/food/larva/README.md) from #94. Use `python3 play.py --plums --larva` to compare both changes. The image faces the same way everywhere, including before a nearby shelter has been charted. On Second wave at 115%, check the scout between Larva 1 and North at 4:00 remaining. The shelter ring still crosses the food at overview. Check that neither food nor its shadow shows through the fog.
+
 - **target/frontier.html** starts paused at the first sighting after 24 seconds of normal play. Check where red has gathered and who is still carrying food. Seven precommitted rivals share the opening field. Retry preserves the rival. New field rolls again.
 - **target/supply-run.html** starts at the nest on tuning map 1, with a roaming opponent. Discover protein, organize trails and decide when to leave them undefended. New field → From the nest varies the map and shelter spacing across the tuning set. Every field has a scripted win. Fairness for a new player is untested.
 - **target/second-wave.html** starts at the nest on map 18. A finished brood stays yours even if all the workers move. Weigh that spare labor against the risk of letting red use the same shelter. After losing or drawing, the game offers a second attempt if a funded brood stalled for at least two seconds. Resume at the next order window after that delay. It recreates the field from the orders you actually gave, stops before your next order and discards the later orders. This practice option is local to the match.
@@ -29,6 +31,8 @@ Only an uninterrupted group of visible workers moving at least 45 world pixels a
 ## Reading the rival
 
 A red scout gets coral brackets at wide zoom. A direction appears after 45 pixels of continuous observed travel along the dominant axis. A sighting tells you which way it moved. You can follow its approach back to search for workers or keep collecting food at home. Try [the two approaches](scout-browser.cjs) in Supply run and Second wave. With both a scout and a worker in view, R prioritizes a worker, a shelter contact or a marching party over a lone scout.
+
+[Follow a returning worker](pursuit.md) to find the entrance. In two scripted openings the trip revealed the westward movement of a worker 6.9 seconds before a stationary scout could see a worker at a matching position. The trip left a shelter unattended by the scout for up to 3.1 seconds. Both approaches won in the same time.
 
 When a scout or worker discovers the red nest, B centers the camera on it. The minimap shows the entrance with a coral roof. A dashed outline marks the remembered site after you leave. The camera grants no sight and moving ants do not stay visible. A red progress ring around a shelter means brood care is blocked. Red worker counts alone do not prove a block.
 

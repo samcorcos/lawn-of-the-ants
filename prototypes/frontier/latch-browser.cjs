@@ -140,10 +140,50 @@ async function exercise(browser, canvas) {
   await release([]);
   assert(await page.locator('#cancel').isHidden(), 'Nurse click fell through to the field');
   assert.match(await order(), /Sent.*Raise brood/);
+  // Inspecting red while holding down on Home must not turn a recall
+  // into a deployment at the shelter beneath the new camera.
+  url.search = '?start=home&map=18&gap=560';
+  if (canvas) url.searchParams.set('canvas', '1');
+  await page.goto(url.href);
+  await page.waitForFunction(() => !!window.state, null, { polling: 30 });
+  await advance();
+  await key('m');
+  await page.mouse.click(...(await screen(1800, 1200)));
+  await key('Space');
+  await advance(11500);
+  const field = await key('Space');
+  assert.equal(field.tick, 345);
+  await key('h');
+  await key('a');
+  await page.mouse.move(...(await screen(...field.home)));
+  await page.mouse.down();
+  const before = await page.evaluate(() => window.camera());
+  await key('r');
+  assert.notDeepEqual(await page.evaluate(() => window.camera()), before);
+  await page.mouse.up();
+  await advance();
+  assert.deepEqual(await page.evaluate(() => window.frontierSave().pending), [5, 63, 0]);
+  await key('Space');
+  await advance(1000);
+  assert.deepEqual(await page.evaluate(() => window.frontierSave().orders.at(-1)), [360, 5, 63, 0]);
+  await click('retry');
+  await key('m');
+  await page.mouse.click(...(await screen(3000, 690)));
+  await key('Space');
+  await advance(18000);
+  const discovered = await key('Space');
+  assert.deepEqual(discovered.redNest, [3000, 690]);
+  await key('h');
+  await page.mouse.move(...(await screen(...discovered.home)));
+  await page.mouse.down();
+  await key('b');
+  await page.mouse.up();
+  await advance();
+  assert.deepEqual(await page.evaluate(() => window.frontierSave().pending), [1, ...discovered.home]);
   console.log(
     'PASS',
     await page.evaluate(() => window.renderMode()),
-    'moving selection, tags, Shift, drag, ground, nurse',
+    'moving selection, tags, Shift, drag, ground, nurse, camera jump',
   );
   await page.close();
 }

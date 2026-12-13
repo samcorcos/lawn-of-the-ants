@@ -2,6 +2,7 @@
 import argparse
 import base64
 import hashlib
+import json
 from pathlib import Path
 import subprocess
 
@@ -21,22 +22,28 @@ def encode(blob):
     return base64.b64encode(blob).decode('ascii')
 
 
-def plum_script():
-    # Only inert, hash-checked PNGs from the independent asset draft.
-    commit = '34fa058a80be587eaabdb6a23745cd6117630d86'
-    js = (ROOT / 'plum.js').read_text()
-    for token, file, digest in [
-        ('PLUM_SKIN', 'crescent-skin', '4b246daf4b2de6b440dc36261971831822c85de4ed546f508e44857f2903d70f'),
-        ('PLUM_WEDGE', 'bruised-wedge', 'a70d2360ef42bd4ae2e3c0bbe48885f27df5ed8c03e78317dfa4a0f4fc01860f'),
-    ]:
-        data = source(commit, f'assets/food/plum/plum-{file}.png')
+def food_script(plums, larva):
+    # Inert PNGs only. Keep the original renderer for unrequested types.
+    def png(rev, name, digest):
+        data = source(rev, f'assets/food/{name}.png')
         if hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError(f'Unexpected plum fragment: {file}')
-        js = js.replace(token, encode(data))
-    return js
+            raise ValueError(f'Unexpected food image: {name}')
+        return encode(data)
+
+    tiles = [None, None, None]
+    if plums:
+        rev = '34fa058a80be587eaabdb6a23745cd6117630d86'
+        tiles[0] = png(rev, 'plum/plum-crescent-skin',
+                       '4b246daf4b2de6b440dc36261971831822c85de4ed546f508e44857f2903d70f')
+        tiles[1] = png(rev, 'plum/plum-bruised-wedge',
+                       'a70d2360ef42bd4ae2e3c0bbe48885f27df5ed8c03e78317dfa4a0f4fc01860f')
+    if larva:
+        tiles[2] = png('e6c8ee242f27212ee83d5aea7ad5ba59d7cdda28', 'larva/larva-curled',
+                       '78f16892d4e54c77ee3adca51c4803075303edaeff9ca202d8f63984755e328a')
+    return (ROOT / 'food-tiles.js').read_text().replace('FOOD_IMAGES', json.dumps(tiles))
 
 
-def build(plums):
+def build(plums, larva):
     for part in ['layout', 'roaming']:
         (TARGET / f'{part}.rs').write_bytes(source(LAYOUT, f'prototypes/yard/{part}.rs'))
     flags = ['rustc', '--edition=2024', '--target=wasm32-unknown-unknown', '-Dwarnings',
@@ -49,8 +56,8 @@ def build(plums):
     scripts = [source(YARD, f'prototypes/yard/{name}.js').decode()
                for name in ['terrain', 'objects', 'mist']]
     scripts.append(source(GRASS, 'crates/grass/tactical/swarm.js').decode())
-    if plums:
-        scripts.append(plum_script())
+    if plums or larva:
+        scripts.append(food_script(plums, larva))
     scripts.extend((ROOT / name).read_text() for name in ['actors.js', 'shelter.js', 'radar.js', 'field-audio.js', 'field.js', 'reports.js', 'march.js', 'play.js', 'frontier-resume.js', 'field-files.js'])
     html = (ROOT / 'play.html').read_text()
     html = html.replace('/*STYLE*/', (ROOT / 'play.css').read_text())
@@ -66,4 +73,6 @@ def build(plums):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--plums', action='store_true', help='Use the two PNGs from #90')
-    build(parser.parse_args().plums)
+    parser.add_argument('--larva', action='store_true', help='Use the curled larva from #94')
+    args = parser.parse_args()
+    build(args.plums, args.larva)
