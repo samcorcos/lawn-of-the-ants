@@ -835,5 +835,21 @@
     "title": "The checklist records the rescue and a way to win without scouting.",
     "pr": 24,
     "files": 1
+  },
+  {
+    "sha": "34fa058a80be587eaabdb6a23745cd6117630d86",
+    "time": 1797202642,
+    "title": "Two plum fragments give neighboring food sources different silhouettes.",
+    "pr": 90,
+    "files": 4,
+    "art": "A violet crescent and a gold wedge replace two identical fruit shapes in the optional trial. Both share a food type and yield. Human recognition is untested."
+  },
+  {
+    "sha": "5dd8b59ec6bd9f7edb358842bb149b261b4f6426",
+    "time": 1797202985,
+    "title": "The field distinguishes passing ants from arrivals and keeps both plums clickable.",
+    "pr": 83,
+    "files": 12,
+    "graphics": "At three zooms, both plums accepted scout and staffing orders. Shelter deployment passed its overlap test. Grass turns still slide by up to 29.41 world pixels."
   }
 ]
