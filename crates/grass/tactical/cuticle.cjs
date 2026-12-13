@@ -10,7 +10,8 @@ const { resolve } = require('node:path');
 async function sample(page, versions) {
   const ground = readFileSync(resolve(__dirname, 'loam.jpg')).toString('base64');
   return page.evaluate(
-    async ({ ground, versions }) => {
+    async ({ ground, versions, sunlight }) => {
+      const map = Uint8Array.from(atob(sunlight), (c) => c.charCodeAt(0));
       const image = new Image();
       image.src = 'data:image/jpeg;base64,' + ground;
       await image.decode();
@@ -41,7 +42,7 @@ async function sample(page, versions) {
       const rows = [];
       const renderers = window.painters.map((create) => {
         const layer = canvas(1200, 800);
-        return { layer, swarm: create(layer), gl: layer.getContext('webgl2') };
+        return { layer, swarm: create(layer, map), gl: layer.getContext('webgl2') };
       });
       const gl = renderers[0].gl;
       const debug = gl.getExtension('WEBGL_debug_renderer_info');
@@ -144,7 +145,7 @@ async function sample(page, versions) {
       document.body.append(sheet);
       return { rows, backend };
     },
-    { ground, versions },
+    { ground, versions, sunlight: readFileSync(resolve(__dirname, 'sunlight.r8')).toString('base64') },
   );
 }
 

@@ -1,7 +1,7 @@
 // Transparent Grass layer. Two instanced profiles, one floating-point pose texture,
 // a projected shadow pass and a depth-tested cuticle pass. Coordinates in the
 // shared worker study are mm. World positions in the Grass ABI are screen-down.
-function createSwarm(canvas) {
+function createSwarm(canvas, sunlight) {
   'use strict';
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true });
   if (!gl) throw new Error('Worker rendering requires WebGL 2');
@@ -16,7 +16,7 @@ function createSwarm(canvas) {
     uniform vec3 camera;
     uniform bool shadowPass;
     out vec3 N, local;
-    out vec2 shadow;
+    out vec2 ground;
     flat out vec3 info;
     vec4 readAt(int i) { return texelFetch(pose, ivec2(i, firstRow + gl_InstanceID), 0); }
     void main() {
@@ -51,16 +51,20 @@ function createSwarm(canvas) {
       local = p;
       N = vec3(rotate * n.xy, n.z);
       const vec2 offset = vec2(-.956, 1.);
-      shadow = transpose(rotate) * offset;
       vec2 where = rotate * p.xy;
-      if (shadowPass) where += offset * p.z;
+      // Sample the caster, not its displaced shadow. The two passes must
+      // meet the same edge of a blade of grass, even while the camera pans.
+      ground = (origin.xy + 6. * where) / vec2(1200., 800.);
+      // Compress the height for a less detached shadow at tactical scale.
+      if (shadowPass) where += offset * (.78 * p.z);
       vec2 screen = ((origin.xy + 6. * where) - camera.xy) * camera.z;
       gl_Position = vec4(screen / vec2(600., -400.) + vec2(-1., 1.), .85 - p.z * .76, 1.);
     }`;
   const fragment = `#version 300 es
     precision highp float;
     in vec3 N, local;
-    in vec2 shadow;
+    in vec2 ground;
+    uniform sampler2D irradiance;
     flat in vec3 info;
     uniform bool shadowPass;
     out vec4 color;
@@ -70,21 +74,20 @@ function createSwarm(canvas) {
     }
     void main() {
       int part = int(info.x);
+      float direct = texture(irradiance, ground).r;
       if (shadowPass) {
         // The occlusion under the ant and soft edges supplement the actual
         // projected geometry. MAX blending avoids darkening through every limb.
         float facing = abs(dot(normalize(N), normalize(vec3(.65,-.68,.68))));
-        float a = .098 + .23*smoothstep(.0, .74, facing);
+        float a = (.15 + .205*smoothstep(.0, .65, facing)) * direct;
         if (part == 4) a += .23*(1.-smoothstep(.02,.36,local.z));
         if (part == 8) {
-          vec2 p = local.xy-.17*shadow, q = local.xy-shadow;
-          float rear = info.y > .5 ? 1.96 : 1.51;
-          float contact = max(blob(p+vec2(rear-.14,0.),vec2(1.28,.85)),
-                              blob(p-vec2(.66,0.),vec2(1.43,.68)));
-          float d = max(blob(q+vec2(rear,0.),vec2(.93,.78)),
-                        blob(q-vec2(1.09,0.),vec2(.69,.67)));
-          d = max(d, blob(q,vec2(.79,.54)));
-          a = max(.29*contact, .397*d) + .07*contact*d;
+          // Keep a soft, tight contact patch directly under the body. The
+          // cast silhouette comes only from the articulated meshes.
+          float rear = info.y > .5 ? 1.88 : 1.47;
+          float contact = max(blob(local.xy+vec2(rear,0.),vec2(.96,.59)),
+                              blob(local.xy-vec2(.66,0.),vec2(1.26,.52)));
+          a = .235*contact;
         }
         color = vec4(.125,.061,.032,1.) * a;
         return;
@@ -103,25 +106,25 @@ function createSwarm(canvas) {
       float detail = 1. - smoothstep(.016, .11, fwidth(local.x) + fwidth(local.y));
       grain = mix(.5,grain,detail);
       bool red = info.y > .5;
-      vec3 base = red ? vec3(.73,.276,.118) : vec3(.159,.119,.091);
+      vec3 base = red ? vec3(.662,.29,.116) : vec3(.159,.119,.091);
       float gloss = red ? .58 : .65;
       float sky = .61;
       if (part == 1) {
         // Gaster plates meet in fine, overlapping transverse lips.
         float f = fract((local.x - .22*local.y*local.y + .02) * 2.91);
-        base = red ? vec3(.492,.144,.066) : vec3(.109,.086,.074);
+        base = red ? vec3(.366,.139,.068) : vec3(.109,.086,.074);
         gloss = red ? .92 : .77;
         sky = .76;
         base *= (.87 + .13*smoothstep(.0,.14,f));
         base += vec3(.079,.055,.032)*smoothstep(.81,.98,f);
       } else if (part == 2) {
-        base = red ? vec3(.61,.196,.083) : vec3(.128,.096,.078);
+        base = red ? vec3(.498,.187,.068) : vec3(.128,.096,.078);
         gloss = red ? .52 : .58;
       } else if (part == 3) {
         base = vec3(.066,.046,.038);
         gloss = 1.34;
       } else if (part == 4 || part == 5) {
-        base = red ? vec3(.666,.254,.116) : vec3(.212,.114,.067);
+        base = red ? vec3(.602,.262,.109) : vec3(.212,.114,.067);
         gloss = .35;
         sky = .33;
       } else if (part == 6) {
@@ -129,10 +132,15 @@ function createSwarm(canvas) {
         gloss = 1.28;
       }
       // Warm sun, broad cool sky reflection, sand bounce and a polished glint.
-      vec3 c = base * (.33 + .79*sun + .14*n.z);
+      vec3 c = base * (.33 + .79*sun*direct + .14*n.z);
+      // Cool open-sky fill retains the shell and cargo cues in penumbra.
+      c += (1.-direct) * ((red || part == 6 ? .42 : .10) * base
+                         + vec3(.013,.02,.03)) * max(0.,n.z);
       c += vec3(.086,.047,.021) * (1.-sun) * (1.-abs(n.z));
       c += vec3(.173,.204,.239) * pow(max(dot(n,normalize(vec3(-.18,.48,.92))),0.),14.) * sky;
-      c += vec3(1.,.886,.678)*gloss*(.215*pow(sheen,13.) + .82*pow(sheen,71.));
+      c += vec3(1.,.886,.678)*direct*gloss*(.215*pow(sheen,13.) + .82*pow(sheen,71.));
+      // The darker shell still catches the sky in open shade.
+      c += (1.-direct) * vec3(.43,.49,.58) * gloss * pow(sheen, 16.);
       c += vec3(.22,.212,.20)*fresnel;
       if (!red && (part == 0 || part == 2)) {
         float edge = max(dot(n,normalize(vec3(-.19,.57,.80))),0.);
@@ -431,7 +439,7 @@ function createSwarm(canvas) {
     const id = side * 32 + i,
       prev = history[id],
       index = row * width * 4;
-    const moving = s[offset + 5] === 1 || s[offset + 5] === 2;
+    const moving = s[offset + 5] === 1 || s[offset + 5] === 2 || !!s.walking?.[offset];
     if (t !== prev.time) {
       const travel = Math.hypot(x - prev.x, y - prev.y);
       // At 30 Hz the fast Grass scout would alias with the studio slow gait.
@@ -551,6 +559,19 @@ function createSwarm(canvas) {
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, width, 64);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    // One static world-space sun map. Other boards have no matching
+    // geometry and use a neutral white texel, never the meadow's shadows.
+    if (sunlight && sunlight.length !== 300 * 200) throw Error('Invalid sunlight map');
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, sunlight ? 300 : 1, sunlight ? 200 : 1,
+      0, gl.RED, gl.UNSIGNED_BYTE, sunlight || new Uint8Array([255]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.uniform1i(gl.getUniformLocation(program, 'irradiance'), 1);
+    gl.activeTexture(gl.TEXTURE0);
     gl.clearColor(0, 0, 0, 0);
     // WebGL reports failed allocations through its error flag, not exceptions.
     const error = gl.getError();

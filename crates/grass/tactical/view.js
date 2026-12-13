@@ -8,11 +8,13 @@ function tacticalView(board, redraw) {
   Object.assign(glLayer.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
   board.after(glLayer);
 
+  const lightMap = 'SUNLIGHT_BYTES';
+  const sunlight = Uint8Array.from(atob(lightMap), (c) => c.charCodeAt(0));
   let swarm;
   const initialize = () => {
     swarm = null;
     try {
-      if (!new URLSearchParams(location.search).has('canvas')) swarm = createSwarm(glLayer);
+      if (!new URLSearchParams(location.search).has('canvas')) swarm = createSwarm(glLayer, sunlight);
     } catch (error) {
       console.warn('Using the Canvas workers.', error);
     }

@@ -27,7 +27,9 @@
     const ptr = wasm.snapshot();
     return new Float32Array(wasm.memory.buffer, ptr, 720).slice();
   }
+  const transit = new WorkerTransit();
   let s = read(),
+    visible = transit.frame(s),
     level = 1,
     bonus = 0,
     seed = 4,
@@ -109,6 +111,8 @@
     waiting = true;
     queued = [];
     parties.reset();
+    transit.reset();
+    visible = transit.frame(s);
     resetTransfer();
     acc = 0;
     history = [];
@@ -681,6 +685,9 @@
     wasm.step(x, y, action);
     if (run) run.step(x, y, action);
     s = read();
+    // Step the presentation once per tick, including when several ticks
+    // share a repaint. A slow frame must not skip a nest transition.
+    visible = transit.frame(s);
     if (parties.source >= 0 && !s[45 + parties.source * 16]) parties.source = -1;
     for (const [i, r] of sites.entries()) {
       if (!old[r + 4] && s[r + 4]) {
@@ -754,11 +761,11 @@
   function markFollowed(anchor) {
     marker.hidden = !followed || view !== 2.25 || (tactical && !tactical.marked);
     if (marker.hidden) return;
-    const nursing = s[anchor + 5] === 3;
+    const nursing = visible[anchor + 5] === 3;
     const label = (nursing ? 'Nursing · ' : '') + '#' + followed;
     if (badge.textContent !== label) badge.textContent = label;
-    marker.style.left = ((s[anchor] - left) * zoom) / 12 + '%';
-    marker.style.top = ((s[anchor + 1] - top) * zoom) / 8 + '%';
+    marker.style.left = ((visible[anchor] - left) * zoom) / 12 + '%';
+    marker.style.top = ((visible[anchor + 1] - top) * zoom) / 8 + '%';
     marker.style.width = 'max(32px, ' + (45 * zoom) / 12 + '%)';
   }
   function render() {
@@ -769,8 +776,8 @@
       c.height = h;
     }
     const anchor = 104 + followed * 8;
-    left = clamp(s[anchor] - 600 / zoom, 0, 1200 - 1200 / zoom);
-    top = clamp(s[anchor + 1] - 400 / zoom, 0, 800 - 800 / zoom);
+    left = clamp(visible[anchor] - 600 / zoom, 0, 1200 - 1200 / zoom);
+    top = clamp(visible[anchor + 1] - 400 / zoom, 0, 800 - 800 / zoom);
     if (tactical && routeView() && selected >= 0) {
       const i = sites[selected];
       left = clamp((s[27] + s[i]) / 2 - 600 / zoom, 0, 1200 - 1200 / zoom);
@@ -786,15 +793,15 @@
     );
     if (field.naturalWidth) g.drawImage(field, 0, 0, 1200, 800);
     markFollowed(anchor);
-    if (tactical) tactical.draw(g, s, left, top, zoom, selected);
+    if (tactical) tactical.draw(g, visible, left, top, zoom, selected);
     else {
       for (const draw of [drawRoutes, drawObjects, drawAnts, drawLight, drawLabels]) {
         g.save();
-        draw(g, s, s[0], zoom, selected);
+        draw(g, visible, s[0], zoom, selected);
         g.restore();
       }
     }
-    parties.draw(g, s, zoom);
+    parties.draw(g, visible, zoom);
   }
   function frame(now) {
     const dt = clamp((now - last) / 1000, 0, 0.5);
@@ -827,7 +834,7 @@
     if (i < 0) i = sites.findIndex((r) => Math.hypot(x - s[r], y - s[r + 1]) <= 80);
     if (i >= 0 && parties.order(s, i)) return;
     if (i < 0) {
-      const route = parties.hit(s, x, y, zoom);
+      const route = parties.hit(visible, x, y, zoom);
       if (route >= 0) return parties.pick(s, route);
       if (parties.source >= 0) parties.cancel();
     }
@@ -990,6 +997,8 @@
     if (run.tick > 0) {
       run.replay(wasm);
       s = read();
+      transit.reset();
+      visible = transit.frame(s);
     }
     resume(run.details);
     txt('map', 'Colony');
