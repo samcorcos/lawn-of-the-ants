@@ -26,6 +26,11 @@ pub const MIDDAY_PEAK_END: usize = 5;
 pub const RIVAL_HARVEST_PER_TICK: u8 = 5;
 pub const DEFAULT_ORDER_TICK: usize = 1;
 pub const PLAYER_OBJECTIVE_TARGET: u16 = 3;
+pub const CANDIDATE_ORDERS: [SubsequentOrder; 3] = [
+    SubsequentOrder::HoldSteady,
+    SubsequentOrder::CommitBurst,
+    SubsequentOrder::Conserve,
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum BranchId {
@@ -132,6 +137,8 @@ pub struct BranchState {
     pub wasted_trips: u16,
     pub new_scars: u16,
     pub missed_patch: u16,
+    pub last_seen_patch_fruit: Option<u32>,
+    pub last_seen_patch_tick: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,6 +186,7 @@ pub struct ProgressLedger {
     pub pre_split_milestones: Vec<(&'static str, Attribution)>,
     pub objective_target: u16,
     pub player_progress: u16,
+    pub three_fruit_tick: Option<usize>,
     pub records: Vec<AttributionRecord>,
 }
 
@@ -242,7 +250,10 @@ pub struct PlayerView {
     pub stewarded: BranchId,
     pub observed_moisture: u8,
     pub visible_rival_eta: Option<usize>,
-    pub patch_fruit_seen: u8,
+    /// Last-seen patch stock observed by a stewarded worker making contact (`None` before contact).
+    pub patch_fruit_seen: Option<u32>,
+    /// Tick of the latest stewarded worker contact that updated `patch_fruit_seen`.
+    pub patch_fruit_seen_tick: Option<usize>,
     pub own_delivered: u16,
     pub own_wasted: u16,
     pub own_supplies: u16,
@@ -303,6 +314,8 @@ impl SavedSplitState {
                 wasted_trips: 0,
                 new_scars: 0,
                 missed_patch: 0,
+                last_seen_patch_fruit: None,
+                last_seen_patch_tick: None,
             },
             daughter: BranchState {
                 id: BranchId::Daughter,
@@ -314,6 +327,8 @@ impl SavedSplitState {
                 wasted_trips: 0,
                 new_scars: 0,
                 missed_patch: 0,
+                last_seen_patch_fruit: None,
+                last_seen_patch_tick: None,
             },
             workers,
             biology: BiologyClocks {
@@ -343,6 +358,37 @@ impl SavedSplitState {
             unfinished_orders: self.unfinished_orders,
             retained_losses: self.historical_losses,
         }
+    }
+
+    /// Split state where one Parent worker and one Daughter worker already carry food loads in transit.
+    pub fn with_in_transit_loads(weather: Weather, rival: RivalSpec) -> Self {
+        let mut state = Self::new(weather, rival);
+        let parent_food = state.patch_fruit.remove(0);
+        let daughter_food = state.patch_fruit.remove(0);
+        debug_assert_eq!(parent_food, FoodId(1));
+        debug_assert_eq!(daughter_food, FoodId(2));
+
+        let parent_carrier = state
+            .workers
+            .iter_mut()
+            .find(|w| w.home == BranchId::Parent)
+            .expect("parent worker");
+        parent_carrier.task = WorkerTask::Returning {
+            arrive_nest_tick: 2,
+            cargo: Some(parent_food),
+        };
+
+        let daughter_carrier = state
+            .workers
+            .iter_mut()
+            .find(|w| w.home == BranchId::Daughter)
+            .expect("daughter worker");
+        daughter_carrier.task = WorkerTask::Returning {
+            arrive_nest_tick: 3,
+            cargo: Some(daughter_food),
+        };
+
+        state
     }
 }
 
@@ -375,6 +421,8 @@ pub struct Outcome {
     pub stewarded: BranchId,
     pub order_used: SubsequentOrder,
     pub delivered_fruit: u16,
+    pub completed_3_fruit: bool,
+    pub three_fruit_tick: Option<usize>,
     pub unchosen_delivered: u16,
     pub rival_taken: usize,
     pub wasted_trips: u16,
@@ -394,7 +442,8 @@ impl Simulation {
             } else {
                 None
             },
-            patch_fruit_seen: saved.patch_fruit.len() as u8,
+            patch_fruit_seen: saved.parent.last_seen_patch_fruit,
+            patch_fruit_seen_tick: saved.parent.last_seen_patch_tick,
             own_delivered: 0,
             own_wasted: 0,
             own_supplies: saved.parent.supplies,
@@ -422,6 +471,7 @@ impl Simulation {
                 pre_split_milestones: vec![("RootTrailEstablished", Attribution::SharedPreSplit)],
                 objective_target: PLAYER_OBJECTIVE_TARGET,
                 player_progress: 0,
+                three_fruit_tick: None,
                 records: Vec::new(),
             },
             view,
@@ -515,6 +565,11 @@ impl Simulation {
                     let credited = home == stewarded;
                     if credited {
                         self.ledger.player_progress += 1;
+                        if self.ledger.player_progress >= self.ledger.objective_target
+                            && self.ledger.three_fruit_tick.is_none()
+                        {
+                            self.ledger.three_fruit_tick = Some(t);
+                        }
                     }
                     self.ledger.records.push(AttributionRecord {
                         food,
@@ -543,18 +598,25 @@ impl Simulation {
                         arrive_nest_tick: depart_tick + 4,
                         cargo: None,
                     };
-                } else if !self.patch_fruit.is_empty() {
-                    let food = self.patch_fruit.remove(0);
-                    self.workers[idx].task = WorkerTask::Returning {
-                        arrive_nest_tick: t + 2,
-                        cargo: Some(food),
-                    };
                 } else {
-                    self.branch_mut(home).missed_patch += 1;
-                    self.workers[idx].task = WorkerTask::Returning {
-                        arrive_nest_tick: t + 2,
-                        cargo: None,
-                    };
+                    if !self.patch_fruit.is_empty() {
+                        let food = self.patch_fruit.remove(0);
+                        self.workers[idx].task = WorkerTask::Returning {
+                            arrive_nest_tick: t + 2,
+                            cargo: Some(food),
+                        };
+                    } else {
+                        self.branch_mut(home).missed_patch += 1;
+                        self.workers[idx].task = WorkerTask::Returning {
+                            arrive_nest_tick: t + 2,
+                            cargo: None,
+                        };
+                    }
+                    // Only workers physically reaching the patch update that branch's snapshot.
+                    let observed_stock = self.patch_fruit.len() as u32;
+                    let b = self.branch_mut(home);
+                    b.last_seen_patch_fruit = Some(observed_stock);
+                    b.last_seen_patch_tick = Some(t);
                 }
             }
         }
@@ -642,7 +704,8 @@ impl Simulation {
             stewarded,
             observed_moisture: self.weather.moisture(),
             visible_rival_eta,
-            patch_fruit_seen: self.patch_fruit.len() as u8,
+            patch_fruit_seen: b.last_seen_patch_fruit,
+            patch_fruit_seen_tick: b.last_seen_patch_tick,
             own_delivered: b.delivered_fruit,
             own_wasted: b.wasted_trips,
             own_supplies: b.supplies,
@@ -712,6 +775,8 @@ impl Simulation {
             stewarded,
             order_used,
             delivered_fruit: own.delivered_fruit,
+            completed_3_fruit: self.ledger.objective_met(),
+            three_fruit_tick: self.ledger.three_fruit_tick,
             unchosen_delivered: unchosen.delivered_fruit,
             rival_taken: self.rival_taken.len(),
             wasted_trips: own.wasted_trips,
@@ -787,32 +852,45 @@ pub fn run_policy(
     sim.outcome()
 }
 
-pub fn best_player_outcome(
+pub fn best_outcome(
     weather: Weather,
     rival: RivalSpec,
     policy: Policy,
     control_mode: ControlMode,
 ) -> Outcome {
-    assert!(!matches!(policy, Policy::AutoMoisture));
-    // Ordered so `max_by_key` retains `HoldSteady` on ties.
+    // Ordered so `max_by_key` retains `HoldSteady` on exact ties, and applies the
+    // exact same follow-up options to StayParent, ChooseDaughter, and AutoMoisture.
     let candidates = [
         Some((DEFAULT_ORDER_TICK, SubsequentOrder::Conserve)),
         Some((DEFAULT_ORDER_TICK, SubsequentOrder::CommitBurst)),
         Some((DEFAULT_ORDER_TICK, SubsequentOrder::HoldSteady)),
-        None,
     ];
     candidates
         .into_iter()
         .map(|ord| run_policy(weather, rival, policy, ord, control_mode))
-        .max_by_key(|o| (o.delivered_fruit, o.net_score))
+        .max_by_key(|o| {
+            (
+                o.completed_3_fruit,
+                o.delivered_fruit,
+                o.net_score,
+                o.three_fruit_tick.map_or(usize::MIN, |t| usize::MAX - t),
+            )
+        })
         .expect("non-empty candidate list")
+}
+
+fn format_completion(o: Outcome) -> String {
+    match o.three_fruit_tick {
+        Some(t) => format!("3F@t={t}"),
+        None => "NO3F".to_string(),
+    }
 }
 
 pub fn format_comparison_report() -> String {
     let mut out = String::new();
-    out.push_str("=== Lineage Stewardship Decision Comparison (Issue #56) ===\n");
+    out.push_str("=== Lineage Stewardship Decision Comparison (Issue #56, Matched Orders) ===\n");
     out.push_str(
-        "Weather | Rival | Parent(Hold) | Parent(Best) | Daughter(Best) | AutoMoisture | FrozenDelta(BestPlayer) | Winner\n",
+        "Weather | Rival | Parent(Best) | Daughter(Best) | AutoMoisture(Best) | 3-Fruit(Player vs Auto) | FrozenDelta(BestPlayer) | Verdict\n",
     );
 
     let rival_cases = [
@@ -825,38 +903,40 @@ pub fn format_comparison_report() -> String {
         ("t=10", RivalSpec::visible(10)),
     ];
 
+    let mut player_3f_wins = 0usize;
+    let mut matched_regimes = 0usize;
+
     for weather in [Weather::Wet, Weather::HotDry] {
         for (label, rival) in rival_cases {
-            let p_hold = run_policy(
-                weather,
-                rival,
-                Policy::StayParent,
-                None,
-                ControlMode::ActiveUnchosen,
-            );
-            let p_best = best_player_outcome(
+            matched_regimes += 1;
+            let p_best = best_outcome(
                 weather,
                 rival,
                 Policy::StayParent,
                 ControlMode::ActiveUnchosen,
             );
-            let d_best = best_player_outcome(
+            let d_best = best_outcome(
                 weather,
                 rival,
                 Policy::ChooseDaughter,
                 ControlMode::ActiveUnchosen,
             );
-            let auto_m = run_policy(
+            let auto_best = best_outcome(
                 weather,
                 rival,
                 Policy::AutoMoisture,
-                None,
                 ControlMode::ActiveUnchosen,
             );
 
-            let (best_policy, best_active) = if (p_best.delivered_fruit, p_best.net_score)
-                >= (d_best.delivered_fruit, d_best.net_score)
-            {
+            let (best_policy, best_active) = if (
+                p_best.completed_3_fruit,
+                p_best.delivered_fruit,
+                p_best.net_score,
+            ) >= (
+                d_best.completed_3_fruit,
+                d_best.delivered_fruit,
+                d_best.net_score,
+            ) {
                 (Policy::StayParent, p_best)
             } else {
                 (Policy::ChooseDaughter, d_best)
@@ -871,54 +951,159 @@ pub fn format_comparison_report() -> String {
             let frozen_delta =
                 i32::from(best_active.delivered_fruit) - i32::from(best_frozen.delivered_fruit);
 
-            let winner = if (auto_m.delivered_fruit, auto_m.net_score)
-                == (best_active.delivered_fruit, best_active.net_score)
-            {
+            if best_active.completed_3_fruit && !auto_best.completed_3_fruit {
+                player_3f_wins += 1;
+            }
+
+            let verdict = if (
+                auto_best.completed_3_fruit,
+                auto_best.delivered_fruit,
+                auto_best.net_score,
+            ) == (
+                best_active.completed_3_fruit,
+                best_active.delivered_fruit,
+                best_active.net_score,
+            ) {
                 "Tie(Auto=Player)"
-            } else if best_policy == Policy::StayParent {
-                "StayParent>Auto"
+            } else if best_active.completed_3_fruit && !auto_best.completed_3_fruit {
+                "Player3F>Auto"
             } else {
-                "ChooseDaughter>Auto"
+                "PartialOnly(<3f,No3FWin)"
             };
 
             out.push_str(&format!(
-                "{:?} | {} | {}f/{}n | {}f/{}n({:?}) | {}f/{}n({:?}) | {}f/{}n({}) | {}f | {}\n",
+                "{:?} | {} | {}f/{}n({:?},{}) | {}f/{}n({:?},{}) | {}f/{}n({},{:?},{}) | {} vs {} | {}f | {}\n",
                 weather,
                 label,
-                p_hold.delivered_fruit,
-                p_hold.net_score,
                 p_best.delivered_fruit,
                 p_best.net_score,
                 p_best.order_used,
+                format_completion(p_best),
                 d_best.delivered_fruit,
                 d_best.net_score,
                 d_best.order_used,
-                auto_m.delivered_fruit,
-                auto_m.net_score,
-                auto_m.stewarded,
+                format_completion(d_best),
+                auto_best.delivered_fruit,
+                auto_best.net_score,
+                auto_best.stewarded,
+                auto_best.order_used,
+                format_completion(auto_best),
+                format_completion(best_active),
+                format_completion(auto_best),
                 frozen_delta,
-                winner,
+                verdict,
             ));
         }
     }
 
-    out.push_str("\nSmallest Counterexample (Player beats AutoMoisture at fixed weather):\n");
+    out.push_str("\n=== Per-Order Matched Comparison (Parent vs Daughter vs AutoMoisture) ===\n");
+    out.push_str("Weather | Rival | Order | Parent | Daughter | AutoMoisture | 3F-Edge\n");
+    for weather in [Weather::Wet, Weather::HotDry] {
+        for (label, rival) in rival_cases {
+            for ord in CANDIDATE_ORDERS {
+                let p = run_policy(
+                    weather,
+                    rival,
+                    Policy::StayParent,
+                    Some((DEFAULT_ORDER_TICK, ord)),
+                    ControlMode::ActiveUnchosen,
+                );
+                let d = run_policy(
+                    weather,
+                    rival,
+                    Policy::ChooseDaughter,
+                    Some((DEFAULT_ORDER_TICK, ord)),
+                    ControlMode::ActiveUnchosen,
+                );
+                let a = run_policy(
+                    weather,
+                    rival,
+                    Policy::AutoMoisture,
+                    Some((DEFAULT_ORDER_TICK, ord)),
+                    ControlMode::ActiveUnchosen,
+                );
+                let best_3f = p.completed_3_fruit || d.completed_3_fruit;
+                let edge = if best_3f && !a.completed_3_fruit {
+                    "Player3F>Auto(FixedOrder)"
+                } else if (p.delivered_fruit.max(d.delivered_fruit) > a.delivered_fruit) && !best_3f
+                {
+                    "PartialOnly(<3f)"
+                } else {
+                    "Tie"
+                };
+                out.push_str(&format!(
+                    "{:?} | {} | {:?} | {}f({}) | {}f({}) | {}f({},{}) | {}\n",
+                    weather,
+                    label,
+                    ord,
+                    p.delivered_fruit,
+                    format_completion(p),
+                    d.delivered_fruit,
+                    format_completion(d),
+                    a.delivered_fruit,
+                    a.stewarded,
+                    format_completion(a),
+                    edge,
+                ));
+            }
+        }
+    }
+
+    out.push_str(&format!(
+        "\nNegative Result (Matched Follow-Up Orders Erase 3-Fruit Prompt Benefit: {player_3f_wins}/{matched_regimes} unique 3-fruit wins):\n"
+    ));
+    out.push_str(
+        "  - Giving AutoMoisture the same follow-up orders [HoldSteady, CommitBurst, Conserve] eliminates\n",
+    );
+    out.push_str(
+        "    the artificial Wet t=3 and HotDry t=8 wins (AutoMoisture already chooses the winning branch\n",
+    );
+    out.push_str(
+        "    and ties Player at 4f/31n (3F@t=5 in Wet t=3; 3F@t=10 in HotDry t=8) under CommitBurst).\n",
+    );
+    out.push_str(
+        "  - In HotDry t=1, t=3, t=5, StayParent achieves 1f..2f vs 0f for AutoMoisture (Daughter),\n",
+    );
+    out.push_str(
+        "    but BOTH fall short of the 3-fruit target (completed_3_fruit=false; NO3F across all policies).\n",
+    );
+    out.push_str(
+        "  - Under fixed Conserve in HotDry t=8, StayParent completes 3F@t=10 (3f) while AutoMoisture+Conserve\n",
+    );
+    out.push_str(
+        "    gets 1f (NO3F), but that disappears once AutoMoisture can pick CommitBurst (4f, 3F@t=10).\n",
+    );
+    out.push_str("\nSmallest Partial-Fruit Counterexample (Still Short of 3-Fruit Target):\n");
     out.push_str("  Weather=HotDry (moisture=20), Rival=visible(3):\n");
-    out.push_str("  - AutoMoisture picks Daughter (delay=5), arrives t=7 after rival strips patch -> 0 fruit.\n");
-    out.push_str("  - StayParent + CommitBurst@t=1 pays heat cost (1 wasted, 1 scar, 9 supplies) -> 2 fruit.\n");
+    out.push_str(
+        "  - AutoMoisture picks Daughter (delay=5), arrives t=7 after rival strips patch -> 0f (NO3F).\n",
+    );
+    out.push_str(
+        "  - StayParent + CommitBurst@t=1 pays heat cost (1 wasted, 1 scar, 9 supplies) -> 2f (NO3F).\n",
+    );
     out.push_str("\nWhere Control Adds Nothing:\n");
     out.push_str(
-        "  - HotDry + Rival=None or t=10: AutoMoisture already matches best lineage (4f).\n",
+        "  - All 8 regimes where any policy reaches 3 fruit (Wet None/t=3/t=5/t=8/t=10; HotDry None/t=8/t=10):\n",
     );
     out.push_str(
-        "  - Wet + Rival=None/t=5/t=8/t=10: AutoMoisture already matches best lineage (4f).\n",
+        "    AutoMoisture with matched follow-up orders ties the best player policy identically.\n",
     );
-    out.push_str("  - Rival=t=0 (Wet or HotDry): rival strips patch before either lineage arrives (0f across all).\n");
+    out.push_str(
+        "  - Rival=t=0 (Wet or HotDry) and Wet t=1: AutoMoisture matches best lineage (0f or 1f).\n",
+    );
     out.push_str("\nPolicy Dominance Disclosure:\n");
-    out.push_str("  - AutoMoisture does NOT dominate: fixed-weather early rivals break moisture-only selection.\n");
-    out.push_str("  - However, if a rival is fully visible at split and an upgraded Auto(moisture, rival_eta)\n");
-    out.push_str("    rule is allowed, it would match the binary lineage switch when CommitBurst is omitted.\n");
-    out.push_str("  - Therefore, player stewardship only earns its prompt if rival uncertainty or order tradeoffs exist.\n");
+    out.push_str(
+        "  - Under 3-fruit completion with matched follow-up orders, AutoMoisture matches best player\n",
+    );
+    out.push_str(
+        "    3-fruit completion in 14/14 regimes (0 unique 3-fruit wins for the lineage prompt).\n",
+    );
+    out.push_str(
+        "  - Reject hypothesis as currently parameterized: a lineage-switch prompt is NOT earned by\n",
+    );
+    out.push_str(
+        "    3-fruit completions unless rival uncertainty or supply/trait balance creates a real 3-fruit divergence.\n",
+    );
     out
 }
 
@@ -933,130 +1118,158 @@ mod tests {
 
     #[test]
     fn fixed_hot_dry_weather_reverses_choice_by_rival_arrival() {
-        // Same weather (HotDry, moisture 20) across all rival timings.
-        let no_rival_parent = best_player_outcome(
+        // Same weather (HotDry, moisture 20) across all rival timings, with matched orders.
+        let no_rival_parent = best_outcome(
             Weather::HotDry,
             RivalSpec::none(),
             Policy::StayParent,
             ControlMode::ActiveUnchosen,
         );
-        let no_rival_daughter = best_player_outcome(
+        let no_rival_daughter = best_outcome(
             Weather::HotDry,
             RivalSpec::none(),
             Policy::ChooseDaughter,
             ControlMode::ActiveUnchosen,
         );
-        let no_rival_auto = run_policy(
+        let no_rival_auto = best_outcome(
             Weather::HotDry,
             RivalSpec::none(),
             Policy::AutoMoisture,
-            None,
-            ControlMode::ActiveUnchosen,
-        );
-        let no_rival_parent_hold = run_policy(
-            Weather::HotDry,
-            RivalSpec::none(),
-            Policy::StayParent,
-            None,
             ControlMode::ActiveUnchosen,
         );
         assert!(no_rival_daughter.delivered_fruit > no_rival_parent.delivered_fruit);
         assert_eq!(no_rival_daughter.delivered_fruit, 4);
+        assert!(no_rival_daughter.completed_3_fruit);
         assert_eq!(no_rival_parent.delivered_fruit, 3);
-        assert_eq!(no_rival_parent_hold.delivered_fruit, 2);
-        assert_eq!(
-            no_rival_auto.delivered_fruit,
-            no_rival_daughter.delivered_fruit
-        );
+        assert!(no_rival_parent.completed_3_fruit);
+        assert_eq!(no_rival_auto, no_rival_daughter);
 
-        // Move rival earlier to t=3 at identical moisture: Daughter loses the last fruit.
-        let early_rival_parent_hold = run_policy(
+        // At HotDry t=8, AutoMoisture picks Daughter and ties under matched CommitBurst.
+        let eta8_daughter = best_outcome(
+            Weather::HotDry,
+            RivalSpec::visible(8),
+            Policy::ChooseDaughter,
+            ControlMode::ActiveUnchosen,
+        );
+        let eta8_auto = best_outcome(
+            Weather::HotDry,
+            RivalSpec::visible(8),
+            Policy::AutoMoisture,
+            ControlMode::ActiveUnchosen,
+        );
+        assert_eq!(eta8_auto, eta8_daughter);
+        assert_eq!(eta8_auto.delivered_fruit, 4);
+        assert!(eta8_auto.completed_3_fruit);
+        assert_eq!(eta8_auto.order_used, SubsequentOrder::CommitBurst);
+
+        // Move rival earlier to t=3 at identical moisture: Daughter gets 0f; Parent gets 2f,
+        // but BOTH fail the 3-fruit completion target!
+        let early_rival_parent = best_outcome(
             Weather::HotDry,
             RivalSpec::visible(3),
             Policy::StayParent,
-            None,
             ControlMode::ActiveUnchosen,
         );
-        let early_rival_parent_burst = run_policy(
-            Weather::HotDry,
-            RivalSpec::visible(3),
-            Policy::StayParent,
-            Some((1, SubsequentOrder::CommitBurst)),
-            ControlMode::ActiveUnchosen,
-        );
-        let early_rival_daughter = best_player_outcome(
+        let early_rival_daughter = best_outcome(
             Weather::HotDry,
             RivalSpec::visible(3),
             Policy::ChooseDaughter,
             ControlMode::ActiveUnchosen,
         );
-        let early_rival_auto = run_policy(
+        let early_rival_auto = best_outcome(
             Weather::HotDry,
             RivalSpec::visible(3),
             Policy::AutoMoisture,
-            None,
             ControlMode::ActiveUnchosen,
         );
 
         assert_eq!(early_rival_daughter.delivered_fruit, 0);
-        assert_eq!(early_rival_auto.delivered_fruit, 0);
-        assert_eq!(early_rival_parent_hold.delivered_fruit, 1);
-        assert_eq!(early_rival_parent_burst.delivered_fruit, 2);
-        assert!(early_rival_parent_burst.delivered_fruit > early_rival_auto.delivered_fruit);
-        assert!(early_rival_parent_burst.wasted_trips > 0);
-        assert!(early_rival_parent_burst.new_scars > 0);
+        assert_eq!(early_rival_auto, early_rival_daughter);
+        assert_eq!(early_rival_parent.delivered_fruit, 2);
+        assert!(!early_rival_parent.completed_3_fruit);
+        assert!(!early_rival_auto.completed_3_fruit);
+        assert!(early_rival_parent.wasted_trips > 0);
+        assert!(early_rival_parent.new_scars > 0);
     }
 
     #[test]
-    fn wet_vs_hot_dry_reverses_lineage_and_shows_where_control_adds_nothing() {
-        let wet_parent = run_policy(
+    fn wet_vs_hot_dry_reverses_lineage_and_matched_orders_erase_3_fruit_benefit() {
+        let wet_parent = best_outcome(
             Weather::Wet,
             RivalSpec::none(),
             Policy::StayParent,
-            None,
             ControlMode::ActiveUnchosen,
         );
-        let wet_daughter = run_policy(
+        let wet_daughter = best_outcome(
             Weather::Wet,
             RivalSpec::none(),
             Policy::ChooseDaughter,
-            None,
             ControlMode::ActiveUnchosen,
         );
-        let wet_auto = run_policy(
+        let wet_auto = best_outcome(
             Weather::Wet,
             RivalSpec::none(),
             Policy::AutoMoisture,
-            None,
             ControlMode::ActiveUnchosen,
         );
         assert!(wet_parent.delivered_fruit > wet_daughter.delivered_fruit);
         assert_eq!(wet_auto, wet_parent);
 
-        // When rival arrives at t=0 (before any ant arrives), control adds nothing.
+        // Wet ETA 3 picks the same branch (Parent) for both player and AutoMoisture; matched
+        // CommitBurst yields identical 4f 3-fruit completions on both sides.
+        let wet_eta3_parent = best_outcome(
+            Weather::Wet,
+            RivalSpec::visible(3),
+            Policy::StayParent,
+            ControlMode::ActiveUnchosen,
+        );
+        let wet_eta3_auto = best_outcome(
+            Weather::Wet,
+            RivalSpec::visible(3),
+            Policy::AutoMoisture,
+            ControlMode::ActiveUnchosen,
+        );
+        assert_eq!(wet_eta3_auto, wet_eta3_parent);
+        assert_eq!(wet_eta3_auto.delivered_fruit, 4);
+        assert!(wet_eta3_auto.completed_3_fruit);
+
+        // Across all 14 regimes, matched orders leave zero regimes where Player completes 3 fruit
+        // while AutoMoisture fails.
+        let rivals = [
+            RivalSpec::none(),
+            RivalSpec::visible(0),
+            RivalSpec::visible(1),
+            RivalSpec::visible(3),
+            RivalSpec::visible(5),
+            RivalSpec::visible(8),
+            RivalSpec::visible(10),
+        ];
         for weather in [Weather::Wet, Weather::HotDry] {
-            let p = best_player_outcome(
-                weather,
-                RivalSpec::visible(0),
-                Policy::StayParent,
-                ControlMode::ActiveUnchosen,
-            );
-            let d = best_player_outcome(
-                weather,
-                RivalSpec::visible(0),
-                Policy::ChooseDaughter,
-                ControlMode::ActiveUnchosen,
-            );
-            let a = run_policy(
-                weather,
-                RivalSpec::visible(0),
-                Policy::AutoMoisture,
-                None,
-                ControlMode::ActiveUnchosen,
-            );
-            assert_eq!(p.delivered_fruit, 0);
-            assert_eq!(d.delivered_fruit, 0);
-            assert_eq!(a.delivered_fruit, 0);
+            for rival in rivals {
+                let p = best_outcome(
+                    weather,
+                    rival,
+                    Policy::StayParent,
+                    ControlMode::ActiveUnchosen,
+                );
+                let d = best_outcome(
+                    weather,
+                    rival,
+                    Policy::ChooseDaughter,
+                    ControlMode::ActiveUnchosen,
+                );
+                let a = best_outcome(
+                    weather,
+                    rival,
+                    Policy::AutoMoisture,
+                    ControlMode::ActiveUnchosen,
+                );
+                assert_eq!(
+                    p.completed_3_fruit || d.completed_3_fruit,
+                    a.completed_3_fruit,
+                    "unexpected 3-fruit divergence for {weather:?} {rival:?}"
+                );
+            }
         }
     }
 
@@ -1126,25 +1339,48 @@ mod tests {
         sim_b
             .choose_lineage(1, auto_moisture_choice(sim_b.view()))
             .unwrap();
+        assert_eq!(sim_a.view().stewarded, BranchId::Daughter);
+        assert_eq!(sim_b.view().stewarded, BranchId::Daughter);
+        assert_eq!(sim_a.view().patch_fruit_seen, None);
+        assert_eq!(sim_b.view().patch_fruit_seen, None);
 
-        // Views before `visible_at_tick` and before rival alters patch fruit must be identical.
-        for t in 0..3 {
+        // Step 4 times (ticks 0, 1, 2, 3 -> tick 4): rival in sim_a stripped the patch at t=3
+        // and AI Parent already visited at t=2 and t=4, yet Daughter's first arrival is at t=7
+        // and rival visibility is at t=8. Both Daughter views must remain identical with unknown stock.
+        for t in 0..4 {
             assert_eq!(
                 sim_a.view(),
                 sim_b.view(),
-                "leaked unseen rival at tick {t}"
+                "leaked unseen rival or global stock before step {t}"
             );
+            assert_eq!(sim_a.view().patch_fruit_seen, None);
+            assert_eq!(sim_a.view().patch_fruit_seen_tick, None);
             sim_a.step();
             sim_b.step();
         }
+        assert_eq!(sim_a.tick, 4);
+        assert_eq!(sim_a.view(), sim_b.view());
+        assert_eq!(sim_a.view().patch_fruit_seen, None);
+        assert_eq!(sim_a.view().patch_fruit_seen_tick, None);
         assert_eq!(sim_a.view().visible_rival_eta, None);
-        assert_eq!(sim_b.view().visible_rival_eta, None);
 
-        // Once tick reaches `visible_at_tick`, the visible cue becomes readable.
-        for _ in 3..8 {
+        // Views stay identical with unknown stock through tick 6 (before Daughter arrives at t=7).
+        for _ in 4..7 {
             sim_a.step();
             sim_b.step();
+            assert_eq!(sim_a.view(), sim_b.view());
+            assert_eq!(sim_a.view().patch_fruit_seen, None);
+            assert_eq!(sim_a.view().visible_rival_eta, None);
         }
+
+        // At tick 7, Daughter reaches the patch (dated snapshot updates); at tick 8, rival becomes visible.
+        sim_a.step();
+        sim_b.step();
+        assert_eq!(sim_a.tick, 8);
+        assert_eq!(sim_a.view().patch_fruit_seen, Some(0));
+        assert_eq!(sim_a.view().patch_fruit_seen_tick, Some(7));
+        assert_eq!(sim_b.view().patch_fruit_seen_tick, Some(7));
+        assert!(sim_b.view().patch_fruit_seen.is_some());
         assert_eq!(sim_a.view().visible_rival_eta, Some(3));
         assert_eq!(sim_b.view().visible_rival_eta, Some(18));
     }
@@ -1293,12 +1529,132 @@ mod tests {
     }
 
     #[test]
+    fn switching_to_daughter_with_in_transit_loads_preserves_owner_eta_and_single_credit() {
+        let saved = SavedSplitState::with_in_transit_loads(Weather::Wet, RivalSpec::none());
+        let mut sim = Simulation::from_split(&saved, ControlMode::ActiveUnchosen);
+
+        // Before switching, Parent carries FoodId(1) (ETA 2) and Daughter carries FoodId(2) (ETA 3).
+        let find_worker = |s: &Simulation, id: WorkerId| -> Worker {
+            s.workers.iter().find(|w| w.id == id).unwrap().clone()
+        };
+        assert_eq!(find_worker(&sim, WorkerId(1)).home, BranchId::Parent);
+        assert_eq!(
+            find_worker(&sim, WorkerId(1)).task,
+            WorkerTask::Returning {
+                arrive_nest_tick: 2,
+                cargo: Some(FoodId(1)),
+            }
+        );
+        assert_eq!(find_worker(&sim, WorkerId(5)).home, BranchId::Daughter);
+        assert_eq!(
+            find_worker(&sim, WorkerId(5)).task,
+            WorkerTask::Returning {
+                arrive_nest_tick: 3,
+                cargo: Some(FoodId(2)),
+            }
+        );
+
+        // Switch stewardship to Daughter while both loads are already in transit.
+        sim.choose_lineage(saved.split_epoch, BranchId::Daughter)
+            .unwrap();
+        assert_eq!(sim.stewarded, Some(BranchId::Daughter));
+        assert_eq!(find_worker(&sim, WorkerId(1)).home, BranchId::Parent);
+        assert_eq!(
+            find_worker(&sim, WorkerId(1)).task,
+            WorkerTask::Returning {
+                arrive_nest_tick: 2,
+                cargo: Some(FoodId(1)),
+            }
+        );
+        assert_eq!(find_worker(&sim, WorkerId(5)).home, BranchId::Daughter);
+        assert_eq!(
+            find_worker(&sim, WorkerId(5)).task,
+            WorkerTask::Returning {
+                arrive_nest_tick: 3,
+                cargo: Some(FoodId(2)),
+            }
+        );
+
+        // Advance ticks 0 and 1: both loads remain en route with unchanged owners and ETAs.
+        sim.step();
+        sim.step();
+        assert_eq!(sim.tick, 2);
+        assert_eq!(sim.parent.delivered_fruit, 0);
+        assert_eq!(sim.daughter.delivered_fruit, 0);
+        assert_eq!(sim.ledger.player_progress, 0);
+
+        // Tick 2: Parent's in-transit FoodId(1) arrives at Parent nest; credited once to Parent only.
+        sim.step();
+        assert_eq!(sim.tick, 3);
+        assert_eq!(sim.parent.delivered_fruit, 1);
+        assert_eq!(sim.daughter.delivered_fruit, 0);
+        assert_eq!(sim.ledger.player_progress, 0);
+        assert_eq!(
+            sim.ledger
+                .records
+                .iter()
+                .filter(|r| r.food == FoodId(1))
+                .collect::<Vec<_>>(),
+            vec![&AttributionRecord {
+                food: FoodId(1),
+                branch: BranchId::Parent,
+                credited_to_player: false,
+            }]
+        );
+        // Daughter's in-transit load is still en route for tick 3.
+        assert_eq!(
+            find_worker(&sim, WorkerId(5)).task,
+            WorkerTask::Returning {
+                arrive_nest_tick: 3,
+                cargo: Some(FoodId(2)),
+            }
+        );
+
+        // Tick 3: Daughter's in-transit FoodId(2) arrives at Daughter nest; credited once to Daughter.
+        sim.step();
+        assert_eq!(sim.tick, 4);
+        assert_eq!(sim.daughter.delivered_fruit, 1);
+        assert_eq!(sim.ledger.player_progress, 1);
+        assert_eq!(
+            sim.ledger
+                .records
+                .iter()
+                .filter(|r| r.food == FoodId(2))
+                .collect::<Vec<_>>(),
+            vec![&AttributionRecord {
+                food: FoodId(2),
+                branch: BranchId::Daughter,
+                credited_to_player: true,
+            }]
+        );
+
+        for _ in 4..HORIZON {
+            sim.step();
+        }
+        let food1_count = sim
+            .ledger
+            .records
+            .iter()
+            .filter(|r| r.food == FoodId(1))
+            .count();
+        let food2_count = sim
+            .ledger
+            .records
+            .iter()
+            .filter(|r| r.food == FoodId(2))
+            .count();
+        assert_eq!(food1_count, 1);
+        assert_eq!(food2_count, 1);
+    }
+
+    #[test]
     fn print_decision_matrix_and_counterexamples() {
         let report = format_comparison_report();
-        assert!(report.contains("StayParent>Auto"));
-        assert!(report.contains("ChooseDaughter>Auto"));
+        assert!(report.contains("0/14 unique 3-fruit wins"));
         assert!(report.contains("Tie(Auto=Player)"));
-        assert!(report.contains("Smallest Counterexample"));
+        assert!(report.contains("PartialOnly(<3f,No3FWin)"));
+        assert!(report.contains("Per-Order Matched Comparison"));
+        assert!(report.contains("Negative Result"));
         println!("{report}");
     }
 }
