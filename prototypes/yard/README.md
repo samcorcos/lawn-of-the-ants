@@ -33,7 +33,7 @@ A new nest gives the colony local sight. Workers return to the nearer entrance a
 
 This experiment compresses colony growth and treats the queen as part of the expedition. Established [European red ant colonies can spread by budding](https://ask.ifas.ufl.edu/publication/in746). [Black garden ant queens can found colonies without workers](https://pmc.ncbi.nlm.nih.gov/articles/PMC5701228/). Both sides use the same movement, cost and pooled storage rules here to compare route decisions. Species-specific founding remains open.
 
-The [matched timing study](planter_study.md) compares expansion, holding home and removing escort labor. The [rival study](planter_rival.md) found a strong bias toward early settlement at faster speeds. Keep these rules experimental pending human tests and further counterplay. An [adaptive rival](adapt.md) skipped many expeditions and improved its overall score, yet missed a rich sugar route on the standard map. The [crew comparison](crew.md) separately tests alternatives to frequent clicks on the original yard. Standing targets are available only in the separate crew experiment.
+The [matched timing study](planter_study.md) compares expansion, holding home and removing escort labor. The [rival study](planter_rival.md) found a strong bias toward early settlement at faster speeds. Keep these rules experimental pending human tests and further counterplay. An [adaptive rival](adapt.md) skipped many expeditions and improved its overall score, yet missed a rich sugar route on the standard map. Counting [protein on its way home](adapt_reserve.md) recovered that route in a follow-up test. Its advantage reversed at slower order speeds. The [crew comparison](crew.md) separately tests alternatives to frequent clicks on the original yard. Standing targets are available only in the separate crew experiment.
 
 ## Optional crew playtest
 
@@ -68,7 +68,7 @@ From this directory after building, run the Rust tests and [balance sweep](findi
 (
 set -e
 rustfmt --edition 2024 --check *.rs
-for unit in bridge session cadence revisit standing planter_study planter_rival mix_study adapt
+for unit in bridge session cadence revisit standing planter_study planter_rival mix_study adapt adapt_reserve
 do
   clippy-driver --edition 2024 --test -D warnings --emit=metadata "$unit.rs" -o "target/$unit.rmeta"
   rustc --edition 2024 -O --test "$unit.rs" -o "target/$unit-tests"
