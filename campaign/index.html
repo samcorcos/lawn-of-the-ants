@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Lawn of the Ants · Colony journal</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #fcf4db;
+      --sub: #c3d1be;
+      --mint: #95e0bd;
+      --gold: #f6c673;
+      --border: #dceec132;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #0c201b;
+      color: var(--ink);
+      font:
+        15px/1.42 system-ui,
+        -apple-system,
+        sans-serif;
+      margin: 0;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    main {
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      max-width: 1650px;
+      margin: auto;
+      padding: 2.5vh 5vw;
+    }
+    header,
+    footer,
+    .actions,
+    .spread,
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      justify-content: space-between;
+    }
+    header {
+      padding: 0 0 20px;
+    }
+    .brand {
+      font: 26px Georgia;
+      letter-spacing: -0.04em;
+    }
+    i {
+      font-weight: 400;
+      color: var(--gold);
+    }
+    small,
+    .tag,
+    label,
+    dt {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.13em;
+      font-weight: 700;
+      color: var(--sub);
+    }
+    header small {
+      color: var(--mint);
+    }
+    #scene {
+      background:
+        linear-gradient(90deg, #0e221def 0%, #0e221dbd 26%, transparent 68%),
+        linear-gradient(0deg, #12231f70, transparent 50%),
+        url('data:image/jpeg;base64,TITLE_ART') 70% 54% / cover;
+      position: relative;
+      border-radius: 22px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      padding: clamp(26px, 3.4vw, 64px);
+      min-height: clamp(280px, 38svh, 490px);
+      display: flex;
+      align-items: center;
+      box-shadow: 0 20px 50px #0002;
+    }
+    #scene small {
+      position: absolute;
+      bottom: 13px;
+      right: 18px;
+      color: #fffbe5cc;
+      font-size: 9px;
+      text-shadow: 0 2px 3px #222;
+    }
+    h1,
+    h2,
+    p,
+    dl,
+    dd {
+      margin: 0;
+    }
+    h1,
+    h2 {
+      font: normal clamp(64px, 6.6vw, 122px) / 0.94 Georgia;
+      letter-spacing: -0.06em;
+      text-shadow: 0 4px 23px #0003;
+    }
+    h1 i {
+      font-size: 0.72em;
+    }
+    h2 {
+      font-size: clamp(36px, 3.4vw, 60px);
+      line-height: 1.06;
+    }
+    .tag {
+      color: var(--gold);
+      margin-bottom: 14px;
+    }
+    button,
+    input {
+      font: inherit;
+      color: inherit;
+      touch-action: manipulation;
+    }
+    button {
+      cursor: pointer;
+      padding: 10px 15px;
+      border-radius: 10px;
+      background: #223f35;
+      font-weight: 600;
+      border: 1px solid var(--border);
+    }
+    button:enabled:hover {
+      background: #34584b;
+    }
+    button:focus-visible,
+    input:focus-visible {
+      outline: 3px solid var(--mint);
+      outline-offset: 4px;
+    }
+    button:disabled {
+      cursor: default;
+      color: #8b9e91;
+    }
+    button.primary {
+      background: var(--gold);
+      color: #16241b;
+      min-width: 176px;
+      padding: 14px 22px;
+      font-size: 16px;
+      border: none;
+    }
+    button.primary:hover:enabled {
+      background: #ffdb8d;
+    }
+    nav {
+      margin: 22px 0;
+      gap: 10px;
+    }
+    nav button {
+      display: flex;
+      align-items: center;
+      flex: 1;
+      gap: 12px;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid var(--border);
+      border-radius: 0;
+      padding: 6px 8px 14px;
+      text-align: left;
+    }
+    nav button[aria-current='step'] {
+      border-color: var(--mint);
+      color: var(--mint);
+    }
+    nav button span {
+      border: 1px solid currentColor;
+      border-radius: 50%;
+      min-width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+    }
+    nav button b {
+      display: block;
+      font-size: 15px;
+    }
+    nav small {
+      display: block;
+      font-size: 10px;
+    }
+    #description {
+      max-width: 760px;
+    }
+    #details {
+      display: flex;
+      gap: 14px 36px;
+      justify-content: space-between;
+      align-items: center;
+    }
+    #mission {
+      font-size: clamp(29px, 2.6vw, 44px);
+    }
+    p {
+      margin-top: 10px;
+      color: var(--sub);
+    }
+    #objective {
+      color: var(--ink);
+      font-weight: 550;
+    }
+    #name {
+      background: #10261f99;
+      border: 1px solid #f4f3cb55;
+      border-radius: 7px;
+      padding: 6px 8px;
+      width: 160px;
+      font-size: 15px;
+      text-transform: none;
+      letter-spacing: normal;
+      margin-left: 9px;
+      font-weight: 500;
+    }
+    #choices {
+      margin-top: 10px;
+      display: flex;
+      gap: 7px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    #choices button {
+      font-size: 13px;
+      padding: 6px 10px;
+    }
+    button[aria-pressed='true'] {
+      border-color: var(--mint);
+      color: var(--mint);
+    }
+    .actions {
+      justify-content: flex-start;
+      flex-wrap: wrap;
+      margin-top: 22px;
+    }
+    #launchArea {
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      align-items: stretch;
+      gap: 9px;
+      width: min(235px, 25vw);
+    }
+    #aside {
+      color: var(--sub);
+      font-size: 13px;
+      text-align: center;
+    }
+    footer {
+      color: var(--sub);
+      border-top: 1px solid var(--border);
+      padding-top: 15px;
+      margin-top: 22px;
+      font-size: 12px;
+    }
+    #warning {
+      color: var(--gold);
+    }
+    #play {
+      display: block;
+      border: 0;
+      width: 100%;
+      height: 100svh;
+      background: #10231e;
+    }
+    dialog,
+    #result {
+      max-width: min(560px, 94vw);
+      background: linear-gradient(145deg, #274737, #12251f 85%);
+      color: var(--ink);
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      padding: clamp(24px, 3.4vw, 42px);
+      margin: auto;
+      box-shadow: 0 15px 60px #020b0766;
+    }
+    dialog::backdrop {
+      background: #091e18b0;
+      backdrop-filter: blur(4px);
+    }
+    dl {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      border-block: 1px solid var(--border);
+      margin: 20px 0;
+      padding: 14px 0;
+    }
+    dd {
+      font-size: 24px;
+      font-weight: 650;
+      color: var(--mint);
+    }
+    @media (max-height: 800px) {
+      main {
+        padding: 14px 4vw;
+      }
+      header {
+        padding-bottom: 12px;
+      }
+      #scene {
+        min-height: 225px;
+        padding: 28px;
+      }
+      h1 {
+        font-size: 72px;
+      }
+      nav {
+        margin: 16px 0;
+      }
+      footer {
+        margin-top: 14px;
+        padding-top: 10px;
+      }
+    }
+    @media (max-width: 800px) {
+      #details {
+        display: block;
+      }
+      #launchArea {
+        width: auto;
+        margin-top: 16px;
+      }
+      nav {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+      }
+      header,
+      footer {
+        flex-wrap: wrap;
+      }
+      .brand {
+        font-size: 22px;
+      }
+      #scene {
+        padding: 20px;
+        min-height: 230px;
+      }
+      h1 {
+        font-size: 55px;
+      }
+      main {
+        padding: 16px 4vw;
+      }
+      nav button {
+        padding: 6px 0;
+        gap: 7px;
+      }
+      nav button b {
+        font-size: 13px;
+      }
+      nav small {
+        font-size: 9px;
+      }
+      #scene small {
+        font-size: 8px;
+      }
+      #name {
+        width: 135px;
+      }
+    }
+  </style>
+  <main id="menu">
+    <header>
+      <label
+        >Colony
+        <input
+          id="name"
+          value="Bramble Hill"
+          maxlength="32"
+          autocomplete="off"
+          aria-label="Colony name" /></label
+      ><small id="status"></small>
+    </header>
+    <section id="scene">
+      <div>
+        <div class="tag">The founding season</div>
+        <h1>Lawn <i>of the</i><br />Ants</h1>
+      </div>
+      <small>Concept artwork</small>
+    </section>
+    <nav id="chapters" aria-label="Missions"></nav>
+    <section id="details">
+      <div id="description">
+        <h2 id="mission"></h2>
+        <p id="story"></p>
+        <p id="objective"></p>
+        <div id="choices"></div>
+      </div>
+      <div id="launchArea">
+        <button id="launch" class="primary"></button><button id="journal">Colony journal</button
+        ><span id="aside"></span>
+      </div>
+    </section>
+    <footer>
+      <span id="saveInfo" role="status"></span><span id="warning"></span
+      ><span>Space to pause · Colony to save and leave</span>
+    </footer>
+  </main>
+  <div id="stage"></div>
+  <dialog id="result" aria-labelledby="outcome">
+    <div class="tag" id="caption"></div>
+    <h2 id="outcome"></h2>
+    <p id="report"></p>
+    <dl id="figures"></dl>
+    <p id="decision"></p>
+    <div class="actions">
+      <button id="next" class="primary">Next mission →</button><button id="replay">Retry</button
+      ><button id="return">Back to missions</button>
+    </div>
+  </dialog>
+  <dialog id="book" aria-labelledby="bookName">
+    <div class="tag">Field record</div>
+    <h2 id="bookName"></h2>
+    <div id="records"></div>
+    <div class="actions"><button id="back">Back to missions</button></div>
+  </dialog>
+  <script>
+    'use strict';
+    const scenes = SCENE_PAYLOAD;
+    /*APP*/
+  </script>
+</html>

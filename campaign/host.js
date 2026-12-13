@@ -1,0 +1,471 @@
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const chapters = [
+    [
+      'First light',
+      'A patch of grass',
+      'The reds favor the clover. Lead your ringed scout to a sugar source, then bring back protein from an insect. First deliveries call followers.',
+      'Raise one brood and store 28 sugar before the reds. Clover is in bloom. The plum dries in 8 seconds.',
+      4,
+    ],
+    [
+      'The rush',
+      'A patch of grass',
+      'The reds rush the plum. Contest it, or cross to their side for protein while their workers are busy. Both colonies start with the same advantage.',
+      'Raise two broods and hold 30 sugar and 4 protein before the reds.',
+      9,
+    ],
+    [
+      'Nightfall',
+      'A patch of grass',
+      'Bigger colonies eat more. Grow early to claim more food or wait to save on upkeep. Both colonies start with the same advantage.',
+      'At dusk, have three broods, 15 sugar and 8 protein. If both qualify, the larger pantry wins.',
+      14,
+    ],
+    [
+      'Into the backyard',
+      'The backyard',
+      'Your colony has outgrown the grass. Only the clover is mapped. Walk into the dark with WASD or click to scout. Shift-click food to send a worker without leaving your search.',
+      'Find enough food for three broods, 40 sugar and 8 protein before the reds. Press F to follow your scout.',
+      7,
+    ],
+  ];
+  const key = 'lawn.expedition.1';
+  const validSpeed = (s) => [0.5, 1, 2].includes(s);
+  const defaultBook = () => ({
+    version: 1,
+    name: 'Bramble Hill',
+    level: 1,
+    speed: 1,
+    records: [],
+    saves: [null, null, null, null],
+  });
+  let storeOK = true,
+    warning = '',
+    active = null,
+    bonus = 0,
+    level = 1;
+  function checksum(body) {
+    let code = 2166136261;
+    for (let i = 0; i < body.length; i++) code = Math.imul(code ^ body.charCodeAt(i), 16777619);
+    return (code >>> 0).toString(16);
+  }
+  function decode(raw) {
+    if (!raw || raw.length > 2000000) return null;
+    try {
+      const { version, data, sum } = JSON.parse(raw);
+      if (version !== 1 || typeof data !== 'string' || checksum(data) !== sum) return null;
+      const v = JSON.parse(data);
+      if (
+        v.version !== 1 ||
+        typeof v.name !== 'string' ||
+        v.name.length > 32 ||
+        !validSpeed(v.speed) ||
+        !Array.isArray(v.records) ||
+        v.records.length > 4 ||
+        !v.records.every(
+          (r, i) =>
+            r?.level === i + 1 &&
+            ['time', 'sugar', 'protein', 'broods', 'gathered', 'found'].every(
+              (k) => Number.isFinite(r[k]) && r[k] >= 0,
+            ),
+        ) ||
+        !Number.isInteger(v.level) ||
+        v.level < 1 ||
+        v.level > Math.min(4, v.records.length + 1) ||
+        !Array.isArray(v.saves) ||
+        v.saves.length !== 4
+      )
+        return null;
+      for (const [i, item] of v.saves.entries()) {
+        if (item === null) continue;
+        if (
+          i > v.records.length ||
+          !Tape.validate(item?.tape) ||
+          item.tape.level !== i + 1 ||
+          item.tape.seed !== chapters[i][4] ||
+          !(i === 1 || i === 2 ? [1, 2] : [0]).includes(item.tape.bonus) ||
+          !item.details ||
+          typeof item.details !== 'object' ||
+          Array.isArray(item.details)
+        )
+          return null;
+      }
+      return v;
+    } catch {
+      return null;
+    }
+  }
+  let checkpoint = null;
+  function restore() {
+    try {
+      checkpoint = localStorage.getItem(key);
+      const latest = decode(checkpoint);
+      if (latest) return latest;
+      const old = decode(localStorage.getItem(key + '.old'));
+      if (old) {
+        warning = 'Recovered the last valid checkpoint.';
+        return old;
+      }
+      if (checkpoint !== null) {
+        warning = 'Unreadable save kept intact. Playing in memory.';
+        storeOK = false;
+      }
+    } catch {
+      storeOK = false;
+      warning = 'Storage unavailable. This game lasts until you close the tab.';
+    }
+    return defaultBook();
+  }
+  const book = restore();
+  let prior = JSON.stringify(book),
+    lastWrite = 0;
+  function sessionOnly(reason) {
+    storeOK = false;
+    warning = reason;
+    $('saveInfo').textContent = 'Session only';
+    $('warning').textContent = warning;
+    if ($('result').open) $('caption').textContent = warning;
+  }
+  function stale() {
+    sessionOnly('Another tab changed this save. This tab will not save. Reload for the latest journal.');
+  }
+  window.addEventListener('storage', (event) => {
+    if (storeOK && (event.key === key || event.key === null) && event.newValue !== checkpoint) stale();
+  });
+  function persist({ rotate = true } = {}) {
+    if (!storeOK) return;
+    try {
+      const data = JSON.stringify(book);
+      if (data === prior) return;
+      const raw = JSON.stringify({ version: 1, data, sum: checksum(data) });
+      // An older tab can navigate away before receiving the storage event.
+      const previous = localStorage.getItem(key);
+      if (previous !== checkpoint) {
+        stale();
+        return;
+      }
+      if (rotate && decode(previous)) localStorage.setItem(key + '.old', previous);
+      localStorage.setItem(key, raw);
+      checkpoint = raw;
+      prior = data;
+      lastWrite = performance.now();
+    } catch {
+      sessionOnly('Could not save. Keep this tab open to retain progress.');
+    }
+  }
+  // A valid checksum does not guarantee that today's rules can replay an old race.
+  // Restore only a strict prefix of this attempt, never another chapter or opening.
+  function earlierAttempt(index, tape) {
+    if (!storeOK) return null;
+    try {
+      const slot = decode(localStorage.getItem(key + '.old'))?.saves[index];
+      const old = slot?.tape;
+      if (!old || old.tick >= tape.tick || old.bonus !== tape.bonus) return null;
+      const prefix = tape.commands.filter((row) => row[0] < old.tick);
+      return JSON.stringify(old.commands) === JSON.stringify(prefix) ? slot : null;
+    } catch {
+      return null;
+    }
+  }
+  const time = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+  const progress = () => book.records.length + ' of 4 missions cleared';
+  const name = () => {
+    book.name = $('name').value.trim() || 'Bramble Hill';
+    $('name').value = book.name;
+  };
+  function render(chapter) {
+    level = chapter;
+    book.level = level;
+    const [title, , story, objective] = chapters[level - 1],
+      save = book.saves[level - 1];
+    bonus = save?.tape.bonus ?? (level === 2 || level === 3 ? 1 : 0);
+    $('status').textContent = progress();
+    $('mission').textContent = title;
+    $('name').value = book.name;
+    $('story').textContent = story;
+    $('objective').textContent = objective;
+    $('saveInfo').textContent = storeOK
+      ? 'Saved on this device · Each mission starts with fresh supplies'
+      : 'Session only';
+    $('warning').textContent = warning;
+    $('chapters').replaceChildren();
+    chapters.forEach(([label, region], i) => {
+      const b = document.createElement('button');
+      b.innerHTML =
+        '<span>' +
+        (book.records[i] ? '✓' : i + 1) +
+        '</span><div><small>' +
+        region +
+        '</small><b>' +
+        label +
+        '</b></div>';
+      b.disabled = i > book.records.length;
+      b.setAttribute('aria-current', i === level - 1 ? 'step' : 'false');
+      b.onclick = () => {
+        name();
+        render(i + 1);
+        persist();
+      };
+      $('chapters').append(b);
+    });
+    $('choices').replaceChildren();
+    const choice = (label, selected, fn) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.setAttribute('aria-pressed', selected);
+      b.onclick = fn;
+      $('choices').append(b);
+    };
+    function configure() {
+      $('choices').replaceChildren();
+      if (save) return;
+      const speedLabel = document.createElement('small');
+      speedLabel.textContent = 'Pace';
+      $('choices').append(speedLabel);
+      for (const rate of [0.5, 1, 2])
+        choice(rate === 0.5 ? '½×' : rate + '×', book.speed === rate, () => {
+          book.speed = rate;
+          configure();
+          persist();
+        });
+      if (level === 2 || level === 3) {
+        choice('+10 sugar', bonus === 1, () => {
+          bonus = 1;
+          configure();
+        });
+        choice('+2 workers', bonus === 2, () => {
+          bonus = 2;
+          configure();
+        });
+      }
+    }
+    configure();
+    $('launch').textContent = save
+      ? 'Resume →'
+      : book.records[level - 1]
+        ? 'Play again →'
+        : 'Start mission →';
+    $('aside').textContent = save
+      ? 'Paused at ' + time(save.tape.tick / 30) + ' · Space to resume'
+      : level === 4
+        ? 'Only workers reveal new ground.'
+        : 'Your first order starts the clock.';
+    $('menu').hidden = false;
+  }
+  function detach() {
+    active = null;
+    window.campaignSession = null;
+    $('stage').replaceChildren();
+  }
+  function leave() {
+    persist();
+    detach();
+    render(level);
+    $('launch').focus();
+  }
+  function start(fresh = false) {
+    name();
+    detach();
+    const index = level - 1,
+      chapter = chapters[index],
+      slot = (!fresh && book.saves[index]) || {
+        tape: Tape.create(level, bonus, chapter[4]),
+        details: {},
+      };
+    const tape = slot.tape;
+    book.saves[index] = slot;
+    book.level = level;
+    $('menu').hidden = true;
+    const frame = document.createElement('iframe');
+    frame.id = 'play';
+    frame.title = chapter[0] + ' · ' + book.name;
+    const session = {
+      level,
+      seed: tape.seed,
+      bonus: tape.bonus,
+      tick: tape.tick,
+      details: slot.details,
+      speed: validSpeed(slot.details.speed) ? slot.details.speed : book.speed,
+      replay(wasm) {
+        Tape.replay(tape, wasm);
+      },
+      step(x, y, action) {
+        if (active === session) Tape.step(tape, x, y, action);
+      },
+      view(details) {
+        if (active !== session) return;
+        const changed = slot.details.paused !== details.paused;
+        slot.details = details;
+        if (validSpeed(details.speed)) book.speed = details.speed;
+        if (changed || performance.now() - lastWrite >= 1000) persist();
+      },
+      ready(s) {
+        if (active !== session) return;
+        if (s[20] !== level || Math.abs(s[0] * 30 - tape.tick) > 0.01) {
+          const backup = earlierAttempt(index, tape);
+          book.saves[index] = backup;
+          if (storeOK)
+            warning = backup
+              ? 'This attempt was incompatible. Resume from the earlier checkpoint.'
+              : 'This attempt was incompatible. Start the mission again. Other missions are unchanged.';
+          persist({ rotate: false });
+          leave();
+          return;
+        }
+        frame.focus();
+      },
+      retry() {
+        if (active === session) start(true);
+      },
+      exit() {
+        if (active === session) leave();
+      },
+      finish(s) {
+        if (active !== session) return;
+        active = null;
+        const won = s[2] === 1;
+        const row = {
+          level,
+          time: s[0],
+          sugar: s[3],
+          protein: s[4],
+          broods: s[7],
+          gathered: s[25] + s[26],
+          found: Array.from({ length: level === 4 ? 16 : 4 }, (_, i) => s[44 + 16 * i]).filter(Boolean)
+            .length,
+        };
+        if (won && !book.records[index]) book.records.push(row);
+        book.saves[index] = null;
+        book.level = won ? Math.min(4, level + 1) : level;
+        persist();
+        $('caption').textContent = storeOK ? book.name + ' · ' + progress() : warning;
+        $('outcome').textContent = won
+          ? level === 4
+            ? 'Backyard secured'
+            : chapter[0] + ' cleared'
+          : s[2] === 5
+            ? 'A dead heat'
+            : s[2] === 3
+              ? 'The pantry ran dry'
+              : s[2] === 4
+                ? 'The reds win'
+                : 'Out of time';
+        $('report').textContent =
+          'In ' +
+          time(s[0]) +
+          ' you supplied the nest with ' +
+          row.gathered +
+          ' food from ' +
+          row.found +
+          ' known trails.';
+        if (level < 4) {
+          const why =
+            s[2] === 3
+              ? 'Your colony went 12 seconds without sugar.'
+              : s[362] === 3
+                ? 'The red colony ran out of sugar.'
+                : s[2] === 5
+                  ? 'Both colonies tied.'
+                  : s[2] === 2
+                    ? 'Neither colony met the targets by dusk.'
+                    : level === 3
+                      ? 'At dusk, reserves break ties between qualifying colonies.'
+                      : won
+                        ? 'You met all targets first.'
+                        : 'The reds met all targets first.';
+          $('report').textContent +=
+            ' ' +
+            why +
+            ' The reds finished with ' +
+            s[363] +
+            ' sugar, ' +
+            s[364] +
+            ' protein and ' +
+            s[367] +
+            ' broods.';
+        }
+        $('figures').replaceChildren();
+        for (const [label, value] of [
+          ['Sugar', row.sugar],
+          ['Protein', row.protein],
+          ['Broods', row.broods],
+        ]) {
+          const d = document.createElement('div');
+          d.innerHTML = '<dt>' + label + '</dt><dd>' + value + '</dd>';
+          $('figures').append(d);
+        }
+        $('decision').textContent = won
+          ? level === 4
+            ? 'Your next frontier is the garden. Founding a daughter nest and the later campaign stages are still in development.'
+            : 'Next up · ' +
+              chapters[level][0] +
+              '. Your colony keeps its journal. Both nests begin the next race with fresh supplies.'
+          : s[7] < s[8]
+            ? 'Secure a protein trail early enough for the nurse to finish every brood.'
+            : s[4] < s[6]
+              ? 'The reserves need more protein. Arrive at the insect patches before the reds.'
+              : 'Try moving a crew from an empty trail to a productive sugar source.';
+        $('next').hidden = !won || level === 4;
+        $('next').onclick = () => {
+          $('result').close();
+          detach();
+          render(level + 1);
+          $('launch').focus();
+        };
+        $('replay').onclick = () => {
+          $('result').close();
+          start(true);
+        };
+        $('return').onclick = () => {
+          $('result').close();
+          detach();
+          render(book.level);
+        };
+        $('result').showModal();
+      },
+    };
+    active = session;
+    window.campaignSession = session;
+    frame.srcdoc = scenes[level === 4 ? 2 : 1].replace('@@HABITAT@@', scenes[0]);
+    $('stage').append(frame);
+    persist();
+  }
+  $('launch').onclick = () => start();
+  $('name').onchange = () => {
+    name();
+    persist();
+  };
+  $('journal').onclick = () => {
+    name();
+    persist();
+    $('bookName').textContent = book.name;
+    $('records').replaceChildren();
+    for (const [i, [title]] of chapters.entries()) {
+      const r = book.records[i],
+        save = book.saves[i],
+        p = document.createElement('p');
+      p.textContent =
+        title +
+        ' · ' +
+        (r
+          ? 'First win in ' + time(r.time) + ' · ' + r.broods + ' broods · ' + r.gathered + ' food'
+          : i === book.records.length
+            ? 'Current frontier'
+            : 'Locked');
+      if (save) p.textContent += ' · Saved at ' + time(save.tape.tick / 30);
+      $('records').append(p);
+    }
+    $('book').showModal();
+  };
+  $('back').onclick = () => $('book').close();
+  $('result').oncancel = (e) => {
+    e.preventDefault();
+    $('return').click();
+  };
+  window.addEventListener('pagehide', persist);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) persist();
+  });
+  render(book.level);
+})();
