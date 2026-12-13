@@ -510,12 +510,15 @@
   }
   // The unranked match owns no journal slot, archive or campaign unlock.
   // Dropping its frame discards all orders and the separate opponent.
+  let lastSkirmishSeed;
   $('skirmish').onclick = () => {
     if (active || window.yardMatch) return;
     const frame = document.createElement('iframe');
     frame.id = 'match';
     frame.title = 'Backyard skirmish · Separate race';
     const match = {
+      yard: new URLSearchParams(location.search).get('yard'),
+      seed: lastSkirmishSeed,
       openMap() {
         if (frame.isConnected) Live.open(frame, 5, 'Skirmish', book.name);
       },
@@ -525,6 +528,7 @@
       exit() {
         if (window.yardMatch !== match) return;
         Live.dismiss();
+        lastSkirmishSeed = match.seed;
         window.yardMatch = null;
         frame.remove();
         $('menu').hidden = false;

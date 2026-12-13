@@ -43,7 +43,9 @@ async function check(browser) {
     await page.waitForFunction((id) => !!document.getElementById(id)?.contentWindow?.state, frame);
     return advance();
   }
-  await page.goto(pathToFileURL(file).href);
+  const url = pathToFileURL(file);
+  url.searchParams.set('yard', '8');
+  await page.goto(url.href);
   await open('launch', 'play');
   await page.keyboard.press('1');
   const checkpoint = await advance(5);
