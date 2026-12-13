@@ -70,6 +70,29 @@
   try {
     if (!run) highest = Number(localStorage.getItem(victoryKey)) || 0;
   } catch {}
+  // A campaign retry starts a fresh frame. Keep the audio mix outside the
+  // simulation and journal, and honor a saved mute in older expeditions.
+  const audioKey = 'yard-audio-1';
+  const soundMix = $('soundMix');
+  function applySound(remember) {
+    soundscape.mix(soundMix.value);
+    soundscape.mute(muted);
+    txt('sound', muted ? 'Unmute' : 'Mute');
+    if (remember) {
+      try {
+        localStorage.setItem(audioKey, JSON.stringify({ muted, mix: soundMix.value }));
+      } catch {} // Standalone retries still retain the current controls in memory.
+      saveView();
+    }
+  }
+  try {
+    const prefs = JSON.parse(localStorage.getItem(audioKey));
+    if (['all', 'ambience', 'cues'].includes(prefs?.mix)) soundMix.value = prefs.mix;
+    muted = prefs?.muted === true;
+  } catch {}
+  if (run?.details?.muted === true) muted = true;
+  applySound(false);
+
   function viewport(x, y, z) {
     const w = 1200 / z,
       h = 800 / z;
@@ -242,10 +265,7 @@
     following = d.following === true;
     speed = [0.5, 1, 2].includes(run.speed) ? run.speed : 1;
     txt('speed', speed + '×');
-    muted = d.muted === true;
-    soundscape.mute(muted);
     soundscape.pause(paused);
-    txt('sound', muted ? 'Unmute' : 'Mute');
     window.addEventListener('pointerdown', soundscape.start, { once: true });
     window.addEventListener('keydown', soundscape.start, { once: true });
     txt('new', 'Colony');
@@ -253,7 +273,10 @@
       saveView();
       run.exit();
     };
-    $('reset').onclick = () => run.retry();
+    $('reset').onclick = () => {
+      applySound(true);
+      run.retry();
+    };
     update();
     if (following) followScout();
     window.focus();
@@ -994,10 +1017,9 @@
     );
   $('sound').onclick = () => {
     muted = !muted;
-    soundscape.mute(muted);
-    txt('sound', muted ? 'Unmute' : 'Mute');
-    dirty = true;
+    applySound(true);
   };
+  soundMix.onchange = () => applySound(true);
   dlg.oncancel = (e) => {
     e.preventDefault();
     if (running) close();
@@ -1009,6 +1031,8 @@
       e.ctrlKey ||
       e.metaKey ||
       e.altKey ||
+      e.target === soundMix ||
+      (e.target === $('sound') && e.key === ' ') ||
       (e.target.tagName === 'SELECT' && (practice || e.key.startsWith('Arrow')))
     )
       return;

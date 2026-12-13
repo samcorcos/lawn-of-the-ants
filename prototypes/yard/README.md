@@ -98,3 +98,7 @@ Following the scout leaves room for its marker at the boundary. Dark space beyon
 [Compare a local campaign replay](replay_case.md) against a home-only rival without sharing the recording. For local multiplayer tests the [delivery study](transport.md) covers late and lost orders. A returning player can check a particular order with a seat receipt while the session is in memory. Live networking remains open.
 
 The [continuing yard experiment](continuing_study.md) remains outside the game. Both sides could bank too much protein to qualify for the second objective.
+
+## Sound
+
+Choose **Cues only** for deliveries and alerts, **Ambience only** for wind and birds, or **All sounds** for both. **Mute** silences the mix without changing it. The yard remembers this preference on the device when local storage is available. Run `node audio.test.cjs` after building to check the two channels in Chromium.

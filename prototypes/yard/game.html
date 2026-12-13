@@ -118,6 +118,14 @@
       border-color: #93f3d7a0;
       background: #204638;
     }
+    .audioTools {
+      display: flex;
+      gap: 3px;
+    }
+    #soundMix {
+      max-width: none;
+      font-size: 12px;
+    }
     #clock {
       font-size: 22px;
       margin-right: 8px;
@@ -572,9 +580,27 @@
       .tools {
         gap: 3px;
       }
-      .tools button {
+      .tools button,
+      #soundMix {
         font-size: 11px;
         padding: 6px;
+      }
+    }
+    @media (max-width: 480px) {
+      header {
+        position: relative;
+      }
+      .side {
+        min-height: 29px;
+        max-width: calc(100% - 180px);
+      }
+      .side h1 {
+        font-size: clamp(19px, 6vw, 25px);
+      }
+      .audioTools {
+        position: absolute;
+        top: 0;
+        right: 0;
       }
     }
     [data-crews] label:has(#fallback) {
@@ -703,8 +729,16 @@
       <div class="tools">
         <span id="clock">4:00</span><button id="speed" title="Change speed · ½×, 1× or 2×">1×</button
         ><button id="pause">Pause</button><button id="reset">Retry</button
-        ><button id="new">New yard</button><button id="sound">Mute</button
-        ><button id="guide">Guide</button>
+        ><button id="new">New yard</button>
+        <div class="audioTools">
+          <button id="sound">Mute</button>
+          <select id="soundMix" aria-label="Sound mix" title="Ambience includes wind and birds. Cues include deliveries and alerts.">
+            <option value="all">All sounds</option>
+            <option value="cues">Cues only</option>
+            <option value="ambience">Ambience only</option>
+          </select>
+        </div>
+        <button id="guide">Guide</button>
       </div>
     </header>
     <div id="screen">
