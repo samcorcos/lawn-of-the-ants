@@ -113,7 +113,6 @@ pub enum AntPhase {
     },
     ToDoorway {
         remaining: u32,
-        next: Assignment,
     },
     AtDoorwayScout {
         ticks_left: u32,
@@ -134,6 +133,7 @@ pub enum AntPhase {
         load: u32,
     },
     ToNestReturn {
+        source_patch: Option<PatchId>,
         remaining: u32,
         load: u32,
     },
@@ -310,22 +310,13 @@ impl PolicyController {
             } => {
                 let mut plan = opening;
                 if let Some(ind) = obs.indoor {
-                    if ind.attention_warning || ind.wiped {
-                        self.recalled_on_warning = true;
-                    }
-                    if self.recalled_on_warning {
-                        plan = match warning_reaction {
-                            WarningReaction::ObserveAndRetreat if ind.rival_exposed >= 2 => {
-                                OpeningPlan::SpreadOutdoor
-                            }
-                            _ => {
-                                apply_warning_reaction(plan, warning_reaction, ind.spill_stock > 0)
-                            }
-                        };
-                    }
-                    if pivot_on_empty_indoor && ind.spill_stock == 0 {
-                        plan = OpeningPlan::SpreadOutdoor;
-                    }
+                    plan = apply_standing_indoor_rules(
+                        plan,
+                        ind,
+                        warning_reaction,
+                        pivot_on_empty_indoor,
+                        &mut self.recalled_on_warning,
+                    );
                 }
                 plan
             }
@@ -356,22 +347,13 @@ impl PolicyController {
 
                 let mut plan = base;
                 if let Some(ind) = obs.indoor {
-                    if ind.attention_warning || ind.wiped {
-                        self.recalled_on_warning = true;
-                    }
-                    if self.recalled_on_warning {
-                        if ind.rival_exposed >= 2
-                            && !matches!(warning_reaction, WarningReaction::IgnoreWarning)
-                        {
-                            plan = OpeningPlan::SpreadOutdoor;
-                        } else {
-                            plan =
-                                apply_warning_reaction(plan, warning_reaction, ind.spill_stock > 0);
-                        }
-                    }
-                    if pivot_on_empty_indoor && ind.spill_stock == 0 {
-                        plan = OpeningPlan::SpreadOutdoor;
-                    }
+                    plan = apply_standing_indoor_rules(
+                        plan,
+                        ind,
+                        warning_reaction,
+                        pivot_on_empty_indoor,
+                        &mut self.recalled_on_warning,
+                    );
                 }
                 plan
             }
@@ -407,7 +389,7 @@ impl PolicyController {
                         && !(self.pivot_done
                             && matches!(pivot, RivalPivot::AfterFirstDeliveryToSheltered))
                     {
-                        plan = apply_warning_reaction(plan, warning_reaction, ind.spill_stock > 0);
+                        plan = apply_warning_reaction(plan, warning_reaction, ind);
                     }
                     if pivot_on_empty_indoor && ind.spill_stock == 0 {
                         plan = OpeningPlan::SpreadOutdoor;
@@ -427,22 +409,13 @@ impl PolicyController {
                     initial
                 };
                 if let Some(ind) = obs.indoor {
-                    if ind.attention_warning || ind.wiped {
-                        self.recalled_on_warning = true;
-                    }
-                    if self.recalled_on_warning {
-                        plan = match warning_reaction {
-                            WarningReaction::ObserveAndRetreat if ind.rival_exposed >= 2 => {
-                                OpeningPlan::SpreadOutdoor
-                            }
-                            _ => {
-                                apply_warning_reaction(plan, warning_reaction, ind.spill_stock > 0)
-                            }
-                        };
-                    }
-                    if ind.spill_stock == 0 {
-                        plan = OpeningPlan::SpreadOutdoor;
-                    }
+                    plan = apply_standing_indoor_rules(
+                        plan,
+                        ind,
+                        warning_reaction,
+                        true,
+                        &mut self.recalled_on_warning,
+                    );
                 }
                 plan
             }
@@ -461,16 +434,49 @@ impl PolicyController {
     }
 }
 
+fn apply_standing_indoor_rules(
+    mut plan: OpeningPlan,
+    ind: IndoorSnapshot,
+    warning_reaction: WarningReaction,
+    pivot_on_empty_indoor: bool,
+    recalled_on_warning: &mut bool,
+) -> OpeningPlan {
+    if ind.attention_warning || ind.wiped {
+        *recalled_on_warning = true;
+    }
+    if *recalled_on_warning {
+        plan = apply_warning_reaction(plan, warning_reaction, ind);
+    }
+    if pivot_on_empty_indoor && ind.spill_stock == 0 {
+        plan = OpeningPlan::SpreadOutdoor;
+    }
+    plan
+}
+
 const fn apply_warning_reaction(
     plan: OpeningPlan,
     reaction: WarningReaction,
-    spill_remains: bool,
+    ind: IndoorSnapshot,
 ) -> OpeningPlan {
     match reaction {
         WarningReaction::IgnoreWarning => plan,
         WarningReaction::DivertOutdoor => OpeningPlan::SpreadOutdoor,
-        WarningReaction::SwitchSheltered | WarningReaction::ObserveAndRetreat => {
-            if spill_remains
+        WarningReaction::SwitchSheltered => {
+            if ind.spill_stock > 0
+                && !matches!(
+                    plan,
+                    OpeningPlan::SpreadOutdoor | OpeningPlan::WaitAtDoorway
+                )
+            {
+                OpeningPlan::ConcentrateIndoorPaced
+            } else {
+                OpeningPlan::SpreadOutdoor
+            }
+        }
+        WarningReaction::ObserveAndRetreat => {
+            if ind.rival_exposed >= 2 {
+                OpeningPlan::SpreadOutdoor
+            } else if ind.spill_stock > 0
                 && !matches!(
                     plan,
                     OpeningPlan::SpreadOutdoor | OpeningPlan::WaitAtDoorway
@@ -735,6 +741,11 @@ impl World {
                 count, WORKERS_PER_COLONY,
                 "worker count violated for {seat:?}"
             );
+            assert_eq!(
+                self.delivered[seat.idx()],
+                self.indoor_delivered[seat.idx()] + self.outdoor_delivered[seat.idx()],
+                "delivery attribution must partition delivered food for {seat:?}"
+            );
         }
     }
 
@@ -806,17 +817,10 @@ impl World {
             if ant.seat != rival {
                 continue;
             }
-            // Only workers outside their nest (visible past nest / in yard or doorway) count.
-            if matches!(ant.phase, AntPhase::AtNest { .. }) {
-                continue;
-            }
+            // Only workers that have physically passed the doorway onto a branch reveal it.
+            // Workers still on the identical approach (ToDoorway) or returning to nest
+            // (ToNestReturn) never leak their private assignment.
             match ant.phase {
-                AntPhase::ToDoorway { next, .. } => match next {
-                    Assignment::Outdoor(_) => outdoor += 1,
-                    Assignment::Indoor(IndoorPath::ExposedFloor) => exposed += 1,
-                    Assignment::Indoor(IndoorPath::ShelteredBaseboard) => sheltered += 1,
-                    Assignment::DoorwayScout | Assignment::IdleAtNest => {}
-                },
                 AntPhase::ToPatch { patch, path, .. }
                 | AntPhase::Queueing { patch, path }
                 | AntPhase::ToDoorwayReturn { patch, path, .. } => {
@@ -829,9 +833,11 @@ impl World {
                         outdoor += 1;
                     }
                 }
-                AntPhase::AtDoorwayScout { .. } => {}
-                AntPhase::ToNestReturn { .. } | AntPhase::Retreating { .. } => {}
-                AntPhase::AtNest { .. } => {}
+                AntPhase::AtNest { .. }
+                | AntPhase::ToDoorway { .. }
+                | AntPhase::AtDoorwayScout { .. }
+                | AntPhase::ToNestReturn { .. }
+                | AntPhase::Retreating { .. } => {}
             }
         }
         if exposed >= 2 {
@@ -875,20 +881,19 @@ impl World {
                     } else {
                         self.ants[idx].phase = AntPhase::ToDoorway {
                             remaining: DIST_NEST_TO_DOOR,
-                            next: assignment,
                         };
                     }
                 }
-                AntPhase::ToDoorway { remaining, next } => {
+                AntPhase::ToDoorway { remaining } => {
                     if remaining > 1 {
                         self.ants[idx].phase = AntPhase::ToDoorway {
                             remaining: remaining - 1,
-                            next,
                         };
                     } else {
-                        match next {
+                        match assignment {
                             Assignment::IdleAtNest => {
                                 self.ants[idx].phase = AntPhase::ToNestReturn {
+                                    source_patch: None,
                                     remaining: DIST_NEST_TO_DOOR,
                                     load: 0,
                                 };
@@ -994,22 +999,29 @@ impl World {
                         };
                     } else {
                         self.ants[idx].phase = AntPhase::ToNestReturn {
+                            source_patch: (load > 0).then_some(patch),
                             remaining: DIST_NEST_TO_DOOR,
                             load,
                         };
                     }
                 }
-                AntPhase::ToNestReturn { remaining, load } => {
+                AntPhase::ToNestReturn {
+                    source_patch,
+                    remaining,
+                    load,
+                } => {
                     if remaining > 1 {
                         self.ants[idx].phase = AntPhase::ToNestReturn {
+                            source_patch,
                             remaining: remaining - 1,
                             load,
                         };
                     } else {
                         if load > 0 {
+                            let patch =
+                                source_patch.expect("carried load must retain source patch");
                             self.delivered[seat.idx()] += load;
-                            // Attribute by current assignment or load size (indoor=4, outdoor=2)
-                            if load >= self.cfg.indoor_load {
+                            if patch.is_indoor() {
                                 self.indoor_delivered[seat.idx()] += load;
                                 self.indoor_scent[seat.idx()] =
                                     (self.indoor_scent[seat.idx()] + 15).min(100);
@@ -1254,35 +1266,20 @@ impl MatchResult {
     }
 }
 
-pub fn run_match(
+pub fn run_match_with_switch_log(
     cfg: ScenarioConfig,
     mut black_ctrl: PolicyController,
     mut red_ctrl: PolicyController,
-) -> MatchResult {
-    let init_black = StandingOrder {
-        plan: match black_ctrl.kind {
-            ControllerKind::Fixed { opening, .. } => opening,
-            ControllerKind::LosingRecovery { initial, .. } => initial,
-            ControllerKind::AdaptiveReadRival { .. } => OpeningPlan::WaitAtDoorway,
-            ControllerKind::ScriptedRival { initial, .. } => initial,
-            ControllerKind::Idle => OpeningPlan::SpreadOutdoor,
-        },
-        recall_exposed_empty: false,
-    };
-    let init_red = StandingOrder {
-        plan: match red_ctrl.kind {
-            ControllerKind::Fixed { opening, .. } => opening,
-            ControllerKind::LosingRecovery { initial, .. } => initial,
-            ControllerKind::AdaptiveReadRival { .. } => OpeningPlan::WaitAtDoorway,
-            ControllerKind::ScriptedRival { initial, .. } => initial,
-            ControllerKind::Idle => OpeningPlan::SpreadOutdoor,
-        },
-        recall_exposed_empty: false,
-    };
+    tracked_seat: Seat,
+    switch_after_tick: u32,
+) -> (MatchResult, Option<(u32, u32, u32)>) {
+    let init_black = initial_order_for_controller(black_ctrl.kind);
+    let init_red = initial_order_for_controller(red_ctrl.kind);
 
     let mut world = World::new(cfg, [init_black, init_red]);
     let mut black_initial_choice = None;
     let mut red_initial_choice = None;
+    let mut switch_snapshot: Option<(u32, u32, u32)> = None;
 
     for _ in 0..cfg.horizon {
         let obs_b = world.observe(Seat::Black);
@@ -1295,6 +1292,16 @@ pub fn run_match(
             {
                 black_initial_choice = Some(order.plan);
             }
+            if tracked_seat == Seat::Black
+                && world.tick >= switch_after_tick
+                && switch_snapshot.is_none()
+            {
+                switch_snapshot = Some((
+                    world.tick,
+                    world.delivered[Seat::Black.idx()],
+                    world.delivered[Seat::Red.idx()],
+                ));
+            }
             world.apply_order(Seat::Black, order);
         }
         if let Some(order) = red_ctrl.decide(&obs_r) {
@@ -1304,74 +1311,213 @@ pub fn run_match(
             {
                 red_initial_choice = Some(order.plan);
             }
+            if tracked_seat == Seat::Red
+                && world.tick >= switch_after_tick
+                && switch_snapshot.is_none()
+            {
+                switch_snapshot = Some((
+                    world.tick,
+                    world.delivered[Seat::Red.idx()],
+                    world.delivered[Seat::Black.idx()],
+                ));
+            }
             world.apply_order(Seat::Red, order);
         }
 
         world.step();
     }
 
-    MatchResult {
-        black_food: world.delivered[Seat::Black.idx()],
-        red_food: world.delivered[Seat::Red.idx()],
-        black_indoor: world.indoor_delivered[Seat::Black.idx()],
-        red_indoor: world.indoor_delivered[Seat::Red.idx()],
-        wiped_lost: world.wiped_lost,
-        wipe_count: world.wipe_count,
-        first_warning_tick: world.first_warning_tick,
-        first_wipe_tick: world.first_wipe_tick,
-        black_initial_choice: black_initial_choice.or(black_ctrl.current_plan),
-        red_initial_choice: red_initial_choice.or(red_ctrl.current_plan),
+    (
+        MatchResult {
+            black_food: world.delivered[Seat::Black.idx()],
+            red_food: world.delivered[Seat::Red.idx()],
+            black_indoor: world.indoor_delivered[Seat::Black.idx()],
+            red_indoor: world.indoor_delivered[Seat::Red.idx()],
+            wiped_lost: world.wiped_lost,
+            wipe_count: world.wipe_count,
+            first_warning_tick: world.first_warning_tick,
+            first_wipe_tick: world.first_wipe_tick,
+            black_initial_choice: black_initial_choice.or(black_ctrl.current_plan),
+            red_initial_choice: red_initial_choice.or(red_ctrl.current_plan),
+        },
+        switch_snapshot,
+    )
+}
+
+fn initial_order_for_controller(kind: ControllerKind) -> StandingOrder {
+    StandingOrder {
+        plan: match kind {
+            ControllerKind::Fixed { opening, .. } => opening,
+            ControllerKind::LosingRecovery { initial, .. } => initial,
+            ControllerKind::AdaptiveReadRival { .. } => OpeningPlan::WaitAtDoorway,
+            ControllerKind::ScriptedRival { initial, .. } => initial,
+            ControllerKind::Idle => OpeningPlan::SpreadOutdoor,
+        },
+        recall_exposed_empty: false,
     }
 }
 
-/// Calibrates ordinary depletion indoor stock on separate calibration seeds (disjoint from
-/// evaluation seeds) to match FullCleanup's mean total indoor yield.
-pub fn calibrate_simple_depletion(cal_seeds: &[u64], priority: PickupPriority) -> u32 {
+pub fn run_match(
+    cfg: ScenarioConfig,
+    black_ctrl: PolicyController,
+    red_ctrl: PolicyController,
+) -> MatchResult {
+    run_match_with_switch_log(cfg, black_ctrl, red_ctrl, Seat::Black, u32::MAX).0
+}
+
+const RIVAL_CASES: [(OpeningPlan, RivalPivot, WarningReaction); 4] = [
+    (
+        OpeningPlan::SpreadOutdoor,
+        RivalPivot::None,
+        WarningReaction::SwitchSheltered,
+    ),
+    (
+        OpeningPlan::SpreadOutdoor,
+        RivalPivot::AfterFirstDeliveryToIndoorExposed,
+        WarningReaction::SwitchSheltered,
+    ),
+    (
+        OpeningPlan::ConcentrateIndoorExposed,
+        RivalPivot::None,
+        WarningReaction::IgnoreWarning,
+    ),
+    (
+        OpeningPlan::ConcentrateIndoorExposed,
+        RivalPivot::AfterFirstDeliveryToSheltered,
+        WarningReaction::SwitchSheltered,
+    ),
+];
+
+fn run_for_reader(
+    cfg: ScenarioConfig,
+    reader_seat: Seat,
+    reader_ctrl: PolicyController,
+    rival_ctrl: PolicyController,
+) -> (MatchResult, bool, i32) {
+    let res = match reader_seat {
+        Seat::Black => run_match(cfg, reader_ctrl, rival_ctrl),
+        Seat::Red => run_match(cfg, rival_ctrl, reader_ctrl),
+    };
+    let won = res.winner() == Some(reader_seat);
+    let (reader_food, rival_food) = match reader_seat {
+        Seat::Black => (res.black_food, res.red_food),
+        Seat::Red => (res.red_food, res.black_food),
+    };
+    (res, won, reader_food as i32 - rival_food as i32)
+}
+
+fn matched_rival_ctrl(
+    r_init: OpeningPlan,
+    r_pivot: RivalPivot,
+    r_warn: WarningReaction,
+) -> PolicyController {
+    PolicyController::new(
+        ControllerKind::ScriptedRival {
+            initial: r_init,
+            pivot: r_pivot,
+            warning_reaction: r_warn,
+            pivot_on_empty_indoor: true,
+        },
+        CMD_INTERVAL_HUMAN,
+    )
+}
+
+pub fn measure_mean_indoor_yield(seeds: &[u64], mode: SimMode, priority: PickupPriority) -> f64 {
     let mut total_indoor_yield: u64 = 0;
     let mut count: u64 = 0;
-    let rival_configs = [
-        (OpeningPlan::SpreadOutdoor, RivalPivot::None),
-        (OpeningPlan::ConcentrateIndoorExposed, RivalPivot::None),
-        (
-            OpeningPlan::ConcentrateIndoorExposed,
-            RivalPivot::AfterFirstDeliveryToSheltered,
-        ),
-        (
-            OpeningPlan::SpreadOutdoor,
-            RivalPivot::AfterFirstDeliveryToIndoorExposed,
-        ),
-    ];
-    for &seed in cal_seeds {
-        for &(r_init, r_pivot) in &rival_configs {
-            for &b_open in &[
-                OpeningPlan::ConcentrateIndoorExposed,
-                OpeningPlan::SpreadOutdoor,
-            ] {
-                let cfg = ScenarioConfig::standard(seed, SimMode::FullCleanup, priority);
-                let b_ctrl = PolicyController::new(
+    for &seed in seeds {
+        let cfg = ScenarioConfig::standard(seed, mode, priority);
+        for &(r_init, r_pivot, r_warn) in &RIVAL_CASES {
+            for reader_seat in Seat::ALL {
+                let arms = [
+                    ControllerKind::AdaptiveReadRival {
+                        warning_reaction: WarningReaction::ObserveAndRetreat,
+                        fallback_if_blind: OpeningPlan::SpreadOutdoor,
+                        pivot_on_empty_indoor: true,
+                    },
                     ControllerKind::Fixed {
-                        opening: b_open,
-                        warning_reaction: WarningReaction::SwitchSheltered,
+                        opening: OpeningPlan::ConcentrateIndoorExposed,
+                        warning_reaction: WarningReaction::ObserveAndRetreat,
                         pivot_on_empty_indoor: true,
                     },
-                    CMD_INTERVAL_HUMAN,
-                );
-                let r_ctrl = PolicyController::new(
-                    ControllerKind::ScriptedRival {
-                        initial: r_init,
-                        pivot: r_pivot,
-                        warning_reaction: WarningReaction::IgnoreWarning,
+                    ControllerKind::Fixed {
+                        opening: OpeningPlan::SpreadOutdoor,
+                        warning_reaction: WarningReaction::ObserveAndRetreat,
                         pivot_on_empty_indoor: true,
                     },
-                    CMD_INTERVAL_HUMAN,
-                );
-                let res = run_match(cfg, b_ctrl, r_ctrl);
-                total_indoor_yield += u64::from(res.black_indoor + res.red_indoor);
-                count += 1;
+                ];
+                for kind in arms {
+                    let (res, _, _) = run_for_reader(
+                        cfg,
+                        reader_seat,
+                        PolicyController::new(kind, CMD_INTERVAL_HUMAN),
+                        matched_rival_ctrl(r_init, r_pivot, r_warn),
+                    );
+                    total_indoor_yield += u64::from(res.black_indoor + res.red_indoor);
+                    count += 1;
+                }
             }
         }
     }
-    ((total_indoor_yield + count / 2) / count) as u32
+    total_indoor_yield as f64 / count as f64
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct CalibrationFit {
+    pub calibrated_indoor_stock: u32,
+    pub cal_full_mean_indoor: f64,
+    pub cal_simple_mean_indoor: f64,
+}
+
+/// Fits and verifies ordinary depletion indoor stock on separate calibration seeds (disjoint from
+/// evaluation seeds) so realized mean total indoor yield matches FullCleanup.
+pub fn calibrate_simple_depletion(cal_seeds: &[u64], priority: PickupPriority) -> CalibrationFit {
+    let cal_full_mean_indoor = measure_mean_indoor_yield(cal_seeds, SimMode::FullCleanup, priority);
+
+    let mut lo: u32 = 20;
+    let mut hi: u32 = 240;
+    while lo + 1 < hi {
+        let mid = (lo + hi) / 2;
+        let y = measure_mean_indoor_yield(
+            cal_seeds,
+            SimMode::SimpleDepletion {
+                calibrated_indoor_stock: mid,
+            },
+            priority,
+        );
+        if y < cal_full_mean_indoor {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+
+    let y_lo = measure_mean_indoor_yield(
+        cal_seeds,
+        SimMode::SimpleDepletion {
+            calibrated_indoor_stock: lo,
+        },
+        priority,
+    );
+    let y_hi = measure_mean_indoor_yield(
+        cal_seeds,
+        SimMode::SimpleDepletion {
+            calibrated_indoor_stock: hi,
+        },
+        priority,
+    );
+    let (calibrated_indoor_stock, cal_simple_mean_indoor) =
+        if (y_lo - cal_full_mean_indoor).abs() <= (y_hi - cal_full_mean_indoor).abs() {
+            (lo, y_lo)
+        } else {
+            (hi, y_hi)
+        };
+
+    CalibrationFit {
+        calibrated_indoor_stock,
+        cal_full_mean_indoor,
+        cal_simple_mean_indoor,
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1381,22 +1527,28 @@ pub struct SuiteMetrics {
     pub adaptive_wins: usize,
     pub adaptive_losses: usize,
     pub adaptive_ties: usize,
-    pub always_indoor_wins: usize,
-    pub always_outdoor_wins: usize,
+    pub fixed_indoor_wins: usize,
+    pub fixed_outdoor_wins: usize,
+    pub fixed_indoor_ignore_wins: usize,
     pub best_response_vs_outdoor_is_indoor: usize,
     pub best_response_vs_outdoor_total: usize,
     pub best_response_vs_indoor_is_outdoor: usize,
     pub best_response_vs_indoor_total: usize,
-    pub warning_retreat_wins: usize,
-    pub warning_divert_wins: usize,
-    pub warning_ignore_wins: usize,
-    pub warning_contested_total: usize,
-    pub warning_divert_contested_wins: usize,
-    pub warning_ignore_contested_wins: usize,
-    pub warning_indoor_only_total: usize,
+    pub contested_indoor_total: usize,
+    pub fixed_indoor_recall_contested_wins: usize,
+    pub fixed_indoor_ignore_contested_wins: usize,
     pub cmd_fast_wins: usize,
     pub cmd_human_wins: usize,
     pub cmd_total: usize,
+    pub adaptive_margin_sum: i64,
+    pub fixed_indoor_margin_sum: i64,
+    pub fixed_outdoor_margin_sum: i64,
+    pub fixed_indoor_ignore_margin_sum: i64,
+    pub mean_indoor_yield: f64,
+    pub per_case_adapt_wins: [usize; 4],
+    pub per_case_fixed_in_wins: [usize; 4],
+    pub per_case_fixed_out_wins: [usize; 4],
+    pub per_case_total: [usize; 4],
     pub best_openings_per_case: Vec<OpeningPlan>,
 }
 
@@ -1406,269 +1558,196 @@ pub fn evaluate_suite(
     eval_seeds: &[u64],
     priority: PickupPriority,
 ) -> SuiteMetrics {
-    let rival_cases = [
-        (
-            OpeningPlan::SpreadOutdoor,
-            RivalPivot::None,
-            WarningReaction::SwitchSheltered,
-        ),
-        (
-            OpeningPlan::SpreadOutdoor,
-            RivalPivot::AfterFirstDeliveryToIndoorExposed,
-            WarningReaction::SwitchSheltered,
-        ),
-        (
-            OpeningPlan::ConcentrateIndoorExposed,
-            RivalPivot::None,
-            WarningReaction::IgnoreWarning,
-        ),
-        (
-            OpeningPlan::ConcentrateIndoorExposed,
-            RivalPivot::AfterFirstDeliveryToSheltered,
-            WarningReaction::SwitchSheltered,
-        ),
-    ];
-
     let mut m = SuiteMetrics {
         mode_name,
         total_runs: 0,
         adaptive_wins: 0,
         adaptive_losses: 0,
         adaptive_ties: 0,
-        always_indoor_wins: 0,
-        always_outdoor_wins: 0,
+        fixed_indoor_wins: 0,
+        fixed_outdoor_wins: 0,
+        fixed_indoor_ignore_wins: 0,
         best_response_vs_outdoor_is_indoor: 0,
         best_response_vs_outdoor_total: 0,
         best_response_vs_indoor_is_outdoor: 0,
         best_response_vs_indoor_total: 0,
-        warning_retreat_wins: 0,
-        warning_divert_wins: 0,
-        warning_ignore_wins: 0,
-        warning_contested_total: 0,
-        warning_divert_contested_wins: 0,
-        warning_ignore_contested_wins: 0,
-        warning_indoor_only_total: 0,
+        contested_indoor_total: 0,
+        fixed_indoor_recall_contested_wins: 0,
+        fixed_indoor_ignore_contested_wins: 0,
         cmd_fast_wins: 0,
         cmd_human_wins: 0,
         cmd_total: 0,
+        adaptive_margin_sum: 0,
+        fixed_indoor_margin_sum: 0,
+        fixed_outdoor_margin_sum: 0,
+        fixed_indoor_ignore_margin_sum: 0,
+        mean_indoor_yield: 0.0,
+        per_case_adapt_wins: [0; 4],
+        per_case_fixed_in_wins: [0; 4],
+        per_case_fixed_out_wins: [0; 4],
+        per_case_total: [0; 4],
         best_openings_per_case: Vec::new(),
     };
+    let mut total_indoor_yield: u64 = 0;
+    let mut yield_count: u64 = 0;
+
+    // Hold standing response (ObserveAndRetreat + pivot_on_empty_indoor = true) identical
+    // across Adaptive, FixedIndoor, and FixedOutdoor so ONLY the opening choice varies.
+    let matched_warning = WarningReaction::ObserveAndRetreat;
 
     for &seed in eval_seeds {
-        for &(r_init, r_pivot, r_warn) in &rival_cases {
-            m.total_runs += 1;
-            let cfg = ScenarioConfig::standard(seed, mode, priority);
+        let cfg = ScenarioConfig::standard(seed, mode, priority);
+        for (case_idx, &(r_init, r_pivot, r_warn)) in RIVAL_CASES.iter().enumerate() {
+            for reader_seat in Seat::ALL {
+                m.total_runs += 1;
+                m.per_case_total[case_idx] += 1;
 
-            let res_adapt = run_match(
-                cfg,
-                PolicyController::new(
-                    ControllerKind::AdaptiveReadRival {
-                        warning_reaction: WarningReaction::SwitchSheltered,
-                        fallback_if_blind: OpeningPlan::SpreadOutdoor,
-                        pivot_on_empty_indoor: true,
-                    },
-                    CMD_INTERVAL_HUMAN,
-                ),
-                PolicyController::new(
-                    ControllerKind::ScriptedRival {
-                        initial: r_init,
-                        pivot: r_pivot,
-                        warning_reaction: r_warn,
-                        pivot_on_empty_indoor: true,
-                    },
-                    CMD_INTERVAL_HUMAN,
-                ),
-            );
-            match res_adapt.winner() {
-                Some(Seat::Black) => m.adaptive_wins += 1,
-                Some(Seat::Red) => m.adaptive_losses += 1,
-                None => m.adaptive_ties += 1,
-            }
-
-            // Fixed-opening baselines ("always rush indoors" or "always spread outside" without adapting)
-            let res_in = run_match(
-                cfg,
-                PolicyController::new(
-                    ControllerKind::Fixed {
-                        opening: OpeningPlan::ConcentrateIndoorExposed,
-                        warning_reaction: WarningReaction::SwitchSheltered,
-                        pivot_on_empty_indoor: false,
-                    },
-                    CMD_INTERVAL_HUMAN,
-                ),
-                PolicyController::new(
-                    ControllerKind::ScriptedRival {
-                        initial: r_init,
-                        pivot: r_pivot,
-                        warning_reaction: r_warn,
-                        pivot_on_empty_indoor: true,
-                    },
-                    CMD_INTERVAL_HUMAN,
-                ),
-            );
-            if res_in.winner() == Some(Seat::Black) {
-                m.always_indoor_wins += 1;
-            }
-
-            let res_out = run_match(
-                cfg,
-                PolicyController::new(
-                    ControllerKind::Fixed {
-                        opening: OpeningPlan::SpreadOutdoor,
-                        warning_reaction: WarningReaction::DivertOutdoor,
-                        pivot_on_empty_indoor: false,
-                    },
-                    CMD_INTERVAL_HUMAN,
-                ),
-                PolicyController::new(
-                    ControllerKind::ScriptedRival {
-                        initial: r_init,
-                        pivot: r_pivot,
-                        warning_reaction: r_warn,
-                        pivot_on_empty_indoor: true,
-                    },
-                    CMD_INTERVAL_HUMAN,
-                ),
-            );
-            if res_out.winner() == Some(Seat::Black) {
-                m.always_outdoor_wins += 1;
-            }
-
-            let margin_in = res_in.black_food as i32 - res_in.red_food as i32;
-            let margin_out = res_out.black_food as i32 - res_out.red_food as i32;
-            let best_open = if margin_in >= margin_out {
-                OpeningPlan::ConcentrateIndoorExposed
-            } else {
-                OpeningPlan::SpreadOutdoor
-            };
-            m.best_openings_per_case.push(best_open);
-
-            if r_init == OpeningPlan::SpreadOutdoor {
-                m.best_response_vs_outdoor_total += 1;
-                if best_open == OpeningPlan::ConcentrateIndoorExposed {
-                    m.best_response_vs_outdoor_is_indoor += 1;
+                let (res_adapt, adapt_won, margin_adapt) = run_for_reader(
+                    cfg,
+                    reader_seat,
+                    PolicyController::new(
+                        ControllerKind::AdaptiveReadRival {
+                            warning_reaction: matched_warning,
+                            fallback_if_blind: OpeningPlan::SpreadOutdoor,
+                            pivot_on_empty_indoor: true,
+                        },
+                        CMD_INTERVAL_HUMAN,
+                    ),
+                    matched_rival_ctrl(r_init, r_pivot, r_warn),
+                );
+                m.adaptive_margin_sum += i64::from(margin_adapt);
+                match res_adapt.winner() {
+                    Some(s) if s == reader_seat => {
+                        m.adaptive_wins += 1;
+                        m.per_case_adapt_wins[case_idx] += 1;
+                    }
+                    Some(_) => m.adaptive_losses += 1,
+                    None => m.adaptive_ties += 1,
                 }
-            } else {
-                m.best_response_vs_indoor_total += 1;
-                if best_open == OpeningPlan::SpreadOutdoor {
-                    m.best_response_vs_indoor_is_outdoor += 1;
-                }
-            }
 
-            // Warning retreat/divert (purely from observed indoor warning + rival_exposed >= 2)
-            // vs warning ignore on indoor commitment
-            m.warning_contested_total += 1;
-            let res_retreat = run_match(
-                cfg,
-                PolicyController::new(
-                    ControllerKind::Fixed {
-                        opening: OpeningPlan::ConcentrateIndoorExposed,
-                        warning_reaction: WarningReaction::ObserveAndRetreat,
-                        pivot_on_empty_indoor: true,
-                    },
-                    CMD_INTERVAL_HUMAN,
-                ),
-                PolicyController::new(
-                    ControllerKind::ScriptedRival {
-                        initial: r_init,
-                        pivot: r_pivot,
-                        warning_reaction: r_warn,
-                        pivot_on_empty_indoor: true,
-                    },
-                    CMD_INTERVAL_HUMAN,
-                ),
-            );
-            if res_retreat.winner() == Some(Seat::Black) {
-                m.warning_retreat_wins += 1;
-            }
-            let res_divert = run_match(
-                cfg,
-                PolicyController::new(
-                    ControllerKind::Fixed {
-                        opening: OpeningPlan::ConcentrateIndoorExposed,
-                        warning_reaction: WarningReaction::DivertOutdoor,
-                        pivot_on_empty_indoor: true,
-                    },
-                    CMD_INTERVAL_HUMAN,
-                ),
-                PolicyController::new(
-                    ControllerKind::ScriptedRival {
-                        initial: r_init,
-                        pivot: r_pivot,
-                        warning_reaction: r_warn,
-                        pivot_on_empty_indoor: true,
-                    },
-                    CMD_INTERVAL_HUMAN,
-                ),
-            );
-            if res_divert.winner() == Some(Seat::Black) {
-                m.warning_divert_wins += 1;
-            }
-            let res_ignore = run_match(
-                cfg,
-                PolicyController::new(
-                    ControllerKind::Fixed {
-                        opening: OpeningPlan::ConcentrateIndoorExposed,
-                        warning_reaction: WarningReaction::IgnoreWarning,
-                        pivot_on_empty_indoor: true,
-                    },
-                    CMD_INTERVAL_HUMAN,
-                ),
-                PolicyController::new(
-                    ControllerKind::ScriptedRival {
-                        initial: r_init,
-                        pivot: r_pivot,
-                        warning_reaction: r_warn,
-                        pivot_on_empty_indoor: true,
-                    },
-                    CMD_INTERVAL_HUMAN,
-                ),
-            );
-            if res_ignore.winner() == Some(Seat::Black) {
-                m.warning_ignore_wins += 1;
-            }
-            let is_contested_indoor = r_init == OpeningPlan::ConcentrateIndoorExposed
-                || matches!(r_pivot, RivalPivot::AfterFirstDeliveryToIndoorExposed);
-            if is_contested_indoor {
-                m.warning_indoor_only_total += 1;
-                if res_retreat.winner() == Some(Seat::Black) {
-                    m.warning_divert_contested_wins += 1;
+                let (res_in, in_won, margin_in) = run_for_reader(
+                    cfg,
+                    reader_seat,
+                    PolicyController::new(
+                        ControllerKind::Fixed {
+                            opening: OpeningPlan::ConcentrateIndoorExposed,
+                            warning_reaction: matched_warning,
+                            pivot_on_empty_indoor: true,
+                        },
+                        CMD_INTERVAL_HUMAN,
+                    ),
+                    matched_rival_ctrl(r_init, r_pivot, r_warn),
+                );
+                m.fixed_indoor_margin_sum += i64::from(margin_in);
+                if in_won {
+                    m.fixed_indoor_wins += 1;
+                    m.per_case_fixed_in_wins[case_idx] += 1;
                 }
-                if res_ignore.winner() == Some(Seat::Black) {
-                    m.warning_ignore_contested_wins += 1;
-                }
-            }
 
-            // 0.5s vs 2.0s command interval comparison
-            m.cmd_total += 1;
-            let res_fast = run_match(
-                cfg,
-                PolicyController::new(
-                    ControllerKind::AdaptiveReadRival {
-                        warning_reaction: WarningReaction::SwitchSheltered,
-                        fallback_if_blind: OpeningPlan::SpreadOutdoor,
-                        pivot_on_empty_indoor: true,
-                    },
-                    CMD_INTERVAL_FAST,
-                ),
-                PolicyController::new(
-                    ControllerKind::ScriptedRival {
-                        initial: r_init,
-                        pivot: r_pivot,
-                        warning_reaction: r_warn,
-                        pivot_on_empty_indoor: true,
-                    },
-                    CMD_INTERVAL_HUMAN,
-                ),
-            );
-            if res_fast.winner() == Some(Seat::Black) {
-                m.cmd_fast_wins += 1;
-            }
-            if res_adapt.winner() == Some(Seat::Black) {
-                m.cmd_human_wins += 1;
+                let (res_out, out_won, margin_out) = run_for_reader(
+                    cfg,
+                    reader_seat,
+                    PolicyController::new(
+                        ControllerKind::Fixed {
+                            opening: OpeningPlan::SpreadOutdoor,
+                            warning_reaction: matched_warning,
+                            pivot_on_empty_indoor: true,
+                        },
+                        CMD_INTERVAL_HUMAN,
+                    ),
+                    matched_rival_ctrl(r_init, r_pivot, r_warn),
+                );
+                m.fixed_outdoor_margin_sum += i64::from(margin_out);
+                if out_won {
+                    m.fixed_outdoor_wins += 1;
+                    m.per_case_fixed_out_wins[case_idx] += 1;
+                }
+
+                total_indoor_yield += u64::from(
+                    res_adapt.black_indoor
+                        + res_adapt.red_indoor
+                        + res_in.black_indoor
+                        + res_in.red_indoor
+                        + res_out.black_indoor
+                        + res_out.red_indoor,
+                );
+                yield_count += 3;
+
+                let best_open = if margin_in >= margin_out {
+                    OpeningPlan::ConcentrateIndoorExposed
+                } else {
+                    OpeningPlan::SpreadOutdoor
+                };
+                m.best_openings_per_case.push(best_open);
+
+                if r_init == OpeningPlan::SpreadOutdoor {
+                    m.best_response_vs_outdoor_total += 1;
+                    if best_open == OpeningPlan::ConcentrateIndoorExposed {
+                        m.best_response_vs_outdoor_is_indoor += 1;
+                    }
+                } else {
+                    m.best_response_vs_indoor_total += 1;
+                    if best_open == OpeningPlan::SpreadOutdoor {
+                        m.best_response_vs_indoor_is_outdoor += 1;
+                    }
+                }
+
+                // Warning reaction ablation on FixedIndoor (varying ONLY IgnoreWarning vs ObserveAndRetreat)
+                let (_, ignore_won, margin_ignore) = run_for_reader(
+                    cfg,
+                    reader_seat,
+                    PolicyController::new(
+                        ControllerKind::Fixed {
+                            opening: OpeningPlan::ConcentrateIndoorExposed,
+                            warning_reaction: WarningReaction::IgnoreWarning,
+                            pivot_on_empty_indoor: true,
+                        },
+                        CMD_INTERVAL_HUMAN,
+                    ),
+                    matched_rival_ctrl(r_init, r_pivot, r_warn),
+                );
+                m.fixed_indoor_ignore_margin_sum += i64::from(margin_ignore);
+                if ignore_won {
+                    m.fixed_indoor_ignore_wins += 1;
+                }
+
+                let is_contested_indoor = r_init == OpeningPlan::ConcentrateIndoorExposed
+                    || matches!(r_pivot, RivalPivot::AfterFirstDeliveryToIndoorExposed);
+                if is_contested_indoor {
+                    m.contested_indoor_total += 1;
+                    if in_won {
+                        m.fixed_indoor_recall_contested_wins += 1;
+                    }
+                    if ignore_won {
+                        m.fixed_indoor_ignore_contested_wins += 1;
+                    }
+                }
+
+                // 0.5s vs 2.0s command interval comparison
+                m.cmd_total += 1;
+                let (_, fast_won, _) = run_for_reader(
+                    cfg,
+                    reader_seat,
+                    PolicyController::new(
+                        ControllerKind::AdaptiveReadRival {
+                            warning_reaction: matched_warning,
+                            fallback_if_blind: OpeningPlan::SpreadOutdoor,
+                            pivot_on_empty_indoor: true,
+                        },
+                        CMD_INTERVAL_FAST,
+                    ),
+                    matched_rival_ctrl(r_init, r_pivot, r_warn),
+                );
+                if fast_won {
+                    m.cmd_fast_wins += 1;
+                }
+                if adapt_won {
+                    m.cmd_human_wins += 1;
+                }
             }
         }
     }
+    m.mean_indoor_yield = total_indoor_yield as f64 / yield_count as f64;
     m
 }
 
@@ -1907,6 +1986,145 @@ mod tests {
     }
 
     #[test]
+    fn moving_observers_at_ticks_3_and_5_cannot_distinguish_unseen_rival_branch() {
+        // Both colonies have active moving observers approaching the doorway (ticks 0..=10)
+        // BEFORE any worker reaches the doorway and physically turns onto a branch.
+        let cfg = ScenarioConfig::standard(31, SimMode::FullCleanup, PickupPriority::Alternating);
+        let rival_plans = [
+            OpeningPlan::SpreadOutdoor,
+            OpeningPlan::ConcentrateIndoorExposed,
+            OpeningPlan::ConcentrateIndoorSheltered,
+        ];
+
+        for observer_kind in [
+            ControllerKind::AdaptiveReadRival {
+                warning_reaction: WarningReaction::ObserveAndRetreat,
+                fallback_if_blind: OpeningPlan::SpreadOutdoor,
+                pivot_on_empty_indoor: true,
+            },
+            ControllerKind::Fixed {
+                opening: OpeningPlan::ConcentrateIndoorExposed,
+                warning_reaction: WarningReaction::ObserveAndRetreat,
+                pivot_on_empty_indoor: true,
+            },
+        ] {
+            let mut pre_turn_traces: Vec<Vec<(Observation, Option<StandingOrder>)>> = Vec::new();
+            let mut post_turn_cues: Vec<RedColumnCue> = Vec::new();
+
+            for &r_plan in &rival_plans {
+                let mut black_ctrl = PolicyController::new(observer_kind, CMD_INTERVAL_HUMAN);
+                let mut world = World::new(
+                    cfg,
+                    [
+                        initial_order_for_controller(observer_kind),
+                        StandingOrder {
+                            plan: r_plan,
+                            recall_exposed_empty: false,
+                        },
+                    ],
+                );
+                let mut trace = Vec::new();
+                for t in 0..=20 {
+                    let obs = world.observe(Seat::Black);
+                    let dec = black_ctrl.decide(&obs);
+                    if t == 3 || t == 5 {
+                        // Moving observer is genuinely outside its nest with yard sight active.
+                        assert!(
+                            obs.outdoor_stock[0].is_some(),
+                            "moving observer must have active yard sight at tick {t}"
+                        );
+                        assert_eq!(
+                            obs.rival_yard_cue,
+                            RedColumnCue::NoneSeen,
+                            "rival has not turned past doorway at tick {t}, cue must be NoneSeen"
+                        );
+                    }
+                    if t <= 10 {
+                        trace.push((obs, dec));
+                    }
+                    if t == 20 {
+                        post_turn_cues.push(obs.rival_yard_cue);
+                    }
+                    world.step();
+                }
+                pre_turn_traces.push(trace);
+            }
+
+            // Ticks 0..=10 (including ticks 3 and 5) must be struct-identical across all rival branches.
+            assert_eq!(
+                pre_turn_traces[0], pre_turn_traces[1],
+                "moving observer observations & decisions at ticks 0..=10 (incl. 3 & 5) leaked rival indoor vs outdoor"
+            );
+            assert_eq!(
+                pre_turn_traces[0], pre_turn_traces[2],
+                "moving observer observations & decisions at ticks 0..=10 (incl. 3 & 5) leaked rival sheltered vs outdoor"
+            );
+            // Once rival workers physically pass the doorway onto a branch, the cue reveals it.
+            assert_eq!(
+                post_turn_cues,
+                vec![
+                    RedColumnCue::OutdoorSpread,
+                    RedColumnCue::IndoorExposed,
+                    RedColumnCue::ShelteredDetour,
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn final_indoor_units_preserve_patch_attribution_and_scent() {
+        // Stock 67 yields 16 * 4 + 3 = 67: the final 3 indoor units (< indoor_load 4) must still
+        // count as indoor_delivered and indoor_scent, never outdoor, even if redirected mid-return.
+        let mut cfg = ScenarioConfig::standard(
+            77,
+            SimMode::SimpleDepletion {
+                calibrated_indoor_stock: 67,
+            },
+            PickupPriority::BlackFirst,
+        );
+        cfg.indoor_stock = 67;
+        cfg.outdoor_stock = [0, 0, 0];
+        cfg.doorway_scout_per_seat = false;
+        cfg.horizon = 300;
+
+        let mut world = World::new(
+            cfg,
+            [
+                StandingOrder {
+                    plan: OpeningPlan::ConcentrateIndoorExposed,
+                    recall_exposed_empty: false,
+                },
+                StandingOrder {
+                    plan: OpeningPlan::SpreadOutdoor,
+                    recall_exposed_empty: false,
+                },
+            ],
+        );
+
+        let mut redirected = false;
+        for _ in 0..cfg.horizon {
+            if !redirected && world.stock[PatchId::IndoorSpill.idx()] == 0 {
+                // Redirect Black to outdoor while the final 3-unit indoor load is returning.
+                world.apply_order(
+                    Seat::Black,
+                    StandingOrder {
+                        plan: OpeningPlan::SpreadOutdoor,
+                        recall_exposed_empty: false,
+                    },
+                );
+                redirected = true;
+            }
+            world.step();
+        }
+        assert!(redirected, "indoor stock 67 must be fully picked up");
+        assert_eq!(world.delivered[Seat::Black.idx()], 67);
+        assert_eq!(world.indoor_delivered[Seat::Black.idx()], 67);
+        assert_eq!(world.outdoor_delivered[Seat::Black.idx()], 0);
+        assert_eq!(world.outdoor_scent[Seat::Black.idx()], 0);
+        assert!(world.indoor_scent[Seat::Black.idx()] > 0);
+    }
+
+    #[test]
     fn blind_observer_unchanged_when_unseen_rival_orders_mutate() {
         let cfg_base = ScenarioConfig {
             blind_observer: Some(Seat::Black),
@@ -2101,34 +2319,90 @@ mod tests {
         assert_eq!(vs_pivot.winner(), Some(Seat::Black));
 
         // 4. Losing side recovers without reflex clicks (2.0s command interval):
-        // Black starts slow on Concentrating Sheltered while Red grabs early Exposed Indoor lead,
-        // then Black pivots at tick 120 to SpreadOutdoor while Red over-commits and wipes.
-        let recovery = run_match(
-            cfg,
-            PolicyController::new(
-                ControllerKind::LosingRecovery {
-                    initial: OpeningPlan::ConcentrateIndoorSheltered,
-                    recover_after_tick: 120,
-                    recovery_plan: OpeningPlan::SpreadOutdoor,
-                    warning_reaction: WarningReaction::DivertOutdoor,
-                },
-                CMD_INTERVAL_HUMAN,
-            ),
-            PolicyController::new(
-                ControllerKind::ScriptedRival {
-                    initial: OpeningPlan::ConcentrateIndoorExposed,
-                    pivot: RivalPivot::None,
-                    warning_reaction: WarningReaction::IgnoreWarning,
-                    pivot_on_empty_indoor: false,
-                },
-                CMD_INTERVAL_HUMAN,
-            ),
-        );
-        assert_eq!(
-            recovery.winner(),
-            Some(Seat::Black),
-            "losing side recovering via standing orders (2s cmd interval) must win: {recovery:?}"
-        );
+        // Recovering side starts slow on Concentrating Sheltered while rival grabs early Exposed Indoor lead,
+        // then pivots at tick 120 to SpreadOutdoor while rival over-commits and wipes.
+        // Log the actual deficit at the switch tick and run the exact same case without switching (both seats).
+        for recovering_seat in Seat::ALL {
+            let rec_ctrl = || {
+                PolicyController::new(
+                    ControllerKind::LosingRecovery {
+                        initial: OpeningPlan::ConcentrateIndoorSheltered,
+                        recover_after_tick: 120,
+                        recovery_plan: OpeningPlan::SpreadOutdoor,
+                        warning_reaction: WarningReaction::IgnoreWarning,
+                    },
+                    CMD_INTERVAL_HUMAN,
+                )
+            };
+            let noswitch_ctrl = || {
+                PolicyController::new(
+                    ControllerKind::LosingRecovery {
+                        initial: OpeningPlan::ConcentrateIndoorSheltered,
+                        recover_after_tick: u32::MAX,
+                        recovery_plan: OpeningPlan::SpreadOutdoor,
+                        warning_reaction: WarningReaction::IgnoreWarning,
+                    },
+                    CMD_INTERVAL_HUMAN,
+                )
+            };
+            let rival_ctrl = || {
+                PolicyController::new(
+                    ControllerKind::ScriptedRival {
+                        initial: OpeningPlan::ConcentrateIndoorExposed,
+                        pivot: RivalPivot::None,
+                        warning_reaction: WarningReaction::IgnoreWarning,
+                        pivot_on_empty_indoor: true,
+                    },
+                    CMD_INTERVAL_HUMAN,
+                )
+            };
+
+            let (recovery, switch_snap) = match recovering_seat {
+                Seat::Black => {
+                    run_match_with_switch_log(cfg, rec_ctrl(), rival_ctrl(), Seat::Black, 120)
+                }
+                Seat::Red => {
+                    run_match_with_switch_log(cfg, rival_ctrl(), rec_ctrl(), Seat::Red, 120)
+                }
+            };
+            let (switch_tick, rec_at_switch, riv_at_switch) =
+                switch_snap.expect("recovery switch must trigger");
+            let deficit = riv_at_switch as i32 - rec_at_switch as i32;
+            assert!(
+                deficit > 0,
+                "recovering side {recovering_seat:?} must be in an actual food deficit at switch tick {switch_tick}: rec={rec_at_switch}, riv={riv_at_switch}"
+            );
+
+            let no_switch = match recovering_seat {
+                Seat::Black => run_match(cfg, noswitch_ctrl(), rival_ctrl()),
+                Seat::Red => run_match(cfg, rival_ctrl(), noswitch_ctrl()),
+            };
+            let (rec_final, riv_final_with_switch) = match recovering_seat {
+                Seat::Black => (recovery.black_food, recovery.red_food),
+                Seat::Red => (recovery.red_food, recovery.black_food),
+            };
+            let (nosw_final, riv_final_no_switch) = match recovering_seat {
+                Seat::Black => (no_switch.black_food, no_switch.red_food),
+                Seat::Red => (no_switch.red_food, no_switch.black_food),
+            };
+            println!(
+                "Recovery test ({recovering_seat:?}, seed={}): switch_tick={switch_tick}, rec={rec_at_switch}, riv={riv_at_switch}, deficit={deficit} | with_switch=({rec_final}, {riv_final_with_switch}) | no_switch=({nosw_final}, {riv_final_no_switch})",
+                cfg.seed,
+            );
+            assert!(
+                no_switch.winner() != Some(recovering_seat),
+                "no_switch control must not win when staying on failing initial route ({recovering_seat:?}): {no_switch:?}"
+            );
+            assert_eq!(
+                recovery.winner(),
+                Some(recovering_seat),
+                "losing side ({recovering_seat:?}) recovering via standing orders (2s cmd interval) must win: {recovery:?}"
+            );
+            assert!(
+                rec_final > nosw_final,
+                "recovery switch must improve score ({rec_final} > {nosw_final})"
+            );
+        }
     }
 
     #[test]
@@ -2172,7 +2446,14 @@ mod tests {
         let cal_seeds: Vec<u64> = (1000..1020).collect();
         let eval_seeds: Vec<u64> = (2000..2040).collect();
 
-        let calibrated_stock = calibrate_simple_depletion(&cal_seeds, PickupPriority::Alternating);
+        let cal = calibrate_simple_depletion(&cal_seeds, PickupPriority::Alternating);
+        assert!(
+            (cal.cal_full_mean_indoor - cal.cal_simple_mean_indoor).abs() <= 5.0,
+            "calibrated SimpleDepletion realized indoor yield ({:.2}) must match FullCleanup ({:.2}) on cal_seeds",
+            cal.cal_simple_mean_indoor,
+            cal.cal_full_mean_indoor,
+        );
+
         let full = evaluate_suite(
             SimMode::FullCleanup,
             "FullCleanup",
@@ -2187,7 +2468,7 @@ mod tests {
         );
         let simple_dep = evaluate_suite(
             SimMode::SimpleDepletion {
-                calibrated_indoor_stock: calibrated_stock,
+                calibrated_indoor_stock: cal.calibrated_indoor_stock,
             },
             "SimpleDepletion",
             &eval_seeds,
@@ -2203,20 +2484,18 @@ mod tests {
             .count();
         let depletion_match_pct = (matching_with_depletion as f64 / total) * 100.0;
 
-        let fixed_in_pct = (full.always_indoor_wins as f64 / total) * 100.0;
-        let fixed_out_pct = (full.always_outdoor_wins as f64 / total) * 100.0;
+        let adapt_pct = (full.adaptive_wins as f64 / total) * 100.0;
+        let fixed_in_pct = (full.fixed_indoor_wins as f64 / total) * 100.0;
+        let fixed_out_pct = (full.fixed_outdoor_wins as f64 / total) * 100.0;
+        let fixed_in_ignore_pct = (full.fixed_indoor_ignore_wins as f64 / total) * 100.0;
         let fixed_dom_pct = fixed_in_pct.max(fixed_out_pct);
 
-        let warn_retreat_pct =
-            (full.warning_retreat_wins as f64 / full.warning_contested_total as f64) * 100.0;
-        let warn_ignore_pct =
-            (full.warning_ignore_wins as f64 / full.warning_contested_total as f64) * 100.0;
-        let warn_gap_pct = warn_retreat_pct - warn_ignore_pct;
-        let warn_contested_retreat_pct = (full.warning_divert_contested_wins as f64
-            / full.warning_indoor_only_total as f64)
+        let warn_gap_pct = fixed_in_pct - fixed_in_ignore_pct;
+        let warn_contested_retreat_pct = (full.fixed_indoor_recall_contested_wins as f64
+            / full.contested_indoor_total as f64)
             * 100.0;
-        let warn_contested_ignore_pct = (full.warning_ignore_contested_wins as f64
-            / full.warning_indoor_only_total as f64)
+        let warn_contested_ignore_pct = (full.fixed_indoor_ignore_contested_wins as f64
+            / full.contested_indoor_total as f64)
             * 100.0;
         let warn_contested_gap_pct = warn_contested_retreat_pct - warn_contested_ignore_pct;
 
@@ -2224,67 +2503,102 @@ mod tests {
         let cmd_human_pct = (full.cmd_human_wins as f64 / full.cmd_total as f64) * 100.0;
         let cmd_drop_pct = cmd_fast_pct - cmd_human_pct;
 
-        println!("=== ISSUE #54 HOUSE DOORWAY ABLATION REPORT ===");
         println!(
-            "Calibrated SimpleDepletion indoor_stock = {calibrated_stock} (disjoint seeds 1000..1020)"
+            "=== ISSUE #54 HOUSE DOORWAY ABLATION REPORT (SWAPPED SEATS, MATCHED STANDING RESPONSE) ==="
+        );
+        println!(
+            "Calibration (disjoint seeds 1000..1020): calibrated_indoor_stock = {} | FullCleanup realized indoor mean = {:.2} | SimpleDepletion realized indoor mean = {:.2}",
+            cal.calibrated_indoor_stock, cal.cal_full_mean_indoor, cal.cal_simple_mean_indoor
         );
         for m in [&full, &no_cleanup, &simple_dep] {
             println!(
-                "{:<16} | runs={:<3} | adapt_win={:.1}% | fixed_in={:.1}% | fixed_out={:.1}% | rev_vs_out={}/{} | rev_vs_in={}/{} | warn_retreat={:.1}% vs warn_ignore={:.1}%",
+                "{:<16} | runs={:<3} | adapt={:.1}% (margin {:+.1}) | fixed_in={:.1}% (margin {:+.1}) | fixed_out={:.1}% (margin {:+.1}) | fixed_in_ignore={:.1}% (margin {:+.1}) | indoor_mean={:.2} | rev_vs_out={}/{} | rev_vs_in={}/{}",
                 m.mode_name,
                 m.total_runs,
                 m.adaptive_wins as f64 / m.total_runs as f64 * 100.0,
-                m.always_indoor_wins as f64 / m.total_runs as f64 * 100.0,
-                m.always_outdoor_wins as f64 / m.total_runs as f64 * 100.0,
+                m.adaptive_margin_sum as f64 / m.total_runs as f64,
+                m.fixed_indoor_wins as f64 / m.total_runs as f64 * 100.0,
+                m.fixed_indoor_margin_sum as f64 / m.total_runs as f64,
+                m.fixed_outdoor_wins as f64 / m.total_runs as f64 * 100.0,
+                m.fixed_outdoor_margin_sum as f64 / m.total_runs as f64,
+                m.fixed_indoor_ignore_wins as f64 / m.total_runs as f64 * 100.0,
+                m.fixed_indoor_ignore_margin_sum as f64 / m.total_runs as f64,
+                m.mean_indoor_yield,
                 m.best_response_vs_outdoor_is_indoor,
                 m.best_response_vs_outdoor_total,
                 m.best_response_vs_indoor_is_outdoor,
                 m.best_response_vs_indoor_total,
-                m.warning_retreat_wins as f64 / m.warning_contested_total as f64 * 100.0,
-                m.warning_ignore_wins as f64 / m.warning_contested_total as f64 * 100.0,
             );
         }
+        for i in 0..4 {
+            println!(
+                "FullCleanup case {i} ({:?}, {:?}, {:?}): adapt={}/{} | fixed_in={}/{} | fixed_out={}/{}",
+                RIVAL_CASES[i].0,
+                RIVAL_CASES[i].1,
+                RIVAL_CASES[i].2,
+                full.per_case_adapt_wins[i],
+                full.per_case_total[i],
+                full.per_case_fixed_in_wins[i],
+                full.per_case_total[i],
+                full.per_case_fixed_out_wins[i],
+                full.per_case_total[i],
+            );
+        }
+        let adapt_mean_margin = full.adaptive_margin_sum as f64 / total;
+        let fixed_in_mean_margin = full.fixed_indoor_margin_sum as f64 / total;
+        let fixed_out_mean_margin = full.fixed_outdoor_margin_sum as f64 / total;
+        let fixed_beats_or_ties_adapt = fixed_in_pct >= adapt_pct
+            && fixed_in_mean_margin >= adapt_mean_margin
+            || fixed_out_pct >= adapt_pct && fixed_out_mean_margin >= adapt_mean_margin;
+
         println!(
             "Rejection check 1a (Full vs SimpleDepletion best-opening match): {matching_with_depletion}/{} ({depletion_match_pct:.1}% vs >=90% reject)",
             full.total_runs
         );
         println!(
-            "Rejection check 1b (Fixed opening dominance in FullCleanup): {fixed_dom_pct:.1}% (in={fixed_in_pct:.1}%, out={fixed_out_pct:.1}% vs >75% reject)"
+            "Rejection check 1b (Matched fixed-opening dominance in FullCleanup): max(fixed_in={fixed_in_pct:.1}%, fixed_out={fixed_out_pct:.1}%) = {fixed_dom_pct:.1}% (margin {:+.2}) vs adapt={adapt_pct:.1}% (margin {:+.2}) (>75% or fixed>=adapt reject)",
+            fixed_in_mean_margin.max(fixed_out_mean_margin),
+            adapt_mean_margin,
         );
         println!(
-            "Rejection check 2  (Warning retreat vs ignore gap): overall={warn_gap_pct:.1}% ({warn_retreat_pct:.1}% vs {warn_ignore_pct:.1}%), contested_indoor={warn_contested_gap_pct:.1}% ({warn_contested_retreat_pct:.1}% vs {warn_contested_ignore_pct:.1}%, <5% reject)"
+            "Rejection check 2  (Warning recall vs ignore gap on matched FixedIndoor): overall={warn_gap_pct:.1}% ({fixed_in_pct:.1}% vs {fixed_in_ignore_pct:.1}%), contested_indoor={warn_contested_gap_pct:.1}% ({warn_contested_retreat_pct:.1}% vs {warn_contested_ignore_pct:.1}%, <5% reject)"
         );
         println!(
             "Rejection check 3  (0.5s vs 2.0s command interval): fast={cmd_fast_pct:.1}%, human={cmd_human_pct:.1}% (drop={cmd_drop_pct:.1}%)"
         );
 
         let reject_depletion = depletion_match_pct >= 90.0;
-        let reject_fixed = fixed_dom_pct > 75.0;
+        let reject_fixed = fixed_dom_pct > 75.0 || fixed_beats_or_ties_adapt;
         let reject_warning = warn_contested_gap_pct < 5.0;
         let reject_apm = cmd_drop_pct > 5.0;
         println!(
             "Gate flags -> reject_depletion={reject_depletion}, reject_fixed={reject_fixed}, reject_warning={reject_warning}, reject_apm={reject_apm}"
         );
+        if reject_fixed {
+            println!(
+                "NEGATIVE RESULT: Under matched standing response, swapped seats, and doorway-only observation, FixedIndoor ({fixed_in_pct:.1}% win, {fixed_in_mean_margin:+.2} mean margin) beats/ties Adaptive ({adapt_pct:.1}% win, {adapt_mean_margin:+.2} mean margin) and best opening reverses in only {}/{} vs indoor rivals -> reject_fixed={reject_fixed}.",
+                full.best_response_vs_indoor_is_outdoor, full.best_response_vs_indoor_total
+            );
+        }
 
-        // Verify pickup-priority invariance / consistency across BlackFirst & RedFirst
+        // Verify pickup-priority consistency across BlackFirst & RedFirst (both seats swapped)
         for (prio_name, prio) in [
             ("BlackFirst", PickupPriority::BlackFirst),
             ("RedFirst", PickupPriority::RedFirst),
         ] {
             let p_full = evaluate_suite(SimMode::FullCleanup, prio_name, &eval_seeds[..10], prio);
             println!(
-                "Priority {:<10} | adapt_win={:.1}% | fixed_in={:.1}% | fixed_out={:.1}% | warn_retreat={:.1}% vs ignore={:.1}%",
+                "Priority {:<10} | runs={:<3} | adapt={:.1}% | fixed_in={:.1}% | fixed_out={:.1}% | fixed_in_ignore={:.1}%",
                 prio_name,
+                p_full.total_runs,
                 p_full.adaptive_wins as f64 / p_full.total_runs as f64 * 100.0,
-                p_full.always_indoor_wins as f64 / p_full.total_runs as f64 * 100.0,
-                p_full.always_outdoor_wins as f64 / p_full.total_runs as f64 * 100.0,
-                p_full.warning_retreat_wins as f64 / p_full.warning_contested_total as f64 * 100.0,
-                p_full.warning_ignore_wins as f64 / p_full.warning_contested_total as f64 * 100.0,
+                p_full.fixed_indoor_wins as f64 / p_full.total_runs as f64 * 100.0,
+                p_full.fixed_outdoor_wins as f64 / p_full.total_runs as f64 * 100.0,
+                p_full.fixed_indoor_ignore_wins as f64 / p_full.total_runs as f64 * 100.0,
             );
         }
 
-        // Verify simulation stayed deterministic and informative
-        assert_eq!(full.total_runs, 160);
+        assert_eq!(full.total_runs, 320);
         assert!(
             !reject_apm,
             "human-paced 2.0s command interval must not collapse vs 0.5s"
