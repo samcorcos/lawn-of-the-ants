@@ -190,6 +190,17 @@ def cycle_keys(root, mats, limbs):
 def walk(scene, root, mats, limbs):
     cycle_keys(root, mats, limbs)
     cam = scene.camera
+    # Lift only the tracking camera. At the lower still angle the far
+    # forefoot crosses the amber morsel during most of the step.
+    focus = Vector((.15, 0, .79))
+    offset = cam.location - focus
+    elevation = math.asin(offset.z / offset.length) + math.radians(12)
+    horizontal = Vector((offset.x, offset.y, 0)).normalized()
+    cam.location = focus + offset.length * (
+        horizontal * math.cos(elevation) + Vector((0, 0, math.sin(elevation)))
+    )
+    aim(cam, focus)
+    cam.data.dof.focus_distance = (cam.location - Vector((.29, -.05, .83))).length
     base_x = cam.location.x
     for frame in (1,FRAMES):
         cycles = (frame - 1) / PER_STRIDE
@@ -204,9 +215,11 @@ def walk(scene, root, mats, limbs):
         for part in ('Funiculus-','Funiculus-setae-'):
             sensor = bpy.data.objects['GEO-Head-' + part + suffix]
             for frame in range(1,FRAMES+1):
-                a = math.tau*(frame-1)/PER_STRIDE
-                sensor.rotation_euler.y = .19*math.sin(a*.87+side)
-                sensor.rotation_euler.z = side*.22*math.sin(a*1.14+side*2.5)
+                # Two vertical probes per lateral sweep. Both close exactly
+                # at frame 33, with one normal step from frame 32 to 1.
+                a = math.tau * (frame - 1) / FRAMES
+                sensor.rotation_euler.y = .19 * math.sin(2*a + side)
+                sensor.rotation_euler.z = side * .22 * math.sin(a + side*2.5)
                 sensor.keyframe_insert(data_path='rotation_euler', frame=frame)
             linear_action(sensor)
     scene.render.use_persistent_data = True
