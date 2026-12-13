@@ -16,7 +16,7 @@ Start with discrete patches, entrances and trail edges plus stable ant IDs. Give
 
 ## Camera contract
 
-Prototype a Rust client with Bevy as a candidate, isolated from the rules workspace until validated. Use one camera target and a common world coordinate system. Do a raw renderer comparison only if profiling exposes a constraint. Desktop first is a proposal. Keep a future browser host possible.
+Prototype a Rust client with Bevy as a candidate, isolated from the rules workspace until validated. Use one camera target and a common world coordinate system. Do a raw renderer comparison only if profiling exposes a constraint. Optimize only for desktop for now, including the desktop browser playtest. Prioritize keyboard and mouse, desktop legibility and frame times. Defer phone layouts, touch controls and mobile testing.
 
 | Scale | Action | Rendering and information |
 |---|---|---|

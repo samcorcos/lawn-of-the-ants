@@ -2,6 +2,8 @@
 
 The player who found the popsicle should still recognize that first route hours later. The colony can grow beyond direct control while the player retains the ability to step into a procession and change its course. The [completion checklist](completion.md) separates playable drafts from validated outcomes. First make controlling a worker and reading a living rival fun. Next prove colony automation and the 4X campaign. The following milestones are proposals.
 
+**Desktop only for now.** Test the RTS with mouse and keyboard on desktop displays. Defer mobile design, controls and optimization until the platform decision changes.
+
 | Milestone | Playable decision | What earns the next milestone |
 | --- | --- | --- |
 | The first trail | Lead a worker to food or redirect traffic after an empty return | A new player can explain recruitment and a delay, replay the same event and intentionally reverse a choice |
