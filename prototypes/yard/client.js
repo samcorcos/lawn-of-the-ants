@@ -39,6 +39,7 @@
     speed = 1,
     muted = false,
     following = false,
+    worker = 0,
     dirty = true;
   let last = performance.now(),
     acc = 0,
@@ -101,10 +102,11 @@
   }
   // Use the same margin across each edge. Crossing between the two HUD
   // panels must not jerk the camera up and down while a worker walks past.
-  function followScout() {
-    const x = s[296],
-      y = s[297];
-    center(x, y);
+  function followWorker(z = cam.z) {
+    const slot = 296 + 8 * worker,
+      x = s[slot],
+      y = s[slot + 1];
+    center(x, y, z);
     const bounds = board.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
     const worldPerPixel = cam.h / bounds.height;
@@ -113,8 +115,9 @@
       bounds.top;
     const bottom = bounds.bottom - $('toast').getBoundingClientRect().top;
     // The 24-unit ring also has moving ticks and a minimum screen size.
-    const radius = 32 * Math.max(1, 0.78 / cam.z);
-    const above = Math.min(cam.h / 2, radius + top * worldPerPixel);
+    const radius = Math.max(32 * Math.max(1, 0.78 / cam.z), worker ? 22 * worldPerPixel : 0);
+    const badge = worker ? 14 * worldPerPixel : 0;
+    const above = Math.min(cam.h / 2, radius + top * worldPerPixel + badge);
     const below = Math.min(cam.h / 2, radius + bottom * worldPerPixel);
     cam.x = clamp(cam.x, x + radius - cam.w, x - radius);
     cam.y = clamp(cam.y, y + below - cam.h, y - above);
@@ -128,7 +131,7 @@
   }
   function zoom(dir, u = 0.5, v = 0.5) {
     const z = levels[clamp(levels.indexOf(cam.z) + dir, 0, levels.length - 1)];
-    if (following) center(s[296], s[297], z);
+    if (following) followWorker(z);
     else
       center(cam.x + cam.w * u + ((0.5 - u) * 1200) / z, cam.y + cam.h * v + ((0.5 - v) * 800) / z, z);
   }
@@ -181,6 +184,7 @@
     until = 0;
     paused = false;
     following = false;
+    worker = 0;
     running = false;
     waiting = true;
     acc = 0;
@@ -211,6 +215,7 @@
       waiting,
       cam: { ...cam },
       following,
+      worker: following ? worker : null,
       selected,
       known: known.slice(),
       firstContact,
@@ -221,6 +226,61 @@
       nextTransfer,
       transfer: transfer && { ...transfer },
     });
+  }
+  function ownWorker(id) {
+    return Number.isInteger(id) && id >= 0 && id < 16 && id < s[9] && s[302 + 8 * id] === 1;
+  }
+  function clearInput() {
+    keys.clear();
+    if (drag && board.hasPointerCapture(drag.id)) board.releasePointerCapture(drag.id);
+    drag = null;
+  }
+  function mountLens() {
+    const open = () => running && !s[2] && !dlg.open;
+    // Use the row controls so map orders have exactly the same availability,
+    // buffering and pause semantics as an order issued on the field.
+    function press(prefix, i) {
+      if (!open() || !known.includes(i)) return false;
+      const button = $(prefix + i);
+      if (button.disabled) return false;
+      const count = orders.length;
+      button.click();
+      return prefix === 'send' || orders.length > count;
+    }
+    window.colonyLens = {
+      focus(id) {
+        if (!open() || !ownWorker(id)) return false;
+        clearInput();
+        worker = id;
+        following = true;
+        followWorker(2);
+        saveView();
+        return true;
+      },
+      crew(i, delta) {
+        if (delta !== 1 && delta !== -1) return false;
+        return press(delta === 1 ? 'plus' : 'minus', i);
+      },
+      scout(i) {
+        return press('send', i);
+      },
+      read() {
+        return { worker: following ? worker : null, paused, waiting, known: known.slice() };
+      },
+    };
+    if (typeof run.openMap !== 'function') return;
+    const button = document.createElement('button');
+    button.id = 'liveMap';
+    button.textContent = 'Live map';
+    button.title = 'Open the live colony map · M';
+    button.setAttribute('aria-keyshortcuts', 'M');
+    button.onclick = () => {
+      if (!open()) return;
+      clearInput();
+      saveView();
+      run.openMap();
+    };
+    $('new').before(button);
   }
   function mount() {
     start(run.seed);
@@ -263,6 +323,7 @@
     const c = d.cam;
     if (levels.includes(c?.z) && Number.isFinite(c.x) && Number.isFinite(c.y)) viewport(c.x, c.y, c.z);
     following = d.following === true;
+    if (following && ownWorker(d.worker)) worker = d.worker;
     speed = [0.5, 1, 2].includes(run.speed) ? run.speed : 1;
     txt('speed', speed + '×');
     soundscape.pause(paused);
@@ -271,14 +332,17 @@
     txt('new', 'Colony');
     $('new').onclick = () => {
       saveView();
+      running = false;
       run.exit();
     };
     $('reset').onclick = () => {
       applySound(true);
+      running = false;
       run.retry();
     };
     update();
-    if (following) followScout();
+    if (following) followWorker();
+    mountLens();
     window.focus();
     run.ready(s);
     saveView();
@@ -723,8 +787,9 @@
     txt('clock', fmt(s[1] - s[0]));
     txt('pause', paused ? 'Resume' : 'Pause');
     txt('yard', 'Yard ' + (seed + 1) + ' · ' + Math.round(cam.z * 100) + '%');
-    txt('terrain', following ? 'Scout view' : cam.z === levels[0] ? 'Whole yard' : 'The backyard');
-    $('follow').classList.toggle('active', following);
+    const tracking = worker ? 'Worker ' + workerNumber() : 'Scout view';
+    txt('terrain', following ? tracking : cam.z === levels[0] ? 'Whole yard' : 'The backyard');
+    $('follow').classList.toggle('active', following && !worker);
     $('zoomIn').disabled = cam.z === 2;
     $('zoomOut').disabled = cam.z === levels[0];
     txt('explored', Math.round(s[29] * 100) + '% charted');
@@ -827,6 +892,38 @@
         drawPlanterLabels,
       ]
     : [drawTerrain, drawRoutes, drawObjects, drawAnts, drawFog, drawLabels];
+  function workerNumber() {
+    return String(worker).padStart(2, '0');
+  }
+  // Draw in CSS pixels above terrain labels, even for an idle worker in
+  // a cluster or a nurse currently inside the nest.
+  function drawWorkerLock() {
+    const slot = 296 + 8 * worker;
+    const pixel = cam.w / board.clientWidth;
+    const radius = Math.max(18, (25 * Math.max(1, 0.78 / cam.z)) / pixel);
+    g.save();
+    g.translate(s[slot], s[slot + 1]);
+    g.scale(pixel, pixel);
+    g.beginPath();
+    g.arc(0, 0, radius, 0, 2 * Math.PI);
+    g.lineWidth = 5;
+    g.strokeStyle = '#0e211e';
+    g.stroke();
+    g.lineWidth = 2;
+    g.strokeStyle = '#94efd5';
+    g.stroke();
+    g.beginPath();
+    g.arc(0, -radius, 12, 0, 2 * Math.PI);
+    g.fillStyle = '#0e211e';
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#fff7e1';
+    g.font = 'bold 13px system-ui';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(workerNumber(), 0, -radius);
+    g.restore();
+  }
   function draw() {
     const w = Math.round(board.clientWidth * Math.min(devicePixelRatio, 2)),
       h = Math.round((w * 2) / 3);
@@ -849,6 +946,7 @@
         g.restore();
       }
     }
+    if (following && worker && board.clientWidth) drawWorkerLock();
     drawMini(m, s, cam);
     if (planter) drawPlanterMini(m, s, cam);
   }
@@ -869,7 +967,7 @@
     }
     if (dirty) {
       update();
-      if (following) followScout();
+      if (following) followWorker();
       draw();
       dirty = false;
       saveView();
@@ -939,8 +1037,9 @@
   $('zoomIn').onclick = () => zoom(1);
   $('zoomOut').onclick = () => zoom(-1);
   $('follow').onclick = () => {
-    following = !following;
-    if (following) center(s[296], s[297], Math.max(1, cam.z));
+    following = !following || worker !== 0;
+    worker = 0;
+    if (following) followWorker(Math.max(1, cam.z));
     else viewport(cam.x, cam.y, cam.z);
     dirty = true;
   };
@@ -1032,14 +1131,16 @@
       e.metaKey ||
       e.altKey ||
       e.target === soundMix ||
-      (e.target === $('sound') && e.key === ' ') ||
+      ((e.target === $('sound') || e.target === $('liveMap')) && e.key === ' ') ||
       (e.target.tagName === 'SELECT' && (practice || e.key.startsWith('Arrow')))
     )
       return;
     const key = e.key.toLowerCase();
     if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+      if (e.repeat && !keys.has(key)) return;
       keys.add(key);
       if (key.length === 1) {
+        worker = 0;
         following = true;
         awaken();
         selected = -1;
@@ -1048,6 +1149,7 @@
     } else if (!e.repeat) {
       if (key === 'b') $('brood').click();
       else if (key === 'f') $('follow').click();
+      else if (key === 'm' && $('liveMap') && e.target.tagName !== 'SELECT') $('liveMap').click();
       else if (key === 'h') $('home').click();
       else if (planter && key === 'g') $('daughter').click();
       else if (planter && (key === '1' || key === '2')) $('look' + (Number(key) - 1)).click();
@@ -1059,7 +1161,7 @@
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
   window.addEventListener('resize', () => (dirty = true));
-  window.addEventListener('blur', () => keys.clear());
+  window.addEventListener('blur', clearInput);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && running && !paused && !dlg.open) $('pause').click();
     if (document.hidden) saveView();
