@@ -8,3 +8,7 @@ license-file.workspace = true
 [dependencies]
 lawn-core = { path = "../core" }
 lawn-ai = { path = "../ai" }
+
+[[example]]
+name = "diversion"
+test = true
