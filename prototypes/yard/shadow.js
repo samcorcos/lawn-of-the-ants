@@ -28,19 +28,63 @@ class CarrierWatch {
       s[704 + 96 * Math.floor(y / 37.5) + Math.floor(x / 37.5)] === 2;
   }
 
-  carriers(s) {
+  carriers(s, withFacing = false) {
     const visible = [];
     for (let a = 424; a < 552; a += 8) {
       if (s[a + 6] !== 1 || !this.live(s, s[a], s[a + 1])) continue;
       if (s[a + 5] !== 2 || !(s[a + 3] > 0)) continue;
       // Only the scout has a stable slot. All other slots are packed afresh.
-      visible.push({ x: s[a], y: s[a + 1], cargo: s[a + 3], scout: a === 424 });
+      const ant = { x: s[a], y: s[a + 1], cargo: s[a + 3], scout: a === 424 };
+      if (withFacing) ant.angle = s[a + 2];
+      visible.push(ant);
     }
     return visible;
   }
 
   available(s) {
     return !s[2] && s[301] < 2 && !s[299] && this.carriers(s).length > 0;
+  }
+
+  // Test the body at the same reach as a friendly worker. The pale
+  // droplet projects beyond the head, along the visible heading only.
+  static markerOffset(z) { return Math.max(27, 31 * z); }
+
+  hit(s, x, y, z, markers = false) {
+    if (s[2] || s[301] >= 2 || s[299] || ![x, y, z].every(Number.isFinite) ||
+        x < 0 || x >= 3600 || y < 0 || y >= 2400 || z <= 0) return null;
+    const reach = 19 / Math.min(1, z);
+    const scale = Math.max(1, 0.59 / z);
+    if (!Number.isFinite(reach)) return null;
+    const visible = this.carriers(s, true);
+    let found = null;
+    for (const a of visible) {
+      if (!Number.isFinite(a.angle)) continue;
+      const dx = x - a.x, dy = y - a.y;
+      const tipX = 22 * scale * Math.cos(a.angle), tipY = 22 * scale * Math.sin(a.angle);
+      if (Math.hypot(dx, dy) > reach && Math.hypot(dx - tipX, dy - tipY) > 8 * scale) {
+        if (!markers) continue;
+        // The entire heading chevron, including its stroke, belongs to the ant.
+        const offset = (CarrierWatch.markerOffset(z) + 3) / z;
+        if (Math.hypot(dx - offset * Math.cos(a.angle), dy - offset * Math.sin(a.angle)) > 10 / z) continue;
+      }
+      if (found) return null;
+      found = a;
+    }
+    if (!found || visible.some(a => a !== found && this.matches(a, found, 0))) return null;
+    return { ...found, tick: s[30], seat: s[21], pointerX: x, pointerY: y, z, markers };
+  }
+
+  // Recheck the pick, including overlaps, against this exact observation.
+  // A missed click must not clear an existing pursuit or select a substitute.
+  startAt(s, target) {
+    if (!target || target.tick !== s[30] || target.seat !== s[21]) return false;
+    const fresh = this.hit(s, target.pointerX, target.pointerY, target.z, target.markers);
+    if (!fresh || target.angle !== fresh.angle || !this.matches(fresh, target, 0)) return false;
+    const visible = this.carriers(s);
+    const exact = visible.filter(a => this.matches(a, fresh, 0));
+    if (exact.length !== 1) return false;
+    this.reset();
+    return this.track(s, visible, exact[0]);
   }
 
   start(s) {

@@ -68,6 +68,6 @@ decisions = (root / "decisions.js").read_text()
 game = source.replace("/*GAME*/", "\n;\n".join([controls, decisions, code]))
 (out / "skirmish.html").write_text(game)
 print(out / "skirmish.html")
-for i in (1, 2, 3, 4, 5):
+for i in (1, 2, 3, 4, 5, 6):
     page = game.replace(' data-skirmish>', f' data-skirmish data-decision="{i}">', 1)
     (out / f"decision-{i}.html").write_text(page)

@@ -103,7 +103,10 @@ function drawSighting(g, report, cam) {
   // Food badges, nests and planter reports are already on the canvas.
   // In a crowd, keep the brackets and let the HUD carry the text.
   const side = radius + half + 5;
-  const position = [[middle, -radius - 30], [middle, radius + 4], [side, -13], [-side, -13]]
+  const options = [[middle, -radius - 30], [middle, radius + 4], [side, -13], [-side, -13]];
+  // At a pickup the carrier can be standing inside the food's footprint.
+  if (live && report.loaded) options.push([middle, radius + 32], [side + 56, -13], [-side - 56, -13]);
+  const position = options
     .find(([dx, dy]) => {
       const u = x + dx / cam.z, v = y + (dy + 13) / cam.z;
       const hw = half / cam.z, hh = 13 / cam.z;
@@ -116,6 +119,8 @@ function drawSighting(g, report, cam) {
     return;
   }
   const [offset, top] = position;
+  if (typeof yardMarkers.reserve === 'function')
+    yardMarkers.reserve(x + offset / cam.z, y + (top + 13) / cam.z, half / cam.z, 13 / cam.z);
   g.fillStyle = '#2c1b16ef';
   g.beginPath();
   g.roundRect(offset - half, top, 2 * half, 26, 6);
@@ -123,4 +128,44 @@ function drawSighting(g, report, cam) {
   g.fillStyle = accent;
   g.fillText(label, offset, top + 12);
   g.restore();
+}
+
+function drawCarriers(g, cam, carriers, hover, tracked, report, tick) {
+  const { x, y } = cam;
+  const markers = report ? [report] : [];
+  for (const a of carriers) {
+    // A short chevron shows the observed heading, never the destination.
+    if (a.x < x || a.x >= x + cam.w || a.y < y || a.y >= y + cam.h) continue;
+    if (!tracked && markers.length < 3 &&
+        markers.every(m => Math.hypot(a.x - m.x, a.y - m.y) * cam.z > 105)) {
+      drawSighting(g, { ...a, at: tick, loaded: true }, cam);
+      markers.push(a);
+    }
+    const over = hover && a.x === hover.x && a.y === hover.y;
+    g.save();
+    g.translate(a.x, a.y);
+    g.rotate(a.angle);
+    g.scale(1 / cam.z, 1 / cam.z);
+    g.translate(CarrierWatch.markerOffset(cam.z), 0);
+    g.beginPath();
+    g.moveTo(0, -6);
+    g.lineTo(6, 0);
+    g.lineTo(0, 6);
+    g.lineWidth = 6;
+    g.strokeStyle = '#281910';
+    g.stroke();
+    g.lineWidth = 3;
+    g.strokeStyle = over ? '#fff5b7' : '#ff9980';
+    g.stroke();
+    g.restore();
+  }
+  if (hover) {
+    g.save();
+    g.beginPath();
+    g.arc(hover.x, hover.y, Math.max(25, 29 * cam.z) / cam.z, 0, Math.PI * 2);
+    g.strokeStyle = '#fff5b7';
+    g.lineWidth = 2 / cam.z;
+    g.stroke();
+    g.restore();
+  }
 }

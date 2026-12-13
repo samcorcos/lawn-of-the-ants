@@ -29,11 +29,12 @@ Both races pause with the south planter available. Look at the pantry, the dista
 
 The openings replay ordinary inputs under fog. There are no later orders or prescribed solutions. Run `node decision.test-browser.cjs` after building to check the handover and retries against a separate copy of the simulation. Read the [paired study and outcomes](found_choice.md) after playing.
 
-Three further starts put a decision about red traffic directly in your hands.
+Four further starts put a decision about red traffic directly in your hands.
 
 - **Red carrier** · `target/decision-3.html` or `?decision=3`. Three red ants are visible. One has a load. Send your scout after it with **L** or stay on the food. [Tracking results](shadow_study.md).
 - **Contested trails** · `target/decision-4.html` or `?decision=4`. Red is at both southern food sources. Your next brood is already on the way. Try selecting the returning workers and ask what your pantry will need after their current loads arrive. [Pressure test](pressure.md).
 - **Split the trail** · `target/decision-5.html` or `?decision=5`. A red worker passes Fly 11. Decide how much sugar collection you can spare for protein. [Timing test](pressure.md#split-the-trail).
+- **Two carriers** · `target/decision-6.html` or `?decision=6`. At 0:53, two loaded ants are leaving in different directions. Right-click one to follow it or left-click the plum to gather. [Compare the next 15 seconds](shadow_study.md#two-carriers).
 
 ## Play a first race
 
@@ -53,7 +54,7 @@ Middle-drag, Alt-drag or use arrows to pan, scroll to zoom, **F** to follow the 
 
 ## First contact
 
-Press **R** or click **Locate** to look at a report. An observed caravan or a contested work site takes priority. Otherwise look for a loaded red ant. Follow it with **WASD** to see which entrance it uses. **L** sends your free scout after the nearest visible carrier and replaces the scout route. Tracking ends on an ambiguous crossing, loss of sight, a newly sighted entrance or a direct scout order. Press **L** again to stop. The map remembers a discovered home. At that entrance the report counts visible surface ants within 180 pixels. “Heading out” counts outward-facing travelers. It cannot tell you their orders, reserves or destination. After losing sight, Locate points at the last observation for 15 game seconds. The contact stays put and the count disappears. **F** returns to the scout.
+Press **R** or click **Locate** to look at a report. An observed caravan or a contested work site takes priority. Otherwise look for a loaded red ant. Follow it with **WASD** to see which entrance it uses. Clear any crew selection with **Esc**, then right-click a visible carrier or its coral arrow to send your free scout after that ant. The arrow shows its current heading. **L** picks the nearest carrier. Either order replaces the scout route. With a trail selected, orders on food still move that crew. Tracking ends on an ambiguous crossing, loss of sight, a newly sighted entrance or a direct scout order. Press **L** again to stop. The map remembers a discovered home. At that entrance the report counts visible surface ants within 180 pixels. “Heading out” counts outward-facing travelers. It cannot tell you their orders, reserves or destination. After losing sight, Locate points at the last observation for 15 game seconds. The contact stays put and the count disappears. **F** returns to the scout.
 
 The standalone skirmish now excludes underground nurses from both seats’ sightings and patch pressure. Run the studies with `--cfg skirmish` for this observation rule. Normal campaign observations and recordings use the previous rules. The campaign keeps fixed entrances. Numbered skirmishes vary both home rows. Seeing an enemy still cannot threaten your workers directly.
 

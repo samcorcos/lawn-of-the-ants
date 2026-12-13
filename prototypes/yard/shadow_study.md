@@ -33,3 +33,18 @@ node shadow_study.cjs 200102 > target/choice.json
 ```
 
 CSV rows give yard, contact tick, sugar, protein, stop reason, stop tick, first recorded nest tick for tracking and control, outcome for each, and finish tick for each. Nest checks outside active tracking occur at two-second decision times. Zero means the entrance was never recorded. One is a win and four is a loss. The single-yard form emits the common opening and both complete input tapes. The playable exercise includes only the common opening.
+
+## Two carriers
+
+Practice decision 6 replays 26 orders on yard 603540, stopping at tick 1590 (0:53). Both visible workers carry four units. The red home is unknown. The only difference below is one player order at the handover. The pursuit controller makes ordinary scout moves while contact lasts.
+
+| Order | New sighting | Sugar at 1:08 | Protein |
+| --- | --- | ---: | ---: |
+| Continue the previous order | None | 40 | 10 |
+| Follow south, also nearest on L | Contact lost at tick 1683 | 40 | 10 |
+| Follow east | Nest first seen at tick 1691 | 40 | 10 |
+| Collect the plum | None | 44 | 10 |
+
+The more distant worker is useful because it stays visible long enough. The player gives up a delivery to do that. All four branches are still playing at 1:08. This selected example establishes a short-term cost, leaving the value of that intelligence for winning or defending open.
+
+After building, run `node --test carrier-choice.test.cjs shadow-pick.test.cjs` and `node carrier-choice.test-browser.cjs`. The second test checks the separate page and query link, the shortcut, the carrier overlapping the plum, the tip of its arrow, a blank fog click and the exact first observation of the nest.

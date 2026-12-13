@@ -76,6 +76,7 @@ const yardMotion = LawnMotion.createMotionPreference();
   }
   const fieldControls = skirmish || !!run;
   const watch = fieldControls ? new CarrierWatch() : null;
+  let carrierPointer = null;
   const route = fieldControls ? new ScoutPath() : null;
   const tactics = fieldControls ? new TrailSelection({
     name, known: () => known, wake: awaken,
@@ -1107,6 +1108,8 @@ const yardMotion = LawnMotion.createMotionPreference();
       txt('shadow', watch.active ? 'Stop tracking (L)' : 'Track carrier (L)');
       if (watch.active && tactics.source < 0 && !tactics.batch)
         txt('orderNote', 'Following red · WASD takes over · F to see your scout');
+      else if (!button.disabled && tactics.source < 0 && !tactics.batch && !route.length && !watch.active)
+        txt('orderNote', 'Right-click a carrier to follow · L nearest');
     }
     const contest = known.find((i) => liveContest(s, sites[i]));
     const report = tactics?.report(s);
@@ -1143,6 +1146,8 @@ const yardMotion = LawnMotion.createMotionPreference();
     if (paused) hint = drill && s[30] === drill.at && !orders.length && !watch.active && !tactics.batch && !move
       ? (drill.prompt || 'Settle south or keep gathering?') + ' · Space to resume'
       : 'Paused · Give orders, then press Space';
+    if (paused && drill && tactics.source >= 0)
+      hint = 'Choose food for this crew · Esc to clear selection';
     $('toast').classList.toggle('decision', !!drill && paused && s[30] === drill.at);
     txt('toast', hint);
   }
@@ -1229,7 +1234,12 @@ const yardMotion = LawnMotion.createMotionPreference();
       }
     }
     if (!clean) route?.draw(g, s, cam, move);
-    if (tactics && !clean) drawSighting(g, tactics.report(s), cam);
+    if (tactics && !clean) {
+      const report = tactics.report(s);
+      if (!watch.active) drawSighting(g, report, cam);
+      if (tactics.source < 0 && watch.available(s))
+        drawCarriers(g, cam, watch.carriers(s, true), carrierAtPointer(), watch.active ? watch : null, report, s[30]);
+    }
     tactics?.draw(g, s, cam);
     if (tactics && tactics.source >= 0) markSplit();
     if (watch?.active && !clean) {
@@ -1302,6 +1312,7 @@ const yardMotion = LawnMotion.createMotionPreference();
   board.onpointerdown = (e) => {
     if (drag || (e.button !== 0 && !(fieldControls && e.button === 1))) return;
     if (e.button === 1) e.preventDefault();
+    hoverCarrier(null);
     board.setPointerCapture(e.pointerId);
     drag = {
       id: e.pointerId,
@@ -1319,8 +1330,24 @@ const yardMotion = LawnMotion.createMotionPreference();
     return label >= 0 ? label :
       known.find((j) => Math.hypot(x - s[sites[j]], y - s[sites[j] + 1]) <= 72) ?? -1;
   }
-  board.onpointerleave = () => { if (tactics) preview(-1); };
+  function carrierAtPointer() {
+    if (!watch || !carrierPointer || !running || tactics.source >= 0 || clean) return null;
+    const [u, v] = relative(carrierPointer, board);
+    return watch.hit(s, cam.x + u * cam.w, cam.y + v * cam.h, cam.z, true);
+  }
+  function hoverCarrier(e) {
+    if (!watch) return;
+    const before = carrierAtPointer();
+    carrierPointer = e && { clientX: e.clientX, clientY: e.clientY };
+    const after = carrierAtPointer();
+    if (before?.x !== after?.x || before?.y !== after?.y) dirty = true;
+  }
+  board.onpointerleave = () => {
+    hoverCarrier(null);
+    if (tactics) preview(-1);
+  };
   board.onpointermove = (e) => {
+    if (!drag) hoverCarrier(e);
     if (tactics && !drag && tactics.source >= 0) {
       const [u, v] = relative(e, board);
       preview(foodAt(cam.x + u * cam.w, cam.y + v * cam.h), { clientX: e.clientX, clientY: e.clientY });
@@ -1340,6 +1367,9 @@ const yardMotion = LawnMotion.createMotionPreference();
     if (drag?.id !== e.pointerId) return;
     const gesture = drag;
     drag = null;
+    const rect = board.getBoundingClientRect();
+    if (e.clientX >= rect.left && e.clientX < rect.right && e.clientY >= rect.top && e.clientY < rect.bottom)
+      hoverCarrier(e);
     if (gesture.box && (gesture.panned || Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 5)) {
       selectBox(boxBounds({ ...gesture, endX: e.clientX, endY: e.clientY }));
       return;
@@ -1398,6 +1428,10 @@ const yardMotion = LawnMotion.createMotionPreference();
       const [u, v] = relative(e, board);
       const x = cam.x + u * cam.w, y = cam.y + v * cam.h;
       const i = foodAt(x, y);
+      if (running && tactics.source < 0 && watch.startAt(s, watch.hit(s, x, y, cam.z, !clean))) {
+        beginPursuit();
+        return;
+      }
       if (i >= 0 && tactics.order(s, i)) return;
       if (i >= 0) $('plus' + i).click();
     };
@@ -1599,10 +1633,22 @@ const yardMotion = LawnMotion.createMotionPreference();
   field.onload = () => (dirty = true);
   if (liveWorkers === drawAnts) window.tacticalMode = () => 'canvas';
   if (typeof nestTile !== 'undefined') nestTile.onload = () => (dirty = true);
+  function beginPursuit() {
+    awaken();
+    keys.clear();
+    move = null;
+    selected = -1;
+    route.reset();
+    worker = 0;
+    following = true;
+    followWorker(Math.max(0.65, cam.z));
+    cue('Tracking a red carrier · L to stop', 'mark');
+    dirty = true;
+  }
   if (fieldControls) {
     const shadow = document.createElement('button');
     shadow.id = 'shadow';
-    shadow.title = 'Send your free scout after a visible red carrier. Stops when contact is lost.';
+    shadow.title = 'L follows the nearest visible carrier. Right-click a carrier to pick one. Stops on lost contact.';
     shadow.setAttribute('aria-keyshortcuts', 'L');
     shadow.onclick = () => {
       if (!running) return;
@@ -1610,15 +1656,7 @@ const yardMotion = LawnMotion.createMotionPreference();
         watch.reset();
         cue('Stopped tracking', 'mark');
       } else if (watch.start(s)) {
-        awaken();
-        keys.clear();
-        move = null;
-        selected = -1;
-        route.reset();
-        worker = 0;
-        following = true;
-        followWorker(Math.max(0.65, cam.z));
-        cue('Tracking a red carrier · L to stop', 'mark');
+        beginPursuit();
       }
       dirty = true;
     };
