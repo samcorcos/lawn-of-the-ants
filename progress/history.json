@@ -505,5 +505,35 @@
     "title": "Record the cost of scouting, group controls and missing defense.",
     "pr": 24,
     "files": 1
+  },
+  {
+    "sha": "92a26ddda8de31936ba94e93ecce03efce3c8f70",
+    "time": 1797195051,
+    "title": "Track carriers, queue scouting and redirect groups in both backyard missions.",
+    "pr": 20,
+    "files": 13
+  },
+  {
+    "sha": "9d67443ce28194c5456c9cba0e43a14f0a77855d",
+    "time": 1797195201,
+    "title": "Shape worker eyes and waists from scan measurements and animate sensing.",
+    "pr": 18,
+    "files": 7,
+    "art": "Live workers use different eye and waist profiles. Compare more specimens. Both offline workers still look assembled at the leg joints.",
+    "graphics": "Antennae probe around visible neighbors. Six runs matched 77 checkpoints. Metal p95 was 18.6 ms at both desktop sizes. Test identification in shade with people."
+  },
+  {
+    "sha": "d943bf63d7f7fa07950d8c844adee2fa9b60799a",
+    "time": 1797195302,
+    "title": "Restore a skirmish separately from the campaign, even during a transfer.",
+    "pr": 26,
+    "files": 10
+  },
+  {
+    "sha": "0ba8b8e92429063e3c8ab9ffafeab173bd434b08",
+    "time": 1797195379,
+    "title": "Verify mission recovery and record two rejected defense proposals.",
+    "pr": 24,
+    "files": 1
   }
 ]
