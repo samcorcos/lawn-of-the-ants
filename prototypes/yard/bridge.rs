@@ -41,11 +41,20 @@ mod planter_checks;
 mod roaming_checks;
 
 #[cfg(skirmish)]
+mod first_sweep;
+#[cfg(skirmish)]
 mod skirmish_ai;
+
+// Match setup owns the style bit. The rival never receives a yard number.
+#[cfg(skirmish)]
+thread_local! {
+    static WIDE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 #[cfg(skirmish)]
 #[unsafe(no_mangle)]
 pub extern "C" fn reset_skirmish(seed: u32) {
+    WIDE.set(first_sweep::wide(seed));
     GAME.with_borrow_mut(|(w, _)| *w = World::skirmish(seed));
 }
 
@@ -56,7 +65,7 @@ pub extern "C" fn reset_skirmish(seed: u32) {
 pub extern "C" fn step_skirmish(x: i32, y: i32, action: u32) {
     GAME.with_borrow_mut(|(w, _)| {
         let other = if w.elapsed_ticks().is_multiple_of(15) {
-            skirmish_ai::decide(&w.view(1), w.elapsed_ticks())
+            first_sweep::decide(&w.view(1), w.elapsed_ticks(), WIDE.get())
         } else {
             (-1, -1, 0)
         };

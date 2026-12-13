@@ -29,17 +29,21 @@ Both builds write the same file. With the [campaign build](https://github.com/sa
 4. **Redirect a trail.** Click a working ant between patches or press **Q** to cycle staffed trails. The rings identify the crew. Click another patch or its name to transfer assignments. **X** recalls the selected crew. **Esc** cancels outstanding changes. A direct **+** or **−** also interrupts. Already issued orders stand and loaded workers finish their trips.
 5. **Grow or expand.** **B** commits 8 sugar, 6 protein and a nurse for 12 seconds. Two more workers increase upkeep. A daughter can shorten return trips. The march ties up three workers and costs 10 sugar and 4 protein. Keep 6 sugar in reserve. Inspect discovered sites with **1** and **2** and use the founding button to depart. Lose the race to the site and the provisions are gone. Both entrances share supplies. You can win from home.
 
+**Plan a scouting route.** Hold **Shift** while clicking open ground for up to eight waiting stops. The numbered route can cross fog. Queuing a stop reveals nothing about it. The scout finishes its current trip first. Each stop behaves like a click at the time it is issued. If you have since discovered food there, the scout may collect it and return before continuing. Shift-clicking known food still assigns a worker.
+
+Take over with WASD or an ordinary scout click. **Esc** cancels a crew operation first if one is active, then clears waiting stops. It leaves an issued trip intact. You can queue while paused. Clean view hides the line without cancelling the route.
+
 Drag or use arrows to pan, scroll to zoom, **F** to follow the scout, **H** for home and **G** for the caravan or daughter. **V** toggles Clean view. It hides trails, chevrons, labels and field text while keeping the controls, selection rings and a marker for distant scout orders. **Space** pauses for orders. Use the speed button for ½×, 1× or 2×. Moving the camera never reveals hidden stock.
 
 ## First contact
 
 Press **R** or click **Locate** to look at a report. An observed caravan or a contested work site takes priority. Otherwise look for a loaded red ant. Follow it with **WASD** to see which entrance it uses. The map remembers a discovered home. At that entrance the report counts visible surface ants within 180 pixels. “Heading out” counts outward-facing travelers. It cannot tell you their orders, reserves or destination. After losing sight, Locate points at the last observation for 15 game seconds. The contact stays put and the count disappears. **F** returns to the scout.
 
-The standalone skirmish now excludes underground nurses from both seats’ sightings and patch pressure. Run the studies with `--cfg skirmish` for this observation rule. Normal campaign observations and recordings use the previous rules. The opposing entrance is in the same place every game. Seeing an enemy still cannot threaten your workers directly.
+The standalone skirmish now excludes underground nurses from both seats’ sightings and patch pressure. Run the studies with `--cfg skirmish` for this observation rule. Normal campaign observations and recordings use the previous rules. The campaign keeps fixed entrances. Numbered skirmishes vary both home rows. Seeing an enemy still cannot threaten your workers directly.
 
 Look for coral brackets on a visible red. **Carrier** means it has a load. Once sight is lost, a dotted circle shows the last observed position and age for up to 15 seconds. The marker stays put and loses the cargo label immediately. Use **V** for an unobstructed view. Close waypoints no longer cover the scout.
 
-The [crossing proposal](https://github.com/samcorcos/lawn-of-the-ants/issues/71) failed independent design review. In the [convoy study](convoy_sight.md), watching for the rival caravan changed settlement outcomes but never changed who won. [Holding a food queue](https://github.com/samcorcos/lawn-of-the-ants/issues/72) is a separate question under review. No defense order is available here.
+The [crossing proposal](https://github.com/samcorcos/lawn-of-the-ants/issues/71) failed independent design review. In the [convoy study](convoy_sight.md), watching for the rival caravan changed settlement outcomes but never changed who won. [Holding a food queue](https://github.com/samcorcos/lawn-of-the-ants/issues/72) also failed review because competing groups rarely overlap there. [Leading a group](https://github.com/samcorcos/lawn-of-the-ants/issues/75) is a design question. No defense order is available here.
 
 ## What to test
 
@@ -53,7 +57,9 @@ Skirmish layout v2 starts the colonies on opposite sides, each independently nor
 
 [The layout](roaming.rs) keeps starting food identical across the four possible home placements for a given seed. The displayed yard number reproduces the entire layout. This is offline fog of war, with no protection against looking up a known seed. Campaign maps, Yard 8 and pre-v2 reports use the original layouts.
 
-The [scouting study](roaming_study.md) found that the current AI gives away its flank at eight seconds on every tested map. Reading that clue saved about six seconds on opposite rows. Finding the entrance has yet to prove strategically useful. The high share of simultaneous victories on opposite rows also needs investigation.
+The [original roaming scout](roaming_study.md) gave away its flank at eight seconds on every tested map. In the [v2 economic comparison](roaming_value.md), settling away from the sighting helped against fixed planter choices, but staying home did better.
+
+**Skirmish rival v3** sometimes searches the outer edge first. A central sighting is still meaningful. An empty center at eight seconds gives little information. Keep scouting or return to the food. The [opening study](roaming_opening.md) found 768 correct guesses in 1,024 starts after a central check, versus 494 for guessing the home row blindly. The rival moved differently. Evidence for stronger play or fewer simultaneous victories remains weak. Retry repeats both the map and the opening. Yard 8 retains the original route.
 
 ## How it works
 
@@ -77,7 +83,7 @@ do
 done
 target/skirmish/skirmish_study > target/skirmish/held.csv
 target/skirmish/skirmish_sparse
-node --test skirmish_steer.test.cjs skirmish_scout.test.cjs
+node --test skirmish_steer.test.cjs skirmish_scout.test.cjs waypoints.test.cjs
 node skirmish_contact.test.cjs
 node skirmish.test-browser.cjs
 node skirmish_win.cjs
@@ -88,6 +94,7 @@ To compare clean and marked views in WebGL 2 and Canvas, run the visual suite af
 ```sh
 python3 build.py --swarm ../../crates/grass/tactical/swarm.js
 node skirmish_visual.test-browser.cjs
+node waypoints.test-browser.cjs
 ```
 
 To preview the entrance, use Blender and Grass’s `tactical/nests.py` in the adjacent source tree. Omit `-- --preview` only to replace `skirmish_nest.png`. See [yard provenance](README.md#provenance) for the backdrop and asset terms.

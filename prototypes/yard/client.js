@@ -74,6 +74,7 @@ const yardMotion = LawnMotion.createMotionPreference();
     document.body.classList.add('campaignOrders');
     $('command').hidden = false;
   }
+  const route = skirmish ? new ScoutPath() : null;
   const tactics = skirmish || run ? new FieldOrders({
     name, known: () => known, wake: awaken,
     cue(...args) {
@@ -223,6 +224,7 @@ const yardMotion = LawnMotion.createMotionPreference();
   }
   function reset(n) {
     tactics?.reset();
+    route?.reset();
     plan?.reset();
     seed = n;
     if (skirmish) {
@@ -473,6 +475,7 @@ const yardMotion = LawnMotion.createMotionPreference();
       'Field guide   /   Exploration',
       (tactics
         ? '<p><b>Win the yard.</b> Raise three broods and stock ' + s[5] + ' sugar and ' + s[6] + ' protein before red. WASD skirts known food. Click a patch to collect it. Your scout carries a load home before accepting the next trip.</p>' +
+          (route ? '<p><b>Plan a search.</b> Shift-click open ground to queue up to eight stops. The scout finishes its trip first. Shift-click food sends a worker instead. Take over with WASD or click a new destination. Esc cancels a crew order first, then clears waiting stops.</p>' : '') +
           '<p><b>Move a crew.</b> Click a working ant or press Q to cycle staffed trails. Click a different food source or its name. X recalls the selected crew. Escape cancels remaining changes. Workers finish their trips. One assignment moves every half second. Right-click food to add one worker.</p>' +
           '<p><b>Watch red.</b> Chevrons show facing. A double mark means a rival is near stocked food on a trail you are using. Press R to inspect a sighting for up to 15 seconds. Trail a carrier to an entrance. Counts at the red nest cover only nearby ants in sight.</p>' +
           '<p><b>Clean view.</b> Press V to hide routes, labels and chevrons. A pale ring marks your destination. Press V again to restore the overlays.</p>'
@@ -663,6 +666,7 @@ const yardMotion = LawnMotion.createMotionPreference();
   function steer(x, y, i = -1) {
     if (!running) return;
     awaken();
+    route?.reset();
     selected = i;
     move = [Math.round(x), Math.round(y)];
     dirty = true;
@@ -720,6 +724,9 @@ const yardMotion = LawnMotion.createMotionPreference();
       } else if (move) {
         [x, y] = move;
         move = null;
+      } else if (route) {
+        const leg = route.next(s);
+        if (leg) [x, y] = leg;
       }
     }
     // WebAssembly coerces coordinates to i32. Log exactly those integers.
@@ -939,7 +946,7 @@ const yardMotion = LawnMotion.createMotionPreference();
       $('plus' + i).disabled = (!s[r + 2] && s[r + 10] !== 0) || s[r + 5] >= crew;
     }
     crewUI?.render(s);
-    tactics?.update(s);
+    tactics?.update(s, route?.length);
     const contest = known.find((i) => liveContest(s, sites[i]));
     const report = tactics?.report(s);
     const alert = planter && s[565]
@@ -957,7 +964,8 @@ const yardMotion = LawnMotion.createMotionPreference();
         : 'Click a name to locate. Shift-click food or use + to send a worker. ↗ sends your scout.',
     );
     let hint = waiting
-      ? tactics ? 'WASD to scout · Click clover to lead a food run' : 'Click clover or explore the dark to begin'
+      ? route ? 'WASD to scout · Shift-click ground to plan a search'
+        : tactics ? 'WASD to scout · Click clover to lead a food run' : 'Click clover or explore the dark to begin'
       : !s[3]
         ? 'Starving · Get sugar home within ' + Math.ceil(s[11]) + 's'
         : s[0] < until
@@ -1056,6 +1064,7 @@ const yardMotion = LawnMotion.createMotionPreference();
         g.restore();
       }
     }
+    if (!clean) route?.draw(g, s, cam, move);
     if (tactics && !clean) drawSighting(g, tactics.report(s), cam);
     tactics?.draw(g, s, cam);
     if (following && worker && board.clientWidth) drawWorkerLock();
@@ -1127,6 +1136,14 @@ const yardMotion = LawnMotion.createMotionPreference();
         const crew = tactics.hit(s, x, y, cam.z);
         if (crew >= 0) return tactics.pick(s, crew);
       }
+    }
+    if (i < 0 && e.shiftKey && route && running) {
+      if (route.append(x, y)) {
+        awaken();
+        soundscape.cue('mark');
+      } else cue('Route full · Up to eight waiting waypoints', 'warning');
+      dirty = true;
+      return;
     }
     if (i >= 0 && e.shiftKey) {
       if (!$('plus' + i).disabled) {
@@ -1289,6 +1306,7 @@ const yardMotion = LawnMotion.createMotionPreference();
       if (e.repeat && !keys.has(key)) return;
       keys.add(key);
       if (key.length === 1) {
+        route?.reset();
         worker = 0;
         following = true;
         awaken();
@@ -1301,6 +1319,11 @@ const yardMotion = LawnMotion.createMotionPreference();
       else if (tactics && key === 'q') $('pickCrew').click();
       else if (tactics && key === 'x') tactics.order(s, -1);
       else if (tactics && key === 'escape' && tactics.cancel()) dirty = true;
+      else if (key === 'escape' && route?.length) {
+        route.reset();
+        cue('Waypoints cleared · Current trip continues', 'mark');
+        dirty = true;
+      }
       else if (key === 'b') $('brood').click();
       else if (key === 'f') $('follow').click();
       else if (key === 'm' && $('liveMap') && e.target.tagName !== 'SELECT') $('liveMap').click();

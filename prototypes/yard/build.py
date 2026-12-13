@@ -64,5 +64,6 @@ if swarm is not None:
     tactical = standard.replace("/*GAME*/", controls + "\n;\n" + code)
     (out / "yard-tactical.html").write_text(tactical)
     print(out / "yard-tactical.html")
-(out / "skirmish.html").write_text(source.replace("/*GAME*/", controls + "\n;\n" + code))
+path_orders = (root / "waypoints.js").read_text()
+(out / "skirmish.html").write_text(source.replace("/*GAME*/", "\n;\n".join([controls, path_orders, code])))
 print(out / "skirmish.html")

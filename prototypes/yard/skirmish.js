@@ -180,7 +180,7 @@ class FieldOrders {
     else if (!b.left) this.batch = null;
     return 17 + b.from;
   }
-  update(s) {
+  update(s, waiting = 0) {
     const id = this.source;
     if (id >= 0 && !s[45 + id * 16]) this.source = -1;
     const b = this.batch;
@@ -188,7 +188,9 @@ class FieldOrders {
       ? this.name(id) + ' × ' + s[45 + id * 16] + ' · Click another food source to move crew · Esc cancels'
       : b
         ? this.name(b.from) + ' → ' + (b.to < 0 ? 'Nest' : this.name(b.to)) + ' · Esc cancels'
-        : 'Click a worker to select its trail · Right-click food to send one worker';
+        : waiting
+          ? waiting + (waiting === 1 ? ' waypoint' : ' waypoints') + ' queued · Esc clears the route · WASD takes over'
+          : 'Click a worker to select its trail · Right-click food to send one worker';
     const el = document.getElementById('orderNote');
     if (el.textContent !== note) el.textContent = note;
     document.getElementById('pickCrew').setAttribute('aria-pressed', String(this.source >= 0));

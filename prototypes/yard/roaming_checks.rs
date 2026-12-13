@@ -110,3 +110,31 @@ fn yard_eight_keeps_the_expedition_opening_for_both_seats() {
         old.step_pair(orders[0], orders[1]);
     }
 }
+
+#[test]
+fn alternating_yards_and_retry_reset_the_actual_rival_opening() {
+    use crate::{GAME, first_sweep, reset_skirmish, step_skirmish};
+    let find = |style| (0..64).find(|&n| first_sweep::wide(n) == style).unwrap();
+    let (outer, direct) = (find(true), find(false));
+    for seed in [outer, direct, outer, 7] {
+        let mut expected = World::skirmish(seed);
+        reset_skirmish(seed);
+        for tick in 0..375 {
+            let left = if tick == 0 { (1800, 1200, 0) } else { WAIT };
+            let right = if tick % 15 == 0 {
+                first_sweep::decide(&expected.view(1), tick, seed == outer)
+            } else {
+                WAIT
+            };
+            expected.step_pair(left, right);
+            step_skirmish(left.0, left.1, left.2);
+            if tick == 0 || tick % 30 == 29 {
+                GAME.with_borrow(|(actual, _)| {
+                    for seat in 0..2 {
+                        same(&expected.view(seat), &actual.view(seat));
+                    }
+                });
+            }
+        }
+    }
+}
