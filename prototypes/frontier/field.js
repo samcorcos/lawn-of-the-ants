@@ -75,7 +75,7 @@ function makeField(canvas, mini) {
     g.fillText(label, left + w / 2, top + h / 2);
     g.restore();
   }
-  function paint(s, cam, selected, pending, drag) {
+  function paint(s, cam, selected, pending, drag, memory) {
     const w = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2));
     if (w !== canvas.width) {
       canvas.width = w;
@@ -134,6 +134,13 @@ function makeField(canvas, mini) {
       arc(p.x, p.y, r, color, 2 / z);
       if (p.ticks) arc(p.x, p.y, r + 5 / z, mint, 5 / z, p.ticks / 360);
     });
+    if (memory) {
+      // A report marks the shelter, never a presumed current ant position.
+      g.save();
+      g.setLineDash([6 / z, 5 / z]);
+      arc(...memory, Math.max(70, 32 / z) + 11 / z, coral, 3 / z);
+      g.restore();
+    }
     actors(g, s, cam);
     bodies.length = 0;
     for (const p of [...actors.centers(), ...actors.enemyCenters()]) {
@@ -184,7 +191,7 @@ function makeField(canvas, mini) {
       g.fill();
       g.stroke();
     }
-    radar(mini, s, cam, selected);
+    radar(mini, s, cam, selected, memory);
   }
   paint.hit = (x, y, z) =>
     tags.find((t) => x * z >= t.x && x * z <= t.x + t.w && y * z >= t.y && y * z <= t.y + t.h)?.hit;

@@ -56,6 +56,7 @@ async function check(browser, viewport, offset) {
     assert(!s.enemy.some(Boolean));
     assert(!s.patches[13], 'Protein known before scouting');
     assert(await control('plus13').isHidden());
+    assert.match(await control('order').innerText(), /Scout the middle/);
 
     const commands = [];
     while (s.result === null && s.tick < 2100) {
@@ -64,6 +65,7 @@ async function check(browser, viewport, offset) {
       else if (t === 60) await click('plus14');
       else if ([180, 240, 360].includes(t)) {
         assert(s.patches[13]?.stock > 0, 'Scout missed the larva');
+        if (t === 180) assert.match(await control('order').innerText(), /Protein spotted/);
         await click('plus13');
       } else if (t === 300) await scout(1850, -offset);
       else if (t === 720 || t === 780) {

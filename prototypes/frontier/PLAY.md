@@ -6,12 +6,12 @@ Can you read a rival's commitment in time to redirect workers without losing the
 
 Run `python3 play.py` here with stable Rust, the wasm32-unknown-unknown target, Python 3 and Git. The build reads local Git objects from the Yard (#20, 92a26dd and e27bae8) and Grass (#18, e20ac53) drafts. Fetch those branch histories first if missing. The full pins are in play.py. Open either generated HTML file directly in desktop Chrome. No server or network connection is needed to play.
 
-- **target/frontier.html** starts paused at the first sighting after 24 seconds of normal play. Check where red has gathered and who is still carrying food. Four fixed rivals share the opening field. Retry preserves the rival. New field rolls again.
-- **target/supply-run.html** starts at the nest on tuning map 1, with a roaming opponent. Discover protein, organize trails and decide when to leave them undefended. New field → From the nest varies the map and shelter spacing across the tuning set. Some fields may be unwinnable.
+- **target/frontier.html** starts paused at the first sighting after 24 seconds of normal play. Check where red has gathered and who is still carrying food. Six fixed rivals share the opening field. Retry preserves the rival. New field rolls again.
+- **target/supply-run.html** starts at the nest on tuning map 1, with a roaming opponent. Discover protein, organize trails and decide when to leave them undefended. New field → From the nest varies the map and shelter spacing across the tuning set. Every field has a scripted win. Fairness for a new player is untested.
 
 | Action | Controls |
 | --- | --- |
-| Scout, collect or inspect | S then click ground or food. F follows the scout. R returns to a recent sighting. |
+| Scout, collect or inspect | S then click ground or food. F follows the scout. R inspects a red sighting. A dashed ring marks a past shelter report for up to 15 seconds. |
 | Select a party | Toggle 1–6, click or drag a box. Shift adds to the selection. A selects all six. |
 | Send or recall | Click a shelter or its row. X recalls to forage. Loaded workers deliver first. |
 | Feed the colony | Use + or − on a trail. Right click a food patch to add a worker. Zero sugar for 20 seconds costs the match. |
@@ -28,7 +28,7 @@ Ask where the player first expected red to move next, what they changed in respo
 <details>
 <summary>Reproduction notes and spoilers</summary>
 
-For exact first-contact fixtures append ?rival=0, 1, 4 or 5 individually. Plans 4 and 5 change their opening commitment at tick 240, before the player takes over. No plan reads the player's future commands. The browser tests replay through the controls with a controlled frame clock.
+For exact first-contact fixtures use ?rival=0, 1, 4, 5, 6 or 7 individually. Plans 4 through 7 change their opening commitment at tick 240, before the player takes over. No plan reads the player's future commands. The browser tests replay through the controls with a controlled frame clock.
 
 On practice map 5 send workers 1–3 at tick 720 and 4–6 at 780. Pay in deployment order at 1320 and 1380.
 
@@ -38,7 +38,13 @@ On practice map 5 send workers 1–3 at tick 720 and 4–6 at 780. Pay in deploy
 | Five center | Center then South | 1740 |
 | Three north, two center | North then Center | 2400 |
 
-The other six combinations lose at those timings. **Counterexample** — a blind 4+2 split north and south, payments at 1080 and 1440 and a regroup north at 1800 beats all four presets. Three games finish before the regroup. The split rival wins if the last order is omitted. The earlier five-versus-six comparison also admits a simple four-order answer. This is why the result stays outside the campaign.
+The other six combinations lose at those timings. **Counterexample** — a blind 4+2 split north and south, payments at 1080 and 1440 and a regroup north at 1800 beats the original four presets. Three games finish before the regroup. The split rival wins if the last order is omitted. The earlier five-versus-six comparison also admits a simple four-order answer. This is why the result stays outside the campaign.
+
+### Can you tell which site is vulnerable?
+
+Two additional rivals split six workers between North and Center. With two north and four center, sending the first trio north and the second south wins at tick 1740. With four north and two center, send the first trio to Center. Choosing the stronger garrison instead loses both games at 2160. The two player views at handoff match except for visible enemies. The test changes only the first destination. Other timetables and site combinations remain open.
+
+The old 4+2 regroup loses against the four-worker North defense. Reversing the destination defeats that rival and loses against its counterpart. A single blind North and Center response can still defeat both new rivals while losing to all four original openings. See [reinforcement.test.cjs](reinforcement.test.cjs). No general need for scouting follows from this comparison.
 
 ### From the nest on map 1
 
@@ -58,6 +64,7 @@ Use seed 1, spacing 560, Mobile, fresh start. Press M for the whole field. At ½
 
 The red pair returns and briefly stalls South. Both broods finish by 4:04 with 15 sugar left. Splitting 2/4 or 4/2 or reversing which trio goes where loses against the same Mobile rival, even when each site is paid as soon as possible. Delaying deployment by one order still wins. Two orders late leaves South at 341/360 ticks when the rival wins.
 
+[The start checks](starts.test.cjs) replay a separate winning sequence for each of 32 tuning maps at three spacings against Mobile. Each was chosen after comparing 60 fixed-party variants. The 96 wins took 54–86 seconds. This shows a win is possible with valid player orders. It does not establish a universal strategy, human discoverability or map balance. The fixture is excluded from the playable files.
 
 </details>
 

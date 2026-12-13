@@ -75,4 +75,4 @@ replay(regroup, [
   [4, [1, 1800]],
   [5, [1, 2031]],
 ]);
-console.log('PASS · blind regroup beats all four presets on map 5');
+console.log('PASS · blind regroup beats the four original presets on map 5');

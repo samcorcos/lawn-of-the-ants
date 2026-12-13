@@ -1,13 +1,16 @@
 'use strict';
 // node contact-browser.cjs [path/to/frontier.html]
 // The visible shelter counters alone select the first pair. Play the other
-// two pairs on identical retries, using the same workers and payment times.
+// pairs on identical retries, using the same workers and payment times.
 const assert = require('node:assert/strict');
 const { resolve } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 const file = resolve(process.argv[2] || resolve(__dirname, 'target/frontier.html'));
-const replies = { '5,0,0': [0, 2], '0,5,0': [1, 2], '3,2,0': [0, 1] };
+const north = [0, 2],
+  center = [1, 2],
+  both = [0, 1];
+const replies = { '5,0,0': north, '0,5,0': center, '3,2,0': both, '2,4,0': north, '4,2,0': center };
 const names = ['North', 'Center', 'South'];
 
 async function check(browser, rival, expected, winTick) {
@@ -59,12 +62,14 @@ async function check(browser, rival, expected, winTick) {
   assert.equal(initial.tick, 720);
   const answer = await choose();
   assert.deepEqual(answer, expected);
-  assert.equal(initial.enemy.slice(1).filter(Boolean).length, 5);
+  assert.equal(initial.enemy.slice(1).filter(Boolean).length, rival >= 6 ? 6 : 5);
   await click('sound');
   assert.equal(await control('sound').getAttribute('aria-pressed'), 'true');
   assert.equal(await control('sound').innerText(), 'Unmute');
 
-  for (const pair of [answer, ...Object.values(replies).filter((p) => p !== answer)]) {
+  // In the mirrored two-site comparison change the first party only.
+  const options = rival >= 6 ? [north, center] : [north, center, both];
+  for (const pair of [answer, ...options.filter((p) => p !== answer)]) {
     const [first, second] = pair;
     if (pair !== answer) {
       await click('again');
@@ -128,6 +133,8 @@ async function check(browser, rival, expected, winTick) {
     await check(browser, 0, [0, 2], 1740);
     await check(browser, 4, [1, 2], 1740);
     await check(browser, 5, [0, 1], 2400);
+    await check(browser, 6, [0, 2], 1740);
+    await check(browser, 7, [1, 2], 1740);
   } finally {
     await browser.close();
   }

@@ -37,7 +37,7 @@ struct Session {
 
 impl Session {
     fn new(map: u32, d: i32, rival: i32, opening: i32) -> Self {
-        let preset = opening == 1 && matches!(rival, 0 | 1 | 4 | 5);
+        let preset = opening == 1 && matches!(rival, 0 | 1 | 4..=7);
         let plan = match rival {
             2 => Plan::Mobile,
             3 => Plan::Parked,
@@ -70,10 +70,18 @@ impl Session {
             for t in 0..HANDOFF {
                 // Before contact, some opponents commit to another shelter.
                 // This is a fixed choice, independent of the human's orders.
-                if t == 240 && matches!(rival, 4 | 5) {
+                if t == 240 && matches!(rival, 4..=7) {
                     s.rival = Policy::new(Plan::Fixed {
-                        parties: if rival == 4 { [5, 0, 0] } else { [2, 2, 2] },
-                        sites: if rival == 4 { [1, 0, 2] } else { [0, 1, 2] },
+                        parties: match rival {
+                            4 => [5, 0, 0],
+                            5 => [2, 2, 2],
+                            _ => [2, 4, 0],
+                        },
+                        sites: if matches!(rival, 4 | 7) {
+                            [1, 0, 2]
+                        } else {
+                            [0, 1, 2]
+                        },
                         provision_first: false,
                     });
                 }

@@ -36,7 +36,7 @@ document.addEventListener('keydown', sound.unlock, true);
 const arrows = new Set();
 const blocked = [false, false, false];
 const random = (n) => Math.floor(Math.random() * n);
-const contactPlans = [0, 1, 4, 5];
+const contactPlans = [0, 1, 4, 5, 6, 7];
 const rollContact = () => contactPlans[random(contactPlans.length)];
 function sighting() {
   const at = names.filter((_, i) => s.sites[i] && redNear(s, s.sites[i]));
@@ -71,12 +71,33 @@ function overview() {
 function locate() {
   if (lastSeen && s.tick - lastSeen.tick <= 450) look(...lastSeen.xy, Math.max(cam.z, 1.15));
 }
-function observe() {
+// Keep only an observed site, never a hidden heading, identity or current strength.
+function observe(alert = false) {
   const points = s.enemy.filter(Boolean);
-  if (points.length) {
-    const focus = s.sites.find((p) => p && redNear(s, p));
-    lastSeen = { xy: focus ? [focus.x, focus.y] : points[0], tick: s.tick };
+  if (!points.length) return;
+  const groups = s.sites.map((p) => (p ? redNear(s, p) : 0));
+  const strength = Math.max(...groups);
+  const site = strength ? groups.indexOf(strength) : -1;
+  const focus = s.sites[site];
+  const xy = focus ? [focus.x, focus.y] : points[0];
+  const newParty = strength >= 2 && (lastSeen?.site !== site || lastSeen?.strength < 2);
+  if (alert && (!lastSeen || s.tick - lastSeen.tick > 90 || newParty)) {
+    const left = follow && !drag ? clamp(s.scout[0] - cam.w / 2, 0, 3600 - cam.w) : cam.x;
+    sound.play('sighting', (2 * (xy[0] - left)) / cam.w - 1);
   }
+  lastSeen = { xy, tick: s.tick, site, strength };
+}
+function reportText(age) {
+  const seconds = Math.ceil(age / 30) + 's ago';
+  const { site, strength } = lastSeen;
+  if (site < 0) return age ? 'Last seen ' + seconds : s.enemy.filter(Boolean).length + ' red in sight';
+  if (age) return names[site] + ' · ' + strength + ' seen ' + seconds;
+  return strength + (strength === 1 ? ' worker' : ' workers') + ' near ' + names[site];
+}
+function pastContact() {
+  if (!lastSeen || lastSeen.site < 0) return null;
+  const age = s.tick - lastSeen.tick;
+  return age > 0 && age <= 450 ? lastSeen.xy : null;
 }
 function start(args) {
   for (const modal of document.querySelectorAll('dialog[open]')) modal.close();
@@ -197,10 +218,7 @@ function advance() {
     if (p?.ticks === 360 && previous.sites[i]?.ticks !== 360) sound.play('hatch', 0);
     blocked[i] = held;
   });
-  if ((!lastSeen || s.tick - lastSeen.tick > 90) && s.enemy.some(Boolean)) {
-    sound.play('sighting', s.enemy.find(Boolean)[0] / 1800 - 1);
-  }
-  observe();
+  observe(true);
   if (s.result !== null) {
     paused = true;
     pending = null;
@@ -266,6 +284,20 @@ function setup() {
         );
       };
   }
+}
+function fieldHint() {
+  if (selected) return 'Click a shelter to send your party or X to recall.';
+  if (s.returning) return 'Your scout is delivering food.';
+  if (!startArgs[3] && !s.sites.some((p) => p?.paid) && s.food[1] < 6) {
+    const protein = s.patches.filter((p) => p && p.kind >= 2 && p.stock);
+    if (!protein.length)
+      return s.sites[1]
+        ? 'No protein here yet. Scout along the clearing toward either edge.'
+        : 'Scout the middle for shelters. Look for flies or larvae for protein.';
+    if (!protein.some((p) => p.target))
+      return 'Protein spotted. Use + beside a fly or larva to start a trail.';
+  }
+  return 'Click ground to scout or select workers to deploy.';
 }
 function update() {
   const ended = s.result !== null;
@@ -377,31 +409,20 @@ function update() {
   text('routes', total + ' assigned');
   const age = lastSeen ? s.tick - lastSeen.tick : Infinity;
   $('report').hidden = age > 450;
-  if (age <= 450)
-    text(
-      'report',
-      age
-        ? 'Last seen ' + Math.ceil(age / 30) + 's ago  ·  R'
-        : s.enemy.filter(Boolean).length + ' red in sight  ·  R',
-    );
+  if (age <= 450) text('report', reportText(age) + ' · R');
   const cooldown = (60 - (s.tick % 60)) % 60;
   text(
     'orderHead',
     ended ? 'Finished' : !cooldown ? 'Order ready' : 'In ' + (cooldown / 30).toFixed(1) + 's',
   );
   $('pulse').style.width = 100 - cooldown / 0.6 + '%';
-  const hint = selected
-    ? 'Click a shelter to send your party or X to recall.'
-    : s.returning
-      ? 'Your scout is delivering food.'
-      : 'Click ground to scout or select workers to deploy.';
   text(
     'order',
     pending
       ? 'Queued · ' + pending.label
       : lastCommand && s.tick - lastCommand.at < 55 && !selected
         ? 'Sent · ' + lastCommand.label
-        : hint,
+        : fieldHint(),
   );
   $('cancel').hidden = !pending;
   text(
@@ -429,7 +450,7 @@ function update() {
 }
 function render() {
   if (follow && !drag) center(...s.scout);
-  paint(s, cam, selected, pending, drag);
+  paint(s, cam, selected, pending, drag, pastContact());
   update();
   dirty = false;
 }

@@ -1,6 +1,5 @@
-// All coordinates come from this frame's public view. No remembered rival
-// positions or markers for shelters the scout has not discovered yet.
-function radar(canvas, s, cam, selected) {
+// Public observations only. A dashed ring records an earlier site report.
+function radar(canvas, s, cam, selected, memory) {
   const g = canvas.getContext('2d');
   const ink = '#0a201d',
     mint = '#a6e8ca',
@@ -156,6 +155,13 @@ function radar(canvas, s, cam, selected) {
       g.stroke();
     }
   });
+
+  if (memory) {
+    g.save();
+    g.setLineDash([5, 4]);
+    dot(memory[0] / 10, memory[1] / 10, 17, null, coral, 3);
+    g.restore();
+  }
 
   // Pack only identical live positions. Move badges clear of a shelter
   // label without inferring a particular ant's route or identity.
