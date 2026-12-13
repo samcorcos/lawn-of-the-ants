@@ -8,6 +8,20 @@ const yardMotion = LawnMotion.createMotionPreference();
   const practice = !run && document.documentElement.hasAttribute('data-crews');
   const skirmish = !run && document.documentElement.hasAttribute('data-skirmish');
   const match = skirmish && window.yardMatch;
+  // The HUD, shared links and menu all use one-based numbers. Only the
+  // skirmish rolls a new layout. Yard 8 is the original practice race.
+  function freshSeed(previous) {
+    const draw = new Uint32Array(1);
+    let n;
+    do {
+      n = crypto.getRandomValues(draw)[0] % 999999;
+    } while (n === 7 || n === previous);
+    return n;
+  }
+  function skirmishSeed() {
+    const yard = match ? match.yard : new URLSearchParams(location.search).get('yard');
+    return /^[1-9][0-9]{0,5}$/.test(yard) ? Number(yard) - 1 : freshSeed(match?.seed);
+  }
   const backToCampaign = match ? [['Back to campaign', match.exit, 'exitMatch']] : [];
   const victoryKey = skirmish ? 'yard-skirmish-wins-1' : practice ? 'yard-crew-wins-1' : planter ? 'yard-planter-wins-1' : 'yard-wins-1';
   const planters = [576, 584];
@@ -31,7 +45,7 @@ const yardMotion = LawnMotion.createMotionPreference();
   };
   const read = () => surfaceView(rawSnapshot());
   let s = read(),
-    seed = /^\d{1,6}$/.test(querySeed) ? Number(querySeed) : 7,
+    seed = skirmish ? skirmishSeed() : /^\d{1,6}$/.test(querySeed) ? Number(querySeed) : 7,
     known = [],
     keys = new Set(),
     orders = [],
@@ -184,6 +198,24 @@ const yardMotion = LawnMotion.createMotionPreference();
     }
     if (!dlg.open) dlg.showModal();
   }
+  function newYard(label) {
+    return skirmish
+      ? [label, () => start(freshSeed(seed)), 'freshYard']
+      : [label, () => brief(seed + 1)];
+  }
+  function chooseYard() {
+    const form = document.createElement('form');
+    form.id = 'chooseYard';
+    form.innerHTML =
+      '<label for="yardNumber">Yard number</label>' +
+      '<input id="yardNumber" required pattern="[1-9][0-9]{0,5}" placeholder="1–999999" title="Enter a yard from 1 to 999999">' +
+      '<button type="submit">Play yard</button>';
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      start(Number($('yardNumber').value) - 1);
+    };
+    $('copy').append(form);
+  }
   function close() {
     last = performance.now();
     dlg.close();
@@ -193,7 +225,10 @@ const yardMotion = LawnMotion.createMotionPreference();
     tactics?.reset();
     plan?.reset();
     seed = n;
-    if (planter) wasm.reset_planter(seed);
+    if (skirmish) {
+      if (match) match.seed = seed;
+      wasm.reset_skirmish(seed);
+    } else if (planter) wasm.reset_planter(seed);
     else wasm.reset(seed);
     s = read();
     selected = -1;
@@ -543,10 +578,11 @@ const yardMotion = LawnMotion.createMotionPreference();
         '</p>',
       [
         ['Replay this yard', () => start(seed)],
-        ['New yard →', () => brief(seed + 1)],
+        newYard('New yard →'),
         ...backToCampaign,
       ],
     );
+    if (skirmish) chooseYard();
     if (plan) {
       const cost = document.createElement('p');
       cost.className = 'note';
@@ -1213,17 +1249,19 @@ const yardMotion = LawnMotion.createMotionPreference();
   };
   $('guide').onclick = () => guide();
   $('reset').onclick = () => start(seed);
-  $('new').onclick = () =>
+  $('new').onclick = () => {
     show(
       match ? 'Leave this skirmish?' : 'Start a fresh yard?',
-      'New expedition',
+      skirmish ? 'Yard ' + (seed + 1) : 'New expedition',
       '<p>The current race will end. Food and landmarks on your field map will be forgotten.</p>',
       [
         ['Keep exploring', close],
-        ['New yard', () => brief(seed + 1)],
+        newYard('New yard'),
         ...backToCampaign,
       ],
     );
+    if (skirmish) chooseYard();
+  };
   $('sound').onclick = () => {
     muted = !muted;
     applySound(true);

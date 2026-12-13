@@ -43,6 +43,7 @@ async function play(browser, file, reduce) {
   const [name, query = ''] = file.split('?');
   const url = pathToFileURL(resolve(__dirname, 'target', name));
   url.search = query;
+  if (name.startsWith('skirmish')) url.searchParams.set('yard', '8');
   await page.goto(url.href);
   const prefers = (value) =>
     page.waitForFunction((v) => document.documentElement.dataset.reducedMotion === String(v), value, {

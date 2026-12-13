@@ -114,6 +114,7 @@ async function race(browser, { canvas = false, snapshot, capture } = {}) {
   };
   const file = process.argv[2] || resolve(__dirname, 'target/skirmish.html');
   const url = pathToFileURL(file);
+  url.searchParams.set('yard', '8');
   if (canvas) url.searchParams.set('canvas', '1');
   await page.goto(url.href);
   assert(await control('dialog').isHidden(), 'Skirmish should open directly on the yard');

@@ -36,8 +36,18 @@ pub extern "C" fn reset_planter(seed: u32) {
 #[cfg(test)]
 mod planter_checks;
 
+#[cfg(all(test, skirmish))]
+#[path = "roaming_checks.rs"]
+mod roaming_checks;
+
 #[cfg(skirmish)]
 mod skirmish_ai;
+
+#[cfg(skirmish)]
+#[unsafe(no_mangle)]
+pub extern "C" fn reset_skirmish(seed: u32) {
+    GAME.with_borrow_mut(|(w, _)| *w = World::skirmish(seed));
+}
 
 // Only the offline skirmish calls this export. Read the clock from the
 // simulation, so pausing or changing speed cannot grant extra decisions.

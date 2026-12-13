@@ -376,9 +376,11 @@ impl World {
     }
 
     pub fn new(seed: u32) -> Self {
-        let sites = layout::sites(seed);
+        Self::from_layout(seed, layout::NESTS, layout::sites(seed))
+    }
+    fn from_layout(seed: u32, nests: [(i32, i32); 2], sites: [Site; SLOTS]) -> Self {
         let mut w = Self {
-            sides: layout::NESTS.map(|(x, y)| Colony::new(Point::px(x, y))),
+            sides: nests.map(|(x, y)| Colony::new(Point::px(x, y))),
             stock: sites.map(|s| s.stock),
             sites,
             open: [0; SLOTS],
@@ -389,9 +391,10 @@ impl World {
         w
     }
     fn observe(&mut self) {
+        let homes = self.sides.each_ref().map(|s| pixels(s.nest));
         for (seat, s) in self.sides.iter_mut().enumerate() {
             s.fog.begin();
-            let (hx, hy) = layout::NESTS[seat];
+            let (hx, hy) = homes[seat];
             s.fog.reveal(hx, hy, 375);
             for (id, a) in s.ants[..s.n].iter().enumerate() {
                 if id != 0 && (a.state == 0 || a.state == 3) {
@@ -407,7 +410,7 @@ impl World {
             self.survey()
         }
         for (seat, s) in self.sides.iter_mut().enumerate() {
-            let (rx, ry) = layout::NESTS[1 - seat];
+            let (rx, ry) = homes[1 - seat];
             s.seen_nest |= s.fog.visible(rx, ry);
             for (i, site) in self.sites.iter().enumerate() {
                 if s.fog.visible(site.x, site.y) {

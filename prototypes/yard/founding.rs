@@ -47,6 +47,9 @@ impl Frontier {
             1 => 0,
             _ => 90,
         };
+        Self::with_offset(dx, home, relay)
+    }
+    fn with_offset(dx: i32, home: Point, relay: bool) -> Self {
         Self {
             sites: [Point::px(1800 + dx, 840), Point::px(1800 - dx, 1560)],
             visits: [Visit::default(); 2],
@@ -265,6 +268,34 @@ impl Colony {
 }
 
 impl World {
+    /// Skirmish layout v2. Yard 8 remains the original fixed practice race.
+    /// The campaign and all existing expedition recordings still use v1.
+    #[cfg(skirmish)]
+    #[allow(dead_code)]
+    pub fn skirmish(seed: u32) -> Self {
+        if seed == 7 {
+            return Self::expedition(seed);
+        }
+        Self::roaming_yard(seed, layout::roaming::generate(seed))
+    }
+
+    #[cfg(all(test, skirmish))]
+    #[allow(dead_code)]
+    pub fn placed_skirmish(seed: u32, south: [bool; 2]) -> Self {
+        Self::roaming_yard(seed, layout::roaming::placed(seed, south))
+    }
+
+    #[cfg(skirmish)]
+    fn roaming_yard(seed: u32, (nests, sites): ([(i32, i32); 2], [Site; SLOTS])) -> Self {
+        let mut world = Self::from_layout(seed, nests, sites);
+        // Both planters on the midline. The two home rows can coincide.
+        for c in &mut world.sides {
+            c.frontier = Some(Frontier::with_offset(0, c.nest, false));
+        }
+        world.observe();
+        world
+    }
+
     /// Yard 8 (seed 7) keeps the reference layout. New yards can put
     /// richer caches on the edges. No variant bit crosses the fog boundary.
     #[allow(dead_code)]

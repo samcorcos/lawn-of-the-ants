@@ -11,7 +11,7 @@ rustup target add wasm32-unknown-unknown
 python3 build.py
 ```
 
-Open `target/skirmish.html` in a desktop browser. Both sides wait for your first order. Yard 8 is seed 7. Retry repeats it. For the regular opponent and controls on the same terrain open `target/planters.html?planter=7`. The trial keeps its own local win count. It does not advance the campaign or record campaign replays.
+Open `target/skirmish.html` in a desktop browser. Both sides wait for your first order. A new race draws a numbered yard. **Retry** repeats it. **New yard** offers another layout or a number from 1 to 999999. Use `?yard=8` to replay the original fixed race (seed 7). For the regular opponent on that terrain open `target/planters.html?planter=7`. The trial keeps its own local win count. It does not advance the campaign or record campaign replays.
 
 For articulated workers, supply a local copy of [swarm.js from Grass #18](https://github.com/samcorcos/lawn-of-the-ants/blob/8adbb77/crates/grass/tactical/swarm.js) and rebuild.
 
@@ -46,6 +46,14 @@ The [crossing proposal](https://github.com/samcorcos/lawn-of-the-ants/issues/71)
 Try staying on a contested plum, then retry and move that crew to protein at the first double mark. Which food ran short? Which delivery was already committed? Ask whether the rival changed the decision before the result appeared. Repeat on a new yard and at half speed. A useful cue should sometimes justify staying. If the same opening always wins, or clicking faster alone decides the race, revisit the rule.
 
 The [matched study](skirmish_study.md) found 51 losses became wins and 39 wins became losses in 1,536 scripted comparisons for the reacting rival. At the first diversion the other seat saw both target and scout in only 432 of 868 cases. The [sparse orders study](skirmish_sparse.md) found a 19-command opening that beat the regular rival and lost to this one. A different expansion script still won with over half a minute unattended. Human readability and difficulty remain open.
+
+## Searching for red
+
+Skirmish layout v2 starts the colonies on opposite sides, each independently north or south. Try 27 and 29. A central sighting can tell you which flank to search. Following red means giving up time at the food. Your scout only records an entrance when it comes into view.
+
+[The layout](roaming.rs) keeps starting food identical across the four possible home placements for a given seed. The displayed yard number reproduces the entire layout. This is offline fog of war, with no protection against looking up a known seed. Campaign maps, Yard 8 and pre-v2 reports use the original layouts.
+
+The [scouting study](roaming_study.md) found that the current AI gives away its flank at eight seconds on every tested map. Reading that clue saved about six seconds on opposite rows. Finding the entrance has yet to prove strategically useful. The high share of simultaneous victories on opposite rows also needs investigation.
 
 ## How it works
 

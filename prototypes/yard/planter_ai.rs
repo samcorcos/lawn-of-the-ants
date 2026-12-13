@@ -7,6 +7,18 @@ use super::{Command, Point, distance};
 /// reveals it to both the worker allocator and the expedition planner.
 pub(super) fn frontier(s: &[f32], home: Point, dir: i32) -> Option<Command> {
     let x = 1800;
+    // A roaming home is off the middle row. Sweep the nearer end first,
+    // testing the actual target cell instead of reflecting about the nest.
+    if home.1 != 1200 {
+        for y in [900, 1500, 2100, 300] {
+            let target = if home.1 < 1200 { y } else { 2400 - y };
+            let cell = (target * 2 / 75) * 96 + x * 2 / 75;
+            if s[704 + cell as usize] == 0. {
+                return Some((x, target, 0));
+            }
+        }
+        return None;
+    }
     for y in [900, 1650, 2100, 300] {
         let local = (y * 2 / 75) * 96 + x * 2 / 75;
         let cell = if dir > 0 { local } else { 6143 - local };
@@ -202,6 +214,25 @@ mod tests {
         s[310] = 1.;
         assert!(cost(&s) < first);
         assert!(cost(&s) > 140);
+    }
+
+    #[test]
+    fn off_center_scout_checks_the_cell_it_actually_visits() {
+        for dir in [-1, 1] {
+            for y in [690, 1710] {
+                let home = (1800 - 1200 * dir, y);
+                let mut s = vec![0.; 6848];
+                for _ in 0..4 {
+                    let (u, v, _) = frontier(&s, home, dir).unwrap();
+                    assert_eq!(u, 1800);
+                    assert!((0..2400).contains(&v));
+                    let cell = 704 + (v * 2 / 75 * 96 + u * 2 / 75) as usize;
+                    assert_eq!(s[cell], 0.);
+                    s[cell] = 1.;
+                }
+                assert_eq!(frontier(&s, home, dir), None);
+            }
+        }
     }
 
     #[test]

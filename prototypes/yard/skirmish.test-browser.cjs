@@ -49,7 +49,9 @@ async function check(browser) {
       return Array.from(window.state());
     };
   });
-  await page.goto(pathToFileURL(file).href);
+  const url = pathToFileURL(file);
+  url.searchParams.set('yard', '8');
+  await page.goto(url.href);
   assert.deepEqual(errors, []);
   assert(!(await page.locator('dialog[open]').count()), 'Skirmish opened with a briefing');
   const advance = async (ms = 0) => {

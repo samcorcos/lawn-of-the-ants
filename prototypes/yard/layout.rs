@@ -1,4 +1,8 @@
 //! Paired food caches in a 3600 × 2400 backyard. Only the world sees this table.
+#[cfg(skirmish)]
+#[path = "roaming.rs"]
+pub(crate) mod roaming;
+
 pub const NESTS: [(i32, i32); 2] = [(600, 1200), (3000, 1200)];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

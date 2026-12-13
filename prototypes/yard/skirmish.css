@@ -338,3 +338,21 @@
     min-height: 210px;
   }
 }
+[data-skirmish] #chooseYard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-block: 14px;
+  border-block: 1px solid var(--line);
+  color: var(--mint);
+}
+[data-skirmish] #yardNumber {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  font: inherit;
+  background: #091a15;
+  border: 1px solid #94efd56b;
+  border-radius: 5px;
+  color: var(--cream);
+}
