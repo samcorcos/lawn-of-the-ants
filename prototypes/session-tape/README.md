@@ -1,45 +1,49 @@
 # Session Tape Codec Prototype
 
-Standalone Rust codec and deterministic two-seat recording fixtures for Issue #49, compatible with the `Order`, `Cmd`, `RULES`, and `Tape` layout in `prototypes/yard/session.rs` (`13937fc`) without requiring external dependencies or a live network connection.
+Standalone Rust codec and deterministic two-seat recording fixtures for Issue #49, matching the `Order`, `Cmd`, `RULES`, and `Tape` wire contract in `prototypes/yard/session.rs` (`13937fc`) without depending on the game engine, external crates, or a live network connection.
 
 ## Files
 
-- `codec.rs`: Binary encoder, atomic decoder/validator, and bounded `Tape` / `Order` types (`edition = 2024`, Rust `std` only).
-- `fixtures.rs`: Deterministic two-seat recordings (`two_seat_yard_skirmish`, `all_quiet_match`, `zero_tick_match`, `golden_two_seat_tape`, and `golden_two_seat_bytes`).
-- `lib.rs`: Module root and unit tests covering round-trip equality, wire compatibility, and atomic error rejection.
+- `codec.rs`: Two-stage wire container parser (`ParsedTape::parse`) and authoritative `yard-session-v1` validator/codec (`Tape`, `Order`, `StepOutcome`), plus atomic replay helpers (`decode_and_apply`, `decode_and_replay_checked`).
+- `fixtures.rs`: Host-admissible `seed = 7` two-seat recordings (`two_seat_yard_skirmish`, `all_quiet_match`, `zero_tick_match`, `max_duration_match`, `golden_two_seat_tape`, `golden_two_seat_bytes`) and a separate `invalid` module for quarantined invalid wire fixtures.
+- `lib.rs`: Module root and unit tests covering wire compatibility, structural vs. authoritative separation, 7,200 vs. 7,201 tick bounds, early terminal state handling, and atomic rejection.
 
-## Wire Layout (`yard-session-v1`)
+## Structural Parsing vs. Authoritative Validation
 
-Header (`37` bytes for `"yard-session-v1"`, all integers little-endian):
+The codec explicitly separates version-agnostic wire framing from `yard-session-v1` ruleset validation while keeping zero dependency on `World`:
 
-1. `magic`: 8 bytes (`b"LOTATAPE"`)
-2. `rules_len`: `u16` (`<= 64`)
-3. `rules`: UTF-8 bytes (must equal `"yard-session-v1"`)
-4. `seed`: `u32`
-5. `terminal_tick`: `u32` (total committed frame count `frames.len()`, preserving leading, interior, and trailing quiet ticks)
-6. `command_count`: `u32` (number of non-wait `Order` records)
+1. **Structural Wire Parsing (`ParsedTape::parse`)**:
+   - Checks `MAGIC` (`b"LOTATAPE"`), `rules_len <= MAX_RULES_LEN` (`64`), `MAX_INPUT_BYTES`, `MAX_WIRE_FRAMES` (`65_536`), `MAX_WIRE_COMMANDS` (`131_072`), `command_count <= 2 * terminal_tick`, and exact byte length (`Truncated` vs. `ExcessLength`).
+   - Validates container record invariants (`seat` in `0..=1`, `tick < terminal_tick`, canonical `(tick, seat)` ordering, and per-seat sequence uniqueness) before allocating `records`.
+   - Does **not** interpret `rules`, match tick caps, or command coordinates/actions.
+2. **Authoritative Ruleset Validation (`Tape::from_parsed` / `Tape::decode`)**:
+   - Requires `rules == "yard-session-v1"`.
+   - Enforces the `yard-session-v1` match duration ceiling (`MAX_MATCH_TICKS = 7_200` ticks = `240 s` at `30 Hz`, `MAX_MATCH_COMMANDS = 14_400`), rejecting impossible lengths such as `7_201` frames with `Reject::ExceedsMaxTicks` even though they fit inside the `65_536`-frame structural wire container.
+   - Validates every command against `yard-session-v1` bounds (`action <= 33`, `(x, y)` in `0..=3600 x 0..=2400` or `(-1, -1)` sentinel with `action > 0`, rejecting explicit `WAIT = (-1, -1, 0)`).
 
-Body (`command_count` records of `18` bytes each, canonical order by `tick` ascending then `seat` ascending):
+## Early Terminal States & Consumer Handling
 
-1. `seat`: `u8` (`0` or `1`)
-2. `sequence`: `u32` (unique per seat)
-3. `tick`: `u32` (`< terminal_tick`)
-4. `x`: `i32` (`0..=3600` for walk, or `-1` sentinel when `action > 0`)
-5. `y`: `i32` (`0..=2400` for walk, or `-1` sentinel when `action > 0`)
-6. `action`: `u8` (`0..=33`; explicit `WAIT = (-1, -1, 0)` is rejected, quiet slots use `None`)
+Because `session-tape` stays independent of the game engine (`World`), it cannot evaluate fog-of-war discovery (`UnknownSite`) or game-rule termination (`end != 0`) from orders alone:
 
-Records 2..6 (`17` bytes) match `Order::decode` in `session.rs` byte-for-byte. No private `Reconnect` views, player identifiers, listeners, servers, or transport scaffolding are serialized.
+- Under `yard-session-v1`, a match can end at any `terminal_tick` in `0..=7_200` (early brood victory or starvation, sunset at `7_200`, or an empty `0`-tick snapshot). Once `Session` reaches `end != 0`, it stops committing frames (`Session::advance` and `Session::submit` return `Closed`), and future admitted orders become `Receipt::Canceled`.
+- On the consumer side, `Tape::replay_with` / `decode_and_apply` emit all `0..terminal_tick` frames (with `WAIT` on quiet slots) only after full validation passes.
+- Consumers stepping a live `World` can use `Tape::replay_checked` / `decode_and_replay_checked` and return `StepOutcome::Terminal` when `end != 0`:
+  - Returning `StepOutcome::Terminal` on the final frame (`tick + 1 == terminal_tick`) confirms an exact early terminal tape (`Ok(Some(terminal_tick))`).
+  - Returning `StepOutcome::Terminal` with remaining frames (`tick + 1 < terminal_tick`) halts immediately with `Err(Reject::PostTerminalFrames)`.
+
+## Host-Admissible Fixtures (`seed = 7`)
+
+In `layout::sites(7)` (`13937fc`), seat 0's initially visible clover is **slot 9** at `(810, 995)` (`action 10` assign, `action 26` recall) and seat 1's initially visible clover is **slot 12** at `(2790, 1405)` (`action 13` assign, `action 29` recall). Both `golden_two_seat_tape` and `two_seat_yard_skirmish` use only those public observations and coordinate exploration orders `(x, y, 0)`. Deliberately invalid wire tapes (including the `7_201`-frame tape and explicit `WAIT` wire records) live exclusively in `fixtures::invalid`.
 
 ## Memory Bounds
 
 Checked before allocating `Vec<Frame>`:
 
 - `MAX_RULES_LEN = 64` bytes
-- `MAX_FRAMES = 65_536` (`terminal_tick <= 65_536`, bounding `Vec<Frame>` to `65_536 * 48 = 3,145,728` bytes)
-- `MAX_COMMANDS = 131_072` (`2 * MAX_FRAMES`, plus `command_count <= 2 * terminal_tick`)
-- `MAX_INPUT_BYTES = 2_359_382` bytes (`22 + MAX_RULES_LEN + MAX_COMMANDS * 18`)
-
-`Tape::decode` and `decode_and_apply` perform header validation, exact length checks (`Truncated` vs `ExcessLength`), and a full validation pass over all records before allocating `frames` or invoking any replay callback.
+- `MAX_WIRE_FRAMES = 65_536` (`3,145,728` bytes max structural frame budget)
+- `MAX_MATCH_TICKS = 7_200` (`yard-session-v1` ceiling, bounding `Tape::frames` to `7_200 * 48 = 345,600` bytes)
+- `MAX_WIRE_COMMANDS = 131_072` (`2 * MAX_WIRE_FRAMES`, plus `command_count <= 2 * terminal_tick`)
+- `MAX_INPUT_BYTES = 2_359_382` bytes (`22 + MAX_RULES_LEN + MAX_WIRE_COMMANDS * 18`)
 
 ## Run Tests
 

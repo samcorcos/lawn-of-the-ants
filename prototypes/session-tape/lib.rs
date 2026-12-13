@@ -9,13 +9,14 @@ pub mod fixtures;
 #[cfg(test)]
 mod tests {
     use crate::codec::{
-        Cmd, HEADER_BASE_BYTES, MAX_ACTION, MAX_COMMANDS, MAX_FRAMES, MAX_INPUT_BYTES,
-        MAX_RULES_LEN, MAX_WALK_X, MAX_WALK_Y, Order, RECORD_BYTES, RULES, Reject, SEATS, Tape,
-        WAIT, decode_and_apply, validate_cmd,
+        Cmd, Frame, HEADER_BASE_BYTES, MAX_ACTION, MAX_INPUT_BYTES, MAX_MATCH_COMMANDS,
+        MAX_MATCH_TICKS, MAX_RULES_LEN, MAX_WALK_X, MAX_WALK_Y, MAX_WIRE_COMMANDS, MAX_WIRE_FRAMES,
+        Order, ParsedTape, RECORD_BYTES, RULES, Reject, SEATS, StepOutcome, Tape, WAIT,
+        decode_and_apply, decode_and_replay_checked, validate_cmd,
     };
     use crate::fixtures::{
-        all_quiet_match, golden_two_seat_bytes, golden_two_seat_tape, two_seat_yard_skirmish,
-        zero_tick_match,
+        all_quiet_match, golden_two_seat_bytes, golden_two_seat_tape, invalid, max_duration_match,
+        two_seat_yard_skirmish, zero_tick_match,
     };
 
     const HEADER_LEN: usize = HEADER_BASE_BYTES + RULES.len();
@@ -56,6 +57,12 @@ mod tests {
         assert_eq!(decoded.seed, 7);
         assert_eq!(decoded.terminal_tick(), 5);
         assert_eq!(decoded.command_count(), 3);
+
+        // Verify seed 7 opening orders: seat 0 coordinate walk to visible clover (810, 995),
+        // seat 1 assign/recall on visible clover slot 12 (actions 13 and 29).
+        assert_eq!(decoded.frames[1][0].unwrap().cmd, (810, 995, 0));
+        assert_eq!(decoded.frames[1][1].unwrap().cmd, (-1, -1, 13));
+        assert_eq!(decoded.frames[3][1].unwrap().cmd, (-1, -1, 29));
     }
 
     #[test]
@@ -82,16 +89,110 @@ mod tests {
         for tick in 41..64 {
             assert_eq!(decoded.frames[tick], [None, None]);
         }
+
+        // Confirm every non-coordinate site action in the skirmish targets only
+        // each seat's public seed-7 opening clover (slot 9 -> 10/26, slot 12 -> 13/29).
+        for frame in &decoded.frames {
+            if let Some(order) = frame[0] {
+                assert!(matches!(order.cmd.2, 0 | 10 | 26));
+            }
+            if let Some(order) = frame[1] {
+                assert!(matches!(order.cmd.2, 0 | 13 | 29));
+            }
+        }
     }
 
     #[test]
-    fn round_trip_all_quiet_and_zero_tick_tapes() {
-        for tape in [all_quiet_match(), zero_tick_match()] {
-            let encoded = tape.encode().expect("empty/quiet tape encodes");
-            assert_eq!(encoded.len(), HEADER_LEN);
-            let decoded = Tape::decode(&encoded).expect("empty/quiet tape decodes");
+    fn round_trip_boundary_matches_including_7200_tick_cap() {
+        for tape in [all_quiet_match(), zero_tick_match(), max_duration_match()] {
+            let encoded = tape.encode().expect("boundary tape encodes");
+            let decoded = Tape::decode(&encoded).expect("boundary tape decodes");
             assert_eq!(decoded, tape);
         }
+        assert_eq!(max_duration_match().terminal_tick(), MAX_MATCH_TICKS);
+        assert_eq!(MAX_MATCH_TICKS, 7_200);
+        assert_eq!(MAX_MATCH_COMMANDS, 14_400);
+    }
+
+    #[test]
+    fn distinguishes_structural_parsing_from_authoritative_validation() {
+        // A 7,201-frame tape fits comfortably within the 65,536-frame wire container limit,
+        // so structural parsing succeeds, but authoritative yard-session-v1 validation rejects it.
+        let bytes_7201 = invalid::over_max_match_ticks_bytes();
+        let parsed = ParsedTape::parse(&bytes_7201).expect("7201 frames is structurally valid");
+        assert_eq!(parsed.terminal_tick, MAX_MATCH_TICKS + 1);
+        assert_eq!(parsed.rules, RULES.as_bytes());
+        assert_eq!(Tape::from_parsed(&parsed), Err(Reject::ExceedsMaxTicks));
+        assert_eq!(Tape::decode(&bytes_7201), Err(Reject::ExceedsMaxTicks));
+
+        // Same rejection for in-memory construction and from_records at 7,201 ticks.
+        assert_eq!(
+            Tape::from_records(7, MAX_MATCH_TICKS + 1, &[]),
+            Err(Reject::ExceedsMaxTicks)
+        );
+        let oversized_ruleset_tape = Tape {
+            rules: RULES,
+            seed: 7,
+            frames: vec![[None, None]; MAX_MATCH_TICKS as usize + 1],
+        };
+        assert_eq!(
+            oversized_ruleset_tape.encode(),
+            Err(Reject::ExceedsMaxTicks)
+        );
+
+        // Wrong ruleset version and explicit WAIT also pass structural parsing
+        // and fail authoritative yard-session-v1 validation.
+        let wrong_rules = invalid::wrong_rules_bytes();
+        assert!(ParsedTape::parse(&wrong_rules).is_ok());
+        assert_eq!(Tape::decode(&wrong_rules), Err(Reject::WrongRules));
+
+        let explicit_wait = invalid::explicit_wait_record_bytes();
+        assert!(ParsedTape::parse(&explicit_wait).is_ok());
+        assert_eq!(Tape::decode(&explicit_wait), Err(Reject::MalformedCoords));
+
+        // Above MAX_WIRE_FRAMES (65,536) fails structural parsing before allocation.
+        let over_wire = invalid::over_wire_frame_limit_bytes();
+        assert_eq!(ParsedTape::parse(&over_wire), Err(Reject::ExcessLength));
+        assert_eq!(Tape::decode(&over_wire), Err(Reject::ExcessLength));
+    }
+
+    #[test]
+    fn early_terminal_states_and_post_terminal_regression() {
+        let golden = golden_two_seat_bytes();
+
+        // Early terminal state matching the exact final committed frame (tick 4 of 5) succeeds.
+        let mut seen_ticks = Vec::new();
+        let (tape, ended_at) = decode_and_replay_checked(&golden, |tick, _cmds| {
+            seen_ticks.push(tick);
+            if tick == 4 {
+                StepOutcome::Terminal
+            } else {
+                StepOutcome::Continue
+            }
+        })
+        .expect("terminal on final frame succeeds");
+        assert_eq!(tape.terminal_tick(), 5);
+        assert_eq!(ended_at, Some(5));
+        assert_eq!(seen_ticks, vec![0, 1, 2, 3, 4]);
+
+        // Consumer never terminating (partial recording snapshot) succeeds with None.
+        let (_, ended_none) = decode_and_replay_checked(&golden, |_, _| StepOutcome::Continue)
+            .expect("non-terminal replay succeeds");
+        assert_eq!(ended_none, None);
+
+        // Trailing frames after the consumer hits a terminal state (e.g. tick 2 of 5) are rejected
+        // and emission stops immediately without running ticks 3 or 4.
+        let mut emitted = Vec::new();
+        let err = decode_and_replay_checked(&golden, |tick, _cmds| {
+            emitted.push(tick);
+            if tick == 2 {
+                StepOutcome::Terminal
+            } else {
+                StepOutcome::Continue
+            }
+        });
+        assert_eq!(err, Err(Reject::PostTerminalFrames));
+        assert_eq!(emitted, vec![0, 1, 2]);
     }
 
     #[test]
@@ -104,7 +205,7 @@ mod tests {
             },
             Order {
                 sequence: u32::MAX,
-                tick: 7200,
+                tick: MAX_MATCH_TICKS - 1,
                 cmd: (MAX_WALK_X, MAX_WALK_Y, MAX_ACTION),
             },
             Order {
@@ -156,8 +257,9 @@ mod tests {
     #[test]
     fn rejects_invalid_seat() {
         for bad_seat in [2u8, 3, 255] {
-            let mut bytes = header_with(RULES.as_bytes(), 7, 4, 1);
-            bytes.extend_from_slice(&raw_record(bad_seat, 1, 0, (100, 100, 0)));
+            let bytes =
+                invalid::wire_bytes(RULES.as_bytes(), 7, 4, &[(bad_seat, 1, 0, 100, 100, 0)]);
+            assert_eq!(ParsedTape::parse(&bytes), Err(Reject::InvalidSeat));
             assert_eq!(Tape::decode(&bytes), Err(Reject::InvalidSeat));
 
             let order = Order {
@@ -175,12 +277,14 @@ mod tests {
     #[test]
     fn rejects_invalid_action_and_malformed_coords() {
         for bad_action in [34u8, 35, 255] {
-            let mut bytes = header_with(RULES.as_bytes(), 7, 4, 1);
-            bytes.extend_from_slice(&raw_record(0, 1, 0, (100, 100, bad_action)));
+            let bytes =
+                invalid::wire_bytes(RULES.as_bytes(), 7, 4, &[(0, 1, 0, 100, 100, bad_action)]);
+            assert!(ParsedTape::parse(&bytes).is_ok());
             assert_eq!(Tape::decode(&bytes), Err(Reject::InvalidAction));
 
-            let mut sentinel_bytes = header_with(RULES.as_bytes(), 7, 4, 1);
-            sentinel_bytes.extend_from_slice(&raw_record(0, 1, 0, (-1, -1, bad_action)));
+            let sentinel_bytes =
+                invalid::wire_bytes(RULES.as_bytes(), 7, 4, &[(0, 1, 0, -1, -1, bad_action)]);
+            assert!(ParsedTape::parse(&sentinel_bytes).is_ok());
             assert_eq!(Tape::decode(&sentinel_bytes), Err(Reject::InvalidAction));
             assert_eq!(
                 validate_cmd((100, 100, u32::from(bad_action))),
@@ -199,8 +303,9 @@ mod tests {
             (-100, -100, 0),
         ];
         for (x, y, action) in malformed_cmds {
-            let mut bytes = header_with(RULES.as_bytes(), 7, 4, 1);
-            bytes.extend_from_slice(&raw_record(0, 1, 0, (x, y, action as u8)));
+            let bytes =
+                invalid::wire_bytes(RULES.as_bytes(), 7, 4, &[(0, 1, 0, x, y, action as u8)]);
+            assert!(ParsedTape::parse(&bytes).is_ok());
             assert_eq!(
                 Tape::decode(&bytes),
                 Err(Reject::MalformedCoords),
@@ -233,18 +338,19 @@ mod tests {
             b"\xff\xfe\xfd\xfc\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a".as_slice(),
         ] {
             let bytes = header_with(bad_rules, 7, 0, 0);
+            assert!(ParsedTape::parse(&bytes).is_ok());
             assert_eq!(Tape::decode(&bytes), Err(Reject::WrongRules));
         }
 
         // Overlong rules_len (> MAX_RULES_LEN) is rejected before reading rules bytes.
         let oversized_rules = vec![b'a'; MAX_RULES_LEN + 1];
         let bytes = header_with(&oversized_rules, 7, 0, 0);
-        assert_eq!(Tape::decode(&bytes), Err(Reject::ExcessLength));
+        assert_eq!(ParsedTape::parse(&bytes), Err(Reject::ExcessLength));
 
         // Bad magic bytes.
         let mut bad_magic = golden_two_seat_bytes().to_vec();
         bad_magic[0..8].copy_from_slice(b"BADMAGIC");
-        assert_eq!(Tape::decode(&bad_magic), Err(Reject::MalformedHeader));
+        assert_eq!(ParsedTape::parse(&bad_magic), Err(Reject::MalformedHeader));
 
         // In-memory incompatible rules rejected on encode/validate.
         let bad_tape = Tape {
@@ -259,41 +365,55 @@ mod tests {
     fn rejects_excess_length_and_bounded_allocation_limits() {
         // Input byte buffer exceeding MAX_INPUT_BYTES is rejected before parsing.
         let oversized_bytes = vec![0u8; MAX_INPUT_BYTES + 1];
-        assert_eq!(Tape::decode(&oversized_bytes), Err(Reject::ExcessLength));
+        assert_eq!(
+            ParsedTape::parse(&oversized_bytes),
+            Err(Reject::ExcessLength)
+        );
 
         // Trailing bytes beyond declared command_count.
         let mut trailing = golden_two_seat_bytes().to_vec();
         trailing.push(0);
-        assert_eq!(Tape::decode(&trailing), Err(Reject::ExcessLength));
+        assert_eq!(ParsedTape::parse(&trailing), Err(Reject::ExcessLength));
 
-        // Header claiming terminal_tick > MAX_FRAMES without backing frame memory.
-        let too_many_frames = header_with(RULES.as_bytes(), 7, MAX_FRAMES + 1, 0);
-        assert_eq!(Tape::decode(&too_many_frames), Err(Reject::ExcessLength));
+        // Header claiming terminal_tick > MAX_WIRE_FRAMES without backing frame memory.
+        let too_many_frames = header_with(RULES.as_bytes(), 7, MAX_WIRE_FRAMES + 1, 0);
+        assert_eq!(
+            ParsedTape::parse(&too_many_frames),
+            Err(Reject::ExcessLength)
+        );
 
-        // Header claiming command_count > MAX_COMMANDS.
-        let too_many_cmds = header_with(RULES.as_bytes(), 7, MAX_FRAMES, MAX_COMMANDS + 1);
-        assert_eq!(Tape::decode(&too_many_cmds), Err(Reject::ExcessLength));
+        // Header claiming command_count > MAX_WIRE_COMMANDS.
+        let too_many_cmds =
+            header_with(RULES.as_bytes(), 7, MAX_WIRE_FRAMES, MAX_WIRE_COMMANDS + 1);
+        assert_eq!(ParsedTape::parse(&too_many_cmds), Err(Reject::ExcessLength));
 
         // Header claiming more commands than 2 * terminal_tick.
         let mut impossible_cmds = header_with(RULES.as_bytes(), 7, 1, 3);
         impossible_cmds.extend_from_slice(&raw_record(0, 1, 0, (10, 10, 0)));
         impossible_cmds.extend_from_slice(&raw_record(1, 1, 0, (20, 20, 0)));
         impossible_cmds.extend_from_slice(&raw_record(0, 2, 0, (30, 30, 0)));
-        assert_eq!(Tape::decode(&impossible_cmds), Err(Reject::ExcessLength));
+        assert_eq!(
+            ParsedTape::parse(&impossible_cmds),
+            Err(Reject::ExcessLength)
+        );
 
-        // In-memory Tape exceeding MAX_FRAMES rejected on encode/validate.
-        let oversized_tape = Tape {
+        // In-memory Tape exceeding MAX_WIRE_FRAMES rejected with ExcessLength.
+        let oversized_wire_tape = Tape {
             rules: RULES,
             seed: 7,
-            frames: vec![[None, None]; MAX_FRAMES as usize + 1],
+            frames: vec![[None, None]; MAX_WIRE_FRAMES as usize + 1],
         };
-        assert_eq!(oversized_tape.encode(), Err(Reject::ExcessLength));
+        assert_eq!(oversized_wire_tape.encode(), Err(Reject::ExcessLength));
 
-        // Verify documented frame memory footprint.
-        assert_eq!(std::mem::size_of::<crate::codec::Frame>(), 48);
+        // Verify documented frame memory footprint for both limits.
+        assert_eq!(std::mem::size_of::<Frame>(), 48);
         assert_eq!(
-            (MAX_FRAMES as usize) * std::mem::size_of::<crate::codec::Frame>(),
+            (MAX_WIRE_FRAMES as usize) * std::mem::size_of::<Frame>(),
             3_145_728
+        );
+        assert_eq!(
+            (MAX_MATCH_TICKS as usize) * std::mem::size_of::<Frame>(),
+            345_600
         );
     }
 
@@ -342,32 +462,43 @@ mod tests {
     #[test]
     fn rejects_reordered_ticks_seats_duplicate_sequences_and_tick_mismatch() {
         // Backward tick (tick 3 followed by tick 1).
-        let mut backward_tick = header_with(RULES.as_bytes(), 7, 5, 2);
-        backward_tick.extend_from_slice(&raw_record(0, 1, 3, (100, 100, 0)));
-        backward_tick.extend_from_slice(&raw_record(1, 1, 1, (200, 200, 0)));
+        let backward_tick = invalid::wire_bytes(
+            RULES.as_bytes(),
+            7,
+            5,
+            &[(0, 1, 3, 100, 100, 0), (1, 1, 1, 200, 200, 0)],
+        );
         assert_eq!(Tape::decode(&backward_tick), Err(Reject::Reordered));
 
         // Out-of-order seat within the same tick (seat 1 before seat 0).
-        let mut swapped_seat = header_with(RULES.as_bytes(), 7, 5, 2);
-        swapped_seat.extend_from_slice(&raw_record(1, 1, 2, (200, 200, 0)));
-        swapped_seat.extend_from_slice(&raw_record(0, 1, 2, (100, 100, 0)));
+        let swapped_seat = invalid::wire_bytes(
+            RULES.as_bytes(),
+            7,
+            5,
+            &[(1, 1, 2, 200, 200, 0), (0, 1, 2, 100, 100, 0)],
+        );
         assert_eq!(Tape::decode(&swapped_seat), Err(Reject::Reordered));
 
         // Duplicate seat within the same tick (seat 0 twice on tick 2).
-        let mut duplicate_seat = header_with(RULES.as_bytes(), 7, 5, 2);
-        duplicate_seat.extend_from_slice(&raw_record(0, 1, 2, (100, 100, 0)));
-        duplicate_seat.extend_from_slice(&raw_record(0, 2, 2, (200, 200, 0)));
+        let duplicate_seat = invalid::wire_bytes(
+            RULES.as_bytes(),
+            7,
+            5,
+            &[(0, 1, 2, 100, 100, 0), (0, 2, 2, 200, 200, 0)],
+        );
         assert_eq!(Tape::decode(&duplicate_seat), Err(Reject::Reordered));
 
         // Duplicate sequence on the same seat across different ticks.
-        let mut dup_seq = header_with(RULES.as_bytes(), 7, 5, 2);
-        dup_seq.extend_from_slice(&raw_record(0, 99, 1, (100, 100, 0)));
-        dup_seq.extend_from_slice(&raw_record(0, 99, 3, (200, 200, 0)));
+        let dup_seq = invalid::wire_bytes(
+            RULES.as_bytes(),
+            7,
+            5,
+            &[(0, 99, 1, 100, 100, 0), (0, 99, 3, 200, 200, 0)],
+        );
         assert_eq!(Tape::decode(&dup_seq), Err(Reject::DuplicateSequence));
 
         // Order tick >= terminal_tick.
-        let mut oob_tick = header_with(RULES.as_bytes(), 7, 5, 1);
-        oob_tick.extend_from_slice(&raw_record(0, 1, 5, (100, 100, 0)));
+        let oob_tick = invalid::wire_bytes(RULES.as_bytes(), 7, 5, &[(0, 1, 5, 100, 100, 0)]);
         assert_eq!(Tape::decode(&oob_tick), Err(Reject::TickOutOfBounds));
 
         // In-memory frame order tick mismatch.
@@ -398,9 +529,9 @@ mod tests {
             applied,
             vec![
                 (0, [WAIT, WAIT]),
-                (1, [(1200, 800, 0), (-1, -1, 17)]),
+                (1, [(810, 995, 0), (-1, -1, 13)]),
                 (2, [WAIT, WAIT]),
-                (3, [WAIT, (3600, 2400, 33)]),
+                (3, [WAIT, (-1, -1, 29)]),
                 (4, [WAIT, WAIT]),
             ]
         );
@@ -423,6 +554,10 @@ mod tests {
             (&bad_action_final, Reject::InvalidAction),
             (&backward_tick_final, Reject::Reordered),
             (&bad_rules, Reject::WrongRules),
+            (
+                &invalid::over_max_match_ticks_bytes(),
+                Reject::ExceedsMaxTicks,
+            ),
         ];
 
         for (bad_bytes, expected_err) in cases {
