@@ -535,5 +535,28 @@
     "title": "Verify mission recovery and record two rejected defense proposals.",
     "pr": 24,
     "files": 1
+  },
+  {
+    "sha": "5412046f5d9c137173448da51900196f9ee06ef0",
+    "time": 1797196193,
+    "title": "Let grass shade the workers and smooth their departures from home.",
+    "pr": 18,
+    "files": 11,
+    "art": "The red worker has a darker head and abdomen. The pointed feet and smooth shell still look artificial beside live macro photos.",
+    "graphics": "The largest one-tick jump in the clover test fell from 40.26 to 5.40 pixels. WebGL p95 was 18.2 and 18.1 ms on M3 Max. Check recognition in shade with players."
+  },
+  {
+    "sha": "b7ea746632fbb88b6d4ae54951cb4bc76042631d",
+    "time": 1797196225,
+    "title": "Verify five mission wins and three reloads with the revised workers.",
+    "pr": 26,
+    "files": 1
+  },
+  {
+    "sha": "a5d13fd949217a724b72e768dee1f6371e9f4cce",
+    "time": 1797196257,
+    "title": "Record where the two workers still fall short of macro photographs.",
+    "pr": 24,
+    "files": 1
   }
 ]
