@@ -12,6 +12,7 @@ repo = root.parent
 parser = argparse.ArgumentParser()
 parser.add_argument("--grass", type=Path, default=repo / "crates/grass")
 parser.add_argument("--yard", type=Path, default=repo / "prototypes/yard")
+parser.add_argument("--tactical", action="store_true", help="Use the live 3D grass workers in missions 1–3")
 parser.add_argument("--practice", action="store_true", help="Open a prepared planter loss in practice mode")
 args = parser.parse_args()
 
@@ -26,12 +27,19 @@ def assemble(folder, name):
         parser.error(f"Missing the campaign-compatible {name} client. See campaign/README.md.")
     if name == 'yard' and 'wasm.reset_planter' not in (folder / "client.js").read_text():
         parser.error("The fifth mission needs the planter client. See campaign/README.md.")
-    subprocess.run([sys.executable, "build.py"], cwd=folder, check=True)
-    page = (folder / "target" / f"{name}.html").read_text()
-    picture = encoded(folder / "habitat.png")
-    if page.count(picture) != 1 or page.count("<script>") != 1:
+    tactical = args.tactical and name == "grass"
+    cmd = [sys.executable, "build.py"]
+    if tactical:
+        cmd.append("--tactical")
+    subprocess.run(cmd, cwd=folder, check=True)
+    page = (folder / "target" / ("tactical.html" if tactical else f"{name}.html")).read_text()
+    # The tactical scene embeds its own JPEGs. Only the two flat scenes
+    # need the shared PNG, supplied by the yard in either build.
+    picture = None if tactical else encoded(folder / "habitat.png")
+    if page.count("<script>") != 1 or (picture and page.count(picture) != 1):
         raise ValueError("Unexpected standalone page format")
-    page = page.replace(picture, "@@HABITAT@@")
+    if picture:
+        page = page.replace(picture, "@@HABITAT@@")
     page = page.replace("<script>", "<script>window.expedition = parent.campaignSession;\n")
     # One copy each of the grass and yard binaries. Replays and practice
     # instantiate the very same engine as the playable mission.
@@ -41,9 +49,9 @@ def assemble(folder, name):
     return picture, page.replace(engines[0], "@@ENGINE@@"), engines[0]
 
 
-field, grass, grass_engine = assemble(args.grass, "grass")
-other, yard, yard_engine = assemble(args.yard, "yard")
-if field != other:
+grass_field, grass, grass_engine = assemble(args.grass, "grass")
+field, yard, yard_engine = assemble(args.yard, "yard")
+if grass_field is not None and grass_field != field:
     parser.error("The shared lawn image differs between scenes")
 art = encoded(repo / "assets/references/grass/grass-macro-contest.jpg")
 practice = json.loads((root / "practice.json").read_text()) if args.practice else None

@@ -20,6 +20,10 @@ Choose **Colony atlas** to revisit a first recorded win. Select a nest, worker o
 
 Use Tab to reach the replay controls. Within the journal recordings or turning points, use Up, Down, Home and End to choose a button, then Enter to activate it. Escape returns from the replay.
 
+## Trail camera
+
+With the optional tactical build, order your scout to a food patch in the first three missions. Press **R** to see the trail from the nest to that patch, **V** to hide or show markings and **Z** to follow the scout or return to the meadow. Change trails with **1–4** even while paused. Resuming a saved race restores the trail and markings. The backyard, atlas and replays keep their map views. Both builds use the same Rust rules.
+
 ## Review a race
 
 Choose **Review race** at the finish or use **Colony journal** to reopen the latest finish and the first recorded win per mission. Choose a turning point or drag the timeline. Watch your scout, crews and supply lines on the field map. Dashed outlines mark old sightings. The graph shows sugar (solid) and protein (dashed) over the full race. A warning marks an observed setback, without claiming it caused the loss.
@@ -43,13 +47,13 @@ rustup target add wasm32-unknown-unknown
 python3 campaign/build.py
 ```
 
-The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `48d92db` for grass and `44fba3b` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
+The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `994d2e7` for grass and `13937fc` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
 
 ```sh
 python3 campaign/build.py --grass /path/to/crates/grass --yard /path/to/prototypes/yard
 ```
 
-The builder runs both local build scripts, embeds the shared backdrop once and writes `campaign/target/lawn.html`. It never downloads branches or assets.
+The builder runs both local build scripts and writes `campaign/target/lawn.html`. It never downloads branches or assets. Add `--tactical` to the build command for articulated 3D workers above fixed overhead terrain in the grass missions. It writes the same filename. Keep the same file location and browser profile to resume existing saves. With WebGL 2 unavailable, workers use Canvas.
 
 ## Saves and checks
 
@@ -66,8 +70,14 @@ node campaign/recovery.cjs
 node campaign/resume.cjs
 node campaign/atlas.test-browser.cjs  # includes journey.cjs
 node campaign/focus.test-browser.cjs
+
+# Repeat the browser checks with the tactical build and check the camera.
+python3 campaign/build.py --tactical
+node campaign/tactical.test-browser.cjs
+NO_WEBGL=1 node campaign/tactical.test-browser.cjs
+node campaign/atlas.test-browser.cjs
 ```
 
 When building across checkouts, pass both client directories to both builds. Set `YARD_DIR` and `GRASS_DIR` to those directories for tests. The recovery check uses isolated Chromium storage to test damaged saves, incompatible replays and stale tabs. The other checks cover command bounds and replay, restored versus uninterrupted grass play, and five scripted wins with three mid-race reloads, including a paused order during an expedition. The playthroughs use a controlled frame clock. Human difficulty and the conditions in [#13](https://github.com/samcorcos/lawn-of-the-ants/issues/13) and [#17](https://github.com/samcorcos/lawn-of-the-ants/issues/17) remain separate checks before adopting these rules in the shared simulation.
 
-The [title illustration](../assets/references/grass/README.md) is Gemini’s Nano Banana 3 concept art. The scenes use an OpenAI ImageGen field backdrop with Canvas animation and synthesized sound. See the [source license](../LICENSE), [creative asset terms](../LICENSE-ART) and [notices](../THIRD_PARTY_NOTICES.md).
+The [title illustration](../assets/references/grass/README.md) is Gemini’s Nano Banana 3 concept art. The standard scenes use an OpenAI ImageGen field backdrop with Canvas animation and synthesized sound. The optional tactical grass scene uses original Blender terrain and a live worker renderer. See the [source license](../LICENSE), [creative asset terms](../LICENSE-ART) and [notices](../THIRD_PARTY_NOTICES.md).

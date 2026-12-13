@@ -275,7 +275,10 @@ async function journey(browser) {
       [end[3], end[4], end[7]].join('/'),
     );
     const result = page.locator('#result');
-    await result.waitFor({ state: 'visible' });
+    // The host opens the result synchronously. Software WebGL may still
+    // be draining many queued draws after advancing through dusk in one call.
+    assert(await page.evaluate(() => document.getElementById('result').open), 'Missing result on the final tick');
+    await result.waitFor({ state: 'visible', timeout: 15000 });
     assert.match(
       await result.innerText(),
       new RegExp(level + ' of 5', 'i'),
