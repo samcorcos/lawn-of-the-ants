@@ -66,7 +66,7 @@ To verify whether that north-only check affected the negative result, `study.rs`
 | `strip_central_fruit` *(frozen north-only)* | 26 / 0 / 486 | 5.08% ± 2.47% (1.26%) | 15 / 0 / 241 | 11 / 0 / 245 | 9 / 8 / 239 | 96.7 / 105.0 / 119.8 s | 97.7 s | 44 | 343 / 408 | 101 | 1.74 s |
 | `strip_central_fruit_sym` *(both planters)* | 26 / 0 / 486 | 5.08% ± 2.47% (1.26%) | 15 / 0 / 241 | 11 / 0 / 245 | 9 / 8 / 239 | 96.7 / 105.0 / 119.8 s | 97.7 s | 44 | 343 / 408 | 101 | 2.02 s |
 
-Both variants produced identical W/D/L and summary statistics on all 512 new matches, confirming that the north-only check did not cause the negative result.
+Both variants produced identical aggregate W/D/L and summary statistics across the 512 new matches (`26 / 0 / 486`, `5.08% ± 2.47%`), showing that the north-only check did not change the aggregate negative result.
 
 ---
 

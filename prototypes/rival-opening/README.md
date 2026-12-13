@@ -13,7 +13,7 @@ Standalone policy family and paired skirmish evaluation harness for **Issue #77*
 - `policy.rs`: Pure, stateless Red-blind policy family (`Policy::RushHomeBrood`, `Policy::StripCentralFruit`, `Policy::PushEdgeFood`), enemy-masking scrubber (`mask_enemy_data`), `ORDER_INTERVAL_TICKS = 60` cadence guard, separate symmetrical planter control (`decide_strip_central_fruit_sym`), and standalone unit tests.
 - `study.rs`: Deterministic Yard v3 (`--cfg skirmish`) harness for `pilot` (`110_000..110_064`, 64 maps × 2 seats = 128 matches, including reproducible `rival_masked_05s` and `rival_masked_2s` controls), frozen `held` (`120_000..120_256`, 256 maps × 2 seats = 512 matches per competitor), separate `sym` control (`130_000..130_256`, 256 new maps × 2 seats = 512 matches), separated `[PLAYER]`/`[OBSERVER]` `trace` inspection, and integration/replay tests.
 - `tape_120002.csv`: Reproducible 161-entry command tape for `seed = 120002`, `seat = 0`, `StripCentralFruit` vs `first_sweep` (`wide = false`).
-- `results.md`: Pilot and frozen 256-map held-out W/D/L results, map-level uncertainty, timings, visible failure trace, and Red's largest missed opportunity.
+- `results.md`: Pilot and frozen 256-map held-out W/D/L results, map-level uncertainty, timings, visible failure trace (`seed = 120002`, first qualifying match with `opp_attempts_lost > 0`), and separate symmetrical control (`130_000..130_255`).
 
 ## Policy Contract & Observation Masking
 
