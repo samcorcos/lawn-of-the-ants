@@ -22,7 +22,9 @@ In all five missions, hold **WASD** to walk your scout. Press **Q** to choose a 
 
 Select **Backyard skirmish** on the title screen. You can play immediately, even with the later chapters locked. Right-click clover to put a worker on sugar. Walk east with **D** to look for rivals. Coral brackets mark a visible worker. **Carrier** means it has a load. Follow it to scout the red nest or stay near the food to redirect your crews. A dotted marker remembers where you lost sight for up to 15 seconds. **R** locates reports. **M** opens the live map. Win the race to three broods, 70 sugar and 12 protein within five minutes. The competition is for food and nest sites. No fighting or territory capture yet.
 
-The nests can start on different rows. Scout toward the center and watch which side red comes from. **Retry** repeats the yard. **Menu → Play yard** accepts a number from 1 to 999999. Append `?yard=8` to the page address to replay the original map. **Menu → New yard** changes the layout. **Menu → Back to campaign** abandons the skirmish. Its separate opponent can divert a scout toward contested food. A win updates only the skirmish count. Your mission checkpoints, unlocks and replays stay intact. Leaving a match discards it.
+**Shift-click open ground** to queue up to eight scout stops while managing workers. The scout completes a delivery before continuing. Take over with WASD or a new scout click. Shift-click food to assign one worker. Esc cancels a crew operation first, then clears waiting stops. This queue is available in skirmish only.
+
+The nests can start on different rows. The rival may head straight for a planter or sweep the edge. Try Yard 26 and Yard 29. An empty center can mean red took the long way. **Retry** repeats the yard. **Menu → Play yard** accepts a number from 1 to 999999. Append `?yard=8` to the page address to replay the original map. **Menu → New yard** changes the layout. **Menu → Back to campaign** abandons the skirmish. Its separate opponent can divert a scout toward contested food. A win updates only the skirmish count. Your mission checkpoints, unlocks and replays stay intact. Leaving a match discards it.
 
 ## First contact in the backyard
 
@@ -69,7 +71,7 @@ rustup target add wasm32-unknown-unknown
 python3 campaign/build.py
 ```
 
-The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `b6ce1f8` for grass and `1dafe25` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
+The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `b6ce1f8` for grass and `81d3f30` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
 
 ```sh
 python3 campaign/build.py --grass /path/to/crates/grass --yard /path/to/prototypes/yard

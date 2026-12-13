@@ -117,6 +117,33 @@ async function check(browser) {
   await click('reset');
   assert.equal(await number(), 27);
   assert.deepEqual(await advance(), initial, 'Retry retained scouting knowledge');
+  // Plan a route, inspect the colony map and return to the same scout.
+  await click('home');
+  await click('pause');
+  await advance();
+  const box = await field.locator('#board').boundingBox();
+  const cam = await match.evaluate((el) => el.contentWindow.camera());
+  await page.keyboard.down('Shift');
+  for (const [x, y] of [[900, 1710], [900, 1450]]) {
+    await page.mouse.click(box.x + (x - cam.x) * box.width / cam.w,
+      box.y + (y - cam.y) * box.height / cam.h);
+  }
+  await page.keyboard.up('Shift');
+  assert.deepEqual(await advance(), initial, 'Planning a search revealed the yard');
+  const note = field.locator('#orderNote');
+  assert.match(await note.innerText(), /2 waypoints queued/);
+  await page.keyboard.press('m');
+  await page.locator('#live').waitFor();
+  assert.equal(await routes.count(), 1);
+  await page.click('#liveClose');
+  assert.deepEqual(await advance(), initial, 'Map inspection ran the route while paused');
+  assert.match(await note.innerText(), /2 waypoints queued/);
+  await click('pause');
+  const arrived = await advance(4);
+  assert.deepEqual(arrived.slice(296, 298), [900, 1450]);
+  assert.doesNotMatch(await note.innerText(), /waypoint/);
+  await click('reset');
+  assert.deepEqual(await advance(), initial);
   assert.deepEqual(await search(), discovered, 'Identical orders diverged on retry');
   await click('new');
   await click('freshYard');
@@ -136,7 +163,7 @@ async function check(browser) {
   await search(true);
   assert.deepEqual(await enter(29), other, 'Typed yard and shared link disagree');
   assert.deepEqual(errors, []);
-  console.log('PASS · Fresh skirmishes, shareable yards, camera fog, manual discovery and deterministic retry');
+  console.log('PASS · Fresh skirmishes, shareable yards, camera fog, paused routes, manual discovery and deterministic retry');
 }
 
 (async () => {
