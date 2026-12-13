@@ -2,7 +2,7 @@
 //!
 //! Reads only current-seat public observations via [`ReserveView`] (matching the `View` shape in
 //! `fd8500a:prototypes/frontier/lib.rs` without any hidden opponent clocks, IDs, or progress) and
-//! outputs an optional [`ReserveOrder`] (`(mask, site)`) or `None` (stay / no intervention).
+//! outputs an optional [`ReserveOrder`] (`Deploy` or `Keep`) or `None` (defer to base policy).
 //!
 //! Run tests with:
 //! `rustc --edition=2024 --test -D warnings prototypes/frontier_reserve/lib.rs -o /tmp/frontier-reserve-test && /tmp/frontier-reserve-test`
@@ -53,11 +53,12 @@ pub struct ReserveView {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ReserveOrder {
-    /// Non-zero 6-bit mask (`1..=63`) for workers 1..=6 (`bit j` = worker `j + 1`).
-    pub mask: u8,
-    /// Target shelter index (`0 = North`, `1 = Center`, `2 = South`).
-    pub site: usize,
+pub enum ReserveOrder {
+    /// Redeploy workers in `mask` (`1..=63`, `bit j` = worker `j + 1`) to `site` (`0..=2`).
+    Deploy { mask: u8, site: usize },
+    /// Explicitly hold the current deployment (`mask`) at `site` (`0..=2`) so the base policy
+    /// does not pull those workers away (for example, on a passing sighting).
+    Keep { site: usize, mask: u8 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,12 +92,18 @@ pub struct ReserveState {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DecisionKind {
+    /// No reserve override; caller defers to the base policy (`order == None`).
     NoIntervention,
+    /// Explicitly hold the winning/assigned deployment (`order == Some(ReserveOrder::Keep { .. })`).
+    KeepDeployment,
+    /// Send additional workers to break a contest (`order == Some(ReserveOrder::Deploy { .. })`).
     ReinforceContested,
+    /// Switch workers to a faster unblocked alternative (`order == Some(ReserveOrder::Deploy { .. })`).
     SwitchToAlternative,
 }
 
-/// Diagnostic breakdown keeping observed own state strictly distinct from estimated finish times.
+/// Diagnostic breakdown keeping observed own state strictly distinct from estimated finish times
+/// and current guard sightings distinct from remembered incursions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlanEstimate {
     pub site: usize,
@@ -104,17 +111,19 @@ pub struct PlanEstimate {
     pub own_ticks: u16,
     /// Observed own payment status (`view.paid[site]`).
     pub own_paid: bool,
-    /// Observed on-site/approaching enemy worker count (`0` when passing or clear).
+    /// Enemy guards currently observed in `view.enemy` at `site` this tick (`0` when clear or masked/occluded).
     pub observed_enemy_guards: u8,
-    /// Estimated total workers needed at `site` (`observed_enemy_guards + 2`, min `2`).
+    /// Enemy guards remembered from a prior confirmed incursion while currently masked/occluded (`0` when live-observed or clear).
+    pub remembered_enemy_guards: u8,
+    /// Estimated total workers needed at `site` (`effective_enemy_guards + 2`, min `2`).
     pub target_workers: u8,
-    /// Additional worker bitmask chosen for redeployment.
+    /// Additional worker bitmask chosen for redeployment (`0` when current deployment already suffices).
     pub mask: u8,
-    /// Estimated tick when `target_workers` arrive (including loaded return home if loaded).
+    /// Estimated tick when `target_workers` arrive (including worker-specific loaded return home if loaded).
     pub est_arrival_tick: u32,
     /// Earliest tick `Cmd::Start(site)` can be funded (`view.tick` if already paid).
     pub est_funded_tick: u32,
-    /// Estimated tick `site` reaches `360` active ticks assuming current visible opposition.
+    /// Estimated tick `site` reaches `360` active ticks assuming current visible/remembered opposition.
     pub est_finish_tick: u32,
 }
 
@@ -123,6 +132,8 @@ pub struct ReserveAnalysis {
     pub kind: DecisionKind,
     pub order: Option<ReserveOrder>,
     pub contested_site: Option<usize>,
+    pub observed_guards: [u8; 3],
+    pub remembered_guards: [u8; 3],
     pub reinforce_plan: Option<PlanEstimate>,
     pub alternative_plan: Option<PlanEstimate>,
 }
@@ -134,11 +145,21 @@ pub fn pixel_distance(a: Pixel, b: Pixel) -> i32 {
     ((dx * dx + dy * dy) as u64).isqrt() as i32
 }
 
-/// Exact integer travel ticks between two pixel positions at `460/128` pixels per tick.
+/// Worker-specific inbound laden step in subpixel units (`128` units/px) per tick,
+/// matching `Ant::walk` in `fd8500a:prototypes/frontier/world.rs`:
+/// `((104 + ((worker_idx + 1) % 5) * 2) * 128) / 30` (`443..=477` for workers `0..6`).
+#[inline]
+pub fn laden_step_units(worker_idx: usize) -> u64 {
+    assert!(worker_idx < 6);
+    let id = worker_idx + 1;
+    ((104 + (id % 5) * 2) * 128 / 30) as u64
+}
+
+/// Exact integer travel ticks between two pixel positions at `step_units / 128` pixels per tick.
 ///
-/// Matches `Labor::advance` step size (`STEP = 460`, `SCALE = 128`): returns `0` when `from == to`,
-/// otherwise `ceil(sqrt((dx * 128)^2 + (dy * 128)^2) / 460)`.
-pub fn leg_ticks(from: Pixel, to: Pixel) -> u32 {
+/// Returns `0` when `from == to`, otherwise `ceil(sqrt((dx * 128)^2 + (dy * 128)^2) / step_units)`.
+pub fn leg_ticks_with_step(from: Pixel, to: Pixel, step_units: u64) -> u32 {
+    assert!(step_units > 0);
     if from == to {
         return 0;
     }
@@ -146,17 +167,28 @@ pub fn leg_ticks(from: Pixel, to: Pixel) -> u32 {
     let dy = i64::from(to.1 - from.1) * SCALE;
     let d2 = (dx * dx + dy * dy) as u64;
     let ceil_units = (d2 - 1).isqrt() + 1;
-    ceil_units.div_ceil(STEP_UNITS) as u32
+    ceil_units.div_ceil(step_units) as u32
 }
 
-/// Exact estimated arrival ticks for worker `worker_idx` (`0..6`) to reach `site` (`0..3`).
+/// Exact integer travel ticks between two pixel positions at `460/128` pixels per tick
+/// (matching `Labor::advance` step size `STEP = 460`, `SCALE = 128`).
+pub fn leg_ticks(from: Pixel, to: Pixel) -> u32 {
+    leg_ticks_with_step(from, to, STEP_UNITS)
+}
+
+/// Estimated arrival ticks for worker `worker_idx` (`0..6`) to reach `site` (`0..3`).
 ///
-/// Loaded workers (`view.loaded[worker_idx] == true`) must first return to `view.home` to deposit
-/// before walking from `view.home` to `view.sites[site]`.
+/// Loaded workers (`view.loaded[worker_idx] == true`) must first return to `view.home` at their
+/// worker-specific laden speed (`laden_step_units(worker_idx)`) before walking from `view.home` to
+/// `view.sites[site]` at deployment speed (`460/128`).
 pub fn worker_eta_ticks(view: &ReserveView, worker_idx: usize, site: usize) -> u32 {
     assert!(worker_idx < 6 && site < 3);
     if view.loaded[worker_idx] {
-        leg_ticks(view.workers[worker_idx], view.home) + leg_ticks(view.home, view.sites[site])
+        leg_ticks_with_step(
+            view.workers[worker_idx],
+            view.home,
+            laden_step_units(worker_idx),
+        ) + leg_ticks(view.home, view.sites[site])
     } else if (view.residents[site] & (1_u8 << worker_idx)) != 0
         || view.workers[worker_idx] == view.sites[site]
     {
@@ -166,15 +198,20 @@ pub fn worker_eta_ticks(view: &ReserveView, worker_idx: usize, site: usize) -> u
     }
 }
 
-/// Counts visible enemy surface workers (ignoring `enemy[0]`, the rival scout) that represent a
-/// genuine local contest at `site` rather than a passing forager.
-fn classify_enemy_guards(view: &ReserveView, state: &mut ReserveState) -> [u8; 3] {
-    let mut guards = [0_u8; 3];
+/// Classifies visible enemy surface workers (ignoring `enemy[0]`, the rival scout), separating
+/// current observations from remembered on-site incursions under masked or occluded views.
+fn classify_enemy_guards(view: &ReserveView, state: &mut ReserveState) -> ([u8; 3], [u8; 3]) {
+    if state.prev_tick.is_some_and(|pt| view.tick < pt) {
+        *state = ReserveState::default();
+    }
+
+    let mut observed = [0_u8; 3];
+    let mut remembered = [0_u8; 3];
     let elapsed = state
         .prev_tick
         .and_then(|pt| (view.tick > pt).then_some(view.tick - pt));
 
-    for (site, guard) in guards.iter_mut().enumerate() {
+    for site in 0..3 {
         let pos = view.sites[site];
         let mut on_site = 0_u8;
         let mut close_approach = 0_u8;
@@ -206,28 +243,23 @@ fn classify_enemy_guards(view: &ReserveView, state: &mut ReserveState) -> [u8; 3
         };
 
         if on_site > 0 {
-            *guard = on_site;
+            observed[site] = on_site;
             state.held_incursion[site] = (on_site, view.tick);
-        } else if view.visible[site] {
-            // Live sight confirms the shelter marker itself has zero opposing guards.
+        } else if !own_clock_unblocked && !moving_away && close_approach > 0 {
+            // Only treat an enemy within immediate stepping range (<= 36 px) as a current guard
+            // when closing or stationary right beside the shelter, never a distant passing worker.
+            observed[site] = close_approach;
+        } else if own_clock_unblocked || u32::from(view.ticks[site]) >= HATCH_TICKS {
             state.held_incursion[site] = (0, 0);
-            if !own_clock_unblocked && !moving_away && close_approach > 0 {
-                // Only treat an enemy within immediate stepping range (<= 36 px) when closing
-                // or stationary right beside the shelter, never a distant passing worker.
-                *guard = close_approach;
-            }
         } else {
-            // Shelter is in fog: do not react to distant passing workers; retain only a brief
-            // memory of a prior confirmed on-site incursion while occluded.
-            if !own_clock_unblocked && !moving_away && close_approach > 0 {
-                *guard = close_approach;
+            // Do not clear prior confirmed incursions solely because `view.visible[site]` is true:
+            // under `Mask::NoScout` / `Mask::Blind`, economic visibility remains unmasked while
+            // `view.enemy` omits scout/all contacts. Retain remembered guards up to 180 ticks.
+            let (held_count, held_tick) = state.held_incursion[site];
+            if held_count > 0 && view.tick < held_tick + OCCLUDED_HOLD_TICKS {
+                remembered[site] = held_count;
             } else {
-                let (held_count, held_tick) = state.held_incursion[site];
-                if held_count > 0 && view.tick <= held_tick + OCCLUDED_HOLD_TICKS {
-                    *guard = held_count;
-                } else {
-                    state.held_incursion[site] = (0, 0);
-                }
+                state.held_incursion[site] = (0, 0);
             }
         }
 
@@ -236,7 +268,7 @@ fn classify_enemy_guards(view: &ReserveView, state: &mut ReserveState) -> [u8; 3
 
     state.prev_tick = Some(view.tick);
     state.prev_ticks = view.ticks;
-    guards
+    (observed, remembered)
 }
 
 fn assigned_counts(view: &ReserveView) -> ([u8; 3], [u8; 3]) {
@@ -263,11 +295,15 @@ fn is_active_nurse(view: &ReserveView, worker_idx: usize) -> bool {
 
 /// Evaluates whether `target` can reach `360` active ticks before dusk (`9000`) and computes the
 /// deterministic worker selection mask and estimated completion tick.
+#[allow(clippy::too_many_arguments)]
 fn evaluate_target(
     view: &ReserveView,
     target: usize,
-    enemy_guards: &[u8; 3],
+    observed_guards: &[u8; 3],
+    remembered_guards: &[u8; 3],
+    effective_guards: &[u8; 3],
     assigned: &[u8; 3],
+    present: &[u8; 3],
     blocked: &[bool; 3],
     config: &ReserveConfig,
 ) -> Option<PlanEstimate> {
@@ -280,7 +316,7 @@ fn evaluate_target(
         return None;
     }
 
-    let need_total = usize::from(enemy_guards[target]) + 2;
+    let need_total = usize::from(effective_guards[target]) + 2;
     if need_total > 6 {
         return None;
     }
@@ -297,16 +333,22 @@ fn evaluate_target(
     let mut mask = 0_u8;
 
     if need_extra > 0 {
-        // Protect active unblocked viable sites from dropping below their required guard count.
-        let mut surplus_from_site = [0_usize; 3];
+        // Protect active unblocked viable sites from dropping below their required garrison,
+        // both in total assigned workers and in currently present residents (so the only present
+        // helper is never pulled while a replacement is still walking).
+        let mut total_surplus = [0_usize; 3];
+        let mut resident_surplus = [0_usize; 3];
+        let mut protected_site = [false; 3];
         for s in 0..3 {
             if s == target || u32::from(view.ticks[s]) >= HATCH_TICKS || blocked[s] {
-                surplus_from_site[s] = usize::from(assigned[s]);
+                total_surplus[s] = usize::from(assigned[s]);
             } else if view.paid[s] || assigned[s] >= 2 {
-                let min_keep = usize::from(enemy_guards[s]) + 2;
-                surplus_from_site[s] = usize::from(assigned[s]).saturating_sub(min_keep);
+                let min_keep = usize::from(effective_guards[s]) + 2;
+                protected_site[s] = true;
+                total_surplus[s] = usize::from(assigned[s]).saturating_sub(min_keep);
+                resident_surplus[s] = usize::from(present[s]).saturating_sub(min_keep);
             } else {
-                surplus_from_site[s] = usize::from(assigned[s]);
+                total_surplus[s] = usize::from(assigned[s]);
             }
         }
 
@@ -325,10 +367,17 @@ fn evaluate_target(
             if let WorkerOrder::Site(from) = view.orders[idx]
                 && from < 3
             {
-                if surplus_from_site[from] == 0 {
+                if total_surplus[from] == 0 {
                     continue;
                 }
-                surplus_from_site[from] -= 1;
+                let is_resident = (view.residents[from] & (1_u8 << idx)) != 0;
+                if protected_site[from] && is_resident {
+                    if resident_surplus[from] == 0 {
+                        continue;
+                    }
+                    resident_surplus[from] -= 1;
+                }
+                total_surplus[from] -= 1;
             }
             mask |= 1_u8 << idx;
             etas.push(eta);
@@ -361,12 +410,22 @@ fn evaluate_target(
             .next_multiple_of(ORDER_CADENCE)
     };
 
-    if est_funded_tick >= DUSK_TICK || arrival_majority >= DUSK_TICK {
+    if est_funded_tick >= DUSK_TICK || arrival_majority > DUSK_TICK {
         return None;
     }
 
+    // In `World::step`, movement resolves before `Nursery::resolve` in the same tick:
+    // - If `arrival_majority > est_funded_tick`, the site is already funded when the majority
+    //   arrives, so `arrival_majority` itself counts as the first active tick.
+    // - Otherwise, `est_funded_tick` ran before tick `est_funded_tick + 1`, so the first active
+    //   tick after funding is `est_funded_tick + 1`.
     let remaining = HATCH_TICKS - u32::from(view.ticks[target]);
-    let est_finish_tick = arrival_majority.max(est_funded_tick) + remaining;
+    let first_active_tick = if arrival_majority > est_funded_tick {
+        arrival_majority
+    } else {
+        est_funded_tick + 1
+    };
+    let est_finish_tick = first_active_tick + remaining - 1;
     if est_finish_tick > DUSK_TICK {
         return None;
     }
@@ -375,7 +434,8 @@ fn evaluate_target(
         site: target,
         own_ticks: view.ticks[target],
         own_paid: view.paid[target],
-        observed_enemy_guards: enemy_guards[target],
+        observed_enemy_guards: observed_guards[target],
+        remembered_enemy_guards: remembered_guards[target],
         target_workers: need_total as u8,
         mask,
         est_arrival_tick: arrival_majority,
@@ -395,6 +455,30 @@ fn plan_sort_key(view: &ReserveView, p: &PlanEstimate) -> (u32, u8, u8, u16, i32
     )
 }
 
+fn order_for_plan(
+    plan: &PlanEstimate,
+    deploy_kind: DecisionKind,
+    assigned_masks: &[u8; 3],
+) -> (DecisionKind, ReserveOrder) {
+    if plan.mask == 0 {
+        (
+            DecisionKind::KeepDeployment,
+            ReserveOrder::Keep {
+                site: plan.site,
+                mask: assigned_masks[plan.site],
+            },
+        )
+    } else {
+        (
+            deploy_kind,
+            ReserveOrder::Deploy {
+                mask: plan.mask,
+                site: plan.site,
+            },
+        )
+    }
+}
+
 /// Evaluates the current seat view and returns a full diagnostic [`ReserveAnalysis`].
 pub fn analyze_reserve(
     view: &ReserveView,
@@ -405,6 +489,8 @@ pub fn analyze_reserve(
         kind: DecisionKind::NoIntervention,
         order: None,
         contested_site: None,
+        observed_guards: [0; 3],
+        remembered_guards: [0; 3],
         reinforce_plan: None,
         alternative_plan: None,
     };
@@ -413,15 +499,24 @@ pub fn analyze_reserve(
         return no_op;
     }
 
-    let enemy_guards = classify_enemy_guards(view, state);
-    let (assigned, _masks) = assigned_counts(view);
+    let (observed_guards, remembered_guards) = classify_enemy_guards(view, state);
+    let effective_guards: [u8; 3] = std::array::from_fn(|i| {
+        if observed_guards[i] > 0 {
+            observed_guards[i]
+        } else {
+            remembered_guards[i]
+        }
+    });
+    let (assigned, assigned_masks) = assigned_counts(view);
+    let present: [u8; 3] = view.residents.map(|m| m.count_ones() as u8);
 
     let mut blocked = [false; 3];
     for i in 0..3 {
         let active = view.charted[i] && u32::from(view.ticks[i]) < HATCH_TICKS;
-        let invested = assigned[i] > 0 || view.paid[i];
-        let helpers = assigned[i].saturating_sub(1);
-        blocked[i] = active && invested && enemy_guards[i] > 0 && helpers <= enemy_guards[i];
+        let invested = assigned[i] > 0 || present[i] > 0 || view.paid[i];
+        let present_helpers = present[i].saturating_sub(1);
+        blocked[i] =
+            active && invested && effective_guards[i] > 0 && present_helpers <= effective_guards[i];
     }
 
     // Pick the highest-priority blocked site deterministically (highest own progress first).
@@ -430,114 +525,73 @@ pub fn analyze_reserve(
         .max_by_key(|&i| (view.paid[i], view.ticks[i], usize::MAX - i));
 
     let Some(c) = contested_site else {
-        return no_op;
+        return ReserveAnalysis {
+            observed_guards,
+            remembered_guards,
+            ..no_op
+        };
     };
 
-    let reinforce_plan = evaluate_target(view, c, &enemy_guards, &assigned, &blocked, config);
+    let reinforce_plan = evaluate_target(
+        view,
+        c,
+        &observed_guards,
+        &remembered_guards,
+        &effective_guards,
+        &assigned,
+        &present,
+        &blocked,
+        config,
+    );
     let alternative_plan = (0..3)
         .filter(|&a| a != c && !blocked[a])
-        .filter_map(|a| evaluate_target(view, a, &enemy_guards, &assigned, &blocked, config))
-        .filter(|p| p.mask != 0)
+        .filter_map(|a| {
+            evaluate_target(
+                view,
+                a,
+                &observed_guards,
+                &remembered_guards,
+                &effective_guards,
+                &assigned,
+                &present,
+                &blocked,
+                config,
+            )
+        })
         .min_by_key(|p| plan_sort_key(view, p));
 
-    match (reinforce_plan, alternative_plan) {
-        (Some(ref r), Some(ref a)) => {
+    let (kind, order) = match (&reinforce_plan, &alternative_plan) {
+        (Some(r), Some(a)) => {
             let alt_beats = a.est_finish_tick + config.switch_margin_ticks < r.est_finish_tick
                 || (a.est_finish_tick + config.switch_margin_ticks == r.est_finish_tick
                     && plan_sort_key(view, a) < plan_sort_key(view, r));
             if alt_beats {
-                if a.mask == 0 {
-                    ReserveAnalysis {
-                        kind: DecisionKind::NoIntervention,
-                        order: None,
-                        contested_site: Some(c),
-                        reinforce_plan,
-                        alternative_plan,
-                    }
-                } else {
-                    ReserveAnalysis {
-                        kind: DecisionKind::SwitchToAlternative,
-                        order: Some(ReserveOrder {
-                            mask: a.mask,
-                            site: a.site,
-                        }),
-                        contested_site: Some(c),
-                        reinforce_plan,
-                        alternative_plan,
-                    }
-                }
-            } else if r.mask == 0 {
-                ReserveAnalysis {
-                    kind: DecisionKind::NoIntervention,
-                    order: None,
-                    contested_site: Some(c),
-                    reinforce_plan,
-                    alternative_plan,
-                }
+                let (k, o) = order_for_plan(a, DecisionKind::SwitchToAlternative, &assigned_masks);
+                (k, Some(o))
             } else {
-                ReserveAnalysis {
-                    kind: DecisionKind::ReinforceContested,
-                    order: Some(ReserveOrder {
-                        mask: r.mask,
-                        site: r.site,
-                    }),
-                    contested_site: Some(c),
-                    reinforce_plan,
-                    alternative_plan,
-                }
+                let (k, o) = order_for_plan(r, DecisionKind::ReinforceContested, &assigned_masks);
+                (k, Some(o))
             }
         }
-        (Some(ref r), None) => {
-            if r.mask == 0 {
-                ReserveAnalysis {
-                    kind: DecisionKind::NoIntervention,
-                    order: None,
-                    contested_site: Some(c),
-                    reinforce_plan,
-                    alternative_plan: None,
-                }
-            } else {
-                ReserveAnalysis {
-                    kind: DecisionKind::ReinforceContested,
-                    order: Some(ReserveOrder {
-                        mask: r.mask,
-                        site: r.site,
-                    }),
-                    contested_site: Some(c),
-                    reinforce_plan,
-                    alternative_plan: None,
-                }
-            }
+        (Some(r), None) => {
+            let (k, o) = order_for_plan(r, DecisionKind::ReinforceContested, &assigned_masks);
+            (k, Some(o))
         }
-        (None, Some(ref a)) => {
-            if a.mask == 0 {
-                ReserveAnalysis {
-                    kind: DecisionKind::NoIntervention,
-                    order: None,
-                    contested_site: Some(c),
-                    reinforce_plan: None,
-                    alternative_plan,
-                }
-            } else {
-                ReserveAnalysis {
-                    kind: DecisionKind::SwitchToAlternative,
-                    order: Some(ReserveOrder {
-                        mask: a.mask,
-                        site: a.site,
-                    }),
-                    contested_site: Some(c),
-                    reinforce_plan: None,
-                    alternative_plan,
-                }
-            }
+        (None, Some(a)) => {
+            let (k, o) = order_for_plan(a, DecisionKind::SwitchToAlternative, &assigned_masks);
+            (k, Some(o))
         }
-        (None, None) => ReserveAnalysis {
-            kind: DecisionKind::NoIntervention,
-            order: None,
-            contested_site: Some(c),
-            reinforce_plan: None,
-            alternative_plan: None,
-        },
+        (None, None) => (DecisionKind::NoIntervention, None),
+    };
+
+    ReserveAnalysis {
+        kind,
+        order,
+        contested_site: Some(c),
+        observed_guards,
+        remembered_guards,
+        reinforce_plan,
+        alternative_plan,
     }
 }
 
@@ -549,7 +603,11 @@ pub fn decide_reserve(
 ) -> Option<ReserveOrder> {
     let order = analyze_reserve(view, state, config).order;
     if let Some(o) = order {
-        debug_assert!(o.mask != 0 && (o.mask & !WORKERS_MASK) == 0 && o.site < 3);
+        match o {
+            ReserveOrder::Deploy { mask, site } | ReserveOrder::Keep { site, mask } => {
+                debug_assert!(mask != 0 && (mask & !WORKERS_MASK) == 0 && site < 3);
+            }
+        }
     }
     order
 }
@@ -579,7 +637,7 @@ mod tests {
     }
 
     #[test]
-    fn exact_arrival_ticks_match_460_over_128_and_loaded_trip_home() {
+    fn exact_arrival_ticks_match_460_over_128_and_worker_specific_loaded_trip_home() {
         assert_eq!(leg_ticks((1800, 1200), (1800, 1200)), 0);
         assert_eq!(leg_ticks((1800, 1200), (1801, 1200)), 1);
         // Adjacent shelter spacings d = 360 / 560 / 760:
@@ -590,21 +648,38 @@ mod tests {
         assert_eq!(leg_ticks((1800, 1200), (1800, 640)), 156);
         assert_eq!(leg_ticks((1800, 1200), (1800, 440)), 212);
 
+        // Worker-specific laden home speeds matching `world.rs` lines 53-58 (`id = idx + 1`):
+        assert_eq!(
+            (0..6).map(laden_step_units).collect::<Vec<_>>(),
+            vec![452, 460, 469, 477, 443, 452]
+        );
+        // 720 px home leg: 720 * 128 = 92160.
+        // Worker 2 (`idx = 1`, step 460): ceil(92160/460) = 201.
+        // Worker 5 (`idx = 4`, step 443): ceil(92160/443) = 209.
+        assert_eq!(
+            leg_ticks_with_step((1320, 690), (600, 690), laden_step_units(1)),
+            201
+        );
+        assert_eq!(
+            leg_ticks_with_step((1320, 690), (600, 690), laden_step_units(4)),
+            209
+        );
+
         // Home (600, 690) -> Center (1800, 1200):
         // dx = 1200*128 = 153600, dy = 510*128 = 65280
         // d2 = 27,854,438,400 -> ceil(sqrt(d2)) = 166897 -> ceil(166897/460) = 363
         assert_eq!(leg_ticks((600, 690), (1800, 1200)), 363);
 
-        // Loaded worker right next to North (1780, 640) must go home (600, 690) first,
-        // then back to North (1800, 640):
-        // leg 1: dx=-1180*128=-151040, dy=50*128=6400 -> d2=22,854,041,600 -> ceil=151176 -> 329
-        // leg 2: dx=1200*128=153600, dy=-50*128=-6400 -> d2=23,633,920,000 -> ceil=153734 -> 335
+        // Loaded Worker 3 (`idx = 2`, step 469) right next to North (1780, 640) must go home
+        // (600, 690) first at laden speed 469, then back to North (1800, 640) at 460:
+        // leg 1: ceil(151176 / 469) = 323
+        // leg 2: ceil(153734 / 460) = 335
         let mut v = base_view(560);
         v.workers[2] = (1780, 640);
         v.loaded[2] = false;
         assert_eq!(worker_eta_ticks(&v, 2, 0), 6); // 20*128=2560 -> ceil(2560/460)=6
         v.loaded[2] = true;
-        assert_eq!(worker_eta_ticks(&v, 2, 0), 329 + 335);
+        assert_eq!(worker_eta_ticks(&v, 2, 0), 323 + 335);
     }
 
     #[test]
@@ -613,7 +688,7 @@ mod tests {
         // North (site 0) is paid, ticks=160 (200 left), workers 1 & 2 resident (nurse=1, 1 helper),
         // contested by 1 enemy guard at (1800, 640) -> tied 1 vs 1.
         // Center (site 1) is unpaid (ticks=0, food=[20, 12]), uncontested.
-        // Worker 3 (idx 2) is at (1700, 640): eta to North is 28 ticks unloaded, vs 307+335=642 loaded.
+        // Worker 3 (idx 2) is at (1700, 640): eta to North is 28 ticks unloaded, vs 301+335=636 loaded.
         // Worker 4 (idx 3) is at (1700, 1200): eta to Center is 28 ticks, eta to North is 159 ticks.
         // Worker 5 (idx 4) is at (1650, 1200): eta to Center is 42 ticks, eta to North is 162 ticks.
         let mut v = base_view(560);
@@ -633,26 +708,27 @@ mod tests {
         v.workers[5] = (600, 690);
 
         // Case A: North has 200 ticks left (ticks=160) and Worker 3 is unloaded (eta=28).
-        // Reinforce North finishes at 1200 + 28 + 200 = 1428; Center finishes at 1260 + 360 = 1620.
+        // Arrival at 1228 counts toward the 200 remaining ticks -> finishes at 1228 + 200 - 1 = 1427;
+        // Center funds at 1260 and finishes at 1260 + 360 = 1620.
         let mut s_a = ReserveState::default();
         let a = analyze_reserve(&v, &mut s_a, &ReserveConfig::default());
         assert_eq!(a.kind, DecisionKind::ReinforceContested);
         assert_eq!(
             a.order,
-            Some(ReserveOrder {
+            Some(ReserveOrder::Deploy {
                 mask: 0b00_0100,
                 site: 0
             })
         );
-        assert_eq!(a.reinforce_plan.unwrap().est_finish_tick, 1428);
+        assert_eq!(a.reinforce_plan.unwrap().est_finish_tick, 1427);
         assert_eq!(a.alternative_plan.unwrap().est_finish_tick, 1620);
 
         // Paired contrast at ticks[0] = 60 (300 ticks remaining on North):
-        // - Unloaded Worker 3: eta(North)=28 -> North finishes at 1200 + 28 + 300 = 1528 < 1620
+        // - Unloaded Worker 3: eta(North)=28 -> North finishes at 1228 + 300 - 1 = 1527 < 1620
         //   => Reinforce North with Worker 3 (mask = 0b00_0100).
         // - Loaded Worker 3 (only `loaded[2]` flipped to `true`, identical coords & clocks):
-        //   Worker 3 must walk home first (eta = 307 + 335 = 642), so fastest remaining worker
-        //   for North is Worker 4 (eta = 159) -> North finishes at 1200 + 159 + 300 = 1659 > 1620
+        //   Worker 3 must walk home first (eta = 301 + 335 = 636), so fastest remaining worker
+        //   for North is Worker 4 (eta = 159) -> North finishes at 1200 + 159 + 300 - 1 = 1658 > 1620
         //   => Switch to Center with Workers 4 & 5 (mask = 0b01_1000).
         v.ticks[0] = 60;
         v.loaded[2] = false;
@@ -661,12 +737,12 @@ mod tests {
         assert_eq!(a2.kind, DecisionKind::ReinforceContested);
         assert_eq!(
             a2.order,
-            Some(ReserveOrder {
+            Some(ReserveOrder::Deploy {
                 mask: 0b00_0100,
                 site: 0
             })
         );
-        assert_eq!(a2.reinforce_plan.unwrap().est_finish_tick, 1528);
+        assert_eq!(a2.reinforce_plan.unwrap().est_finish_tick, 1527);
 
         v.loaded[2] = true;
         let mut s_b = ReserveState::default();
@@ -674,12 +750,12 @@ mod tests {
         assert_eq!(b.kind, DecisionKind::SwitchToAlternative);
         assert_eq!(
             b.order,
-            Some(ReserveOrder {
+            Some(ReserveOrder::Deploy {
                 mask: 0b01_1000,
                 site: 1
             })
         );
-        assert_eq!(b.reinforce_plan.unwrap().est_finish_tick, 1659);
+        assert_eq!(b.reinforce_plan.unwrap().est_finish_tick, 1658);
         assert_eq!(b.alternative_plan.unwrap().est_finish_tick, 1620);
     }
 
@@ -707,7 +783,7 @@ mod tests {
         v.workers[5] = (600, 690);
 
         // Case A: Workers 3 & 4 are near North at (1700, 440) (eta(North)=28) and (1750, 440) (eta(North)=14).
-        // Reinforce North finishes at 1200 + 28 + 200 = 1428.
+        // Reinforce North finishes at 1228 + 200 - 1 = 1427.
         // Switching to Center (eta=214) starts at 1440, finishes at 1800 -> Reinforce North!
         v.workers[2] = (1700, 440);
         v.workers[3] = (1750, 440);
@@ -715,18 +791,18 @@ mod tests {
         assert_eq!(a.kind, DecisionKind::ReinforceContested);
         assert_eq!(
             a.order,
-            Some(ReserveOrder {
+            Some(ReserveOrder::Deploy {
                 mask: 0b00_1100,
                 site: 0
             })
         );
         assert_eq!(a.reinforce_plan.unwrap().target_workers, 4);
-        assert_eq!(a.reinforce_plan.unwrap().est_finish_tick, 1428);
+        assert_eq!(a.reinforce_plan.unwrap().est_finish_tick, 1427);
 
         // Case B: Workers 3 & 4 are near Center at (1700, 1200) and (1750, 1200).
         // At ticks[0] = 100 (260 remaining):
-        // - With reserves near North: North finishes at 1200 + 28 + 260 = 1488 < 1800 -> Reinforce North.
-        // - With reserves near Center: North needs eta=214 (1200 + 214 + 260 = 1674),
+        // - With reserves near North: North finishes at 1228 + 260 - 1 = 1487 < 1800 -> Reinforce North.
+        // - With reserves near Center: North needs eta=214 (1200 + 214 + 260 - 1 = 1673),
         //   while Center starts at 1260 and finishes at 1620 -> Switch to Center!
         v.ticks[0] = 100;
         v.workers[2] = (1700, 440);
@@ -734,7 +810,7 @@ mod tests {
         let a_ticks100 =
             analyze_reserve(&v, &mut ReserveState::default(), &ReserveConfig::default());
         assert_eq!(a_ticks100.kind, DecisionKind::ReinforceContested);
-        assert_eq!(a_ticks100.reinforce_plan.unwrap().est_finish_tick, 1488);
+        assert_eq!(a_ticks100.reinforce_plan.unwrap().est_finish_tick, 1487);
 
         v.workers[2] = (1700, 1200);
         v.workers[3] = (1750, 1200);
@@ -744,22 +820,24 @@ mod tests {
         // have eta=28 & 14 -> picks workers 3 & 4 (mask = 0b00_1100 = 12), leaving nurse 1 undisturbed.
         assert_eq!(
             b.order,
-            Some(ReserveOrder {
+            Some(ReserveOrder::Deploy {
                 mask: 0b00_1100,
                 site: 1
             })
         );
-        assert_eq!(b.reinforce_plan.unwrap().est_finish_tick, 1674);
+        assert_eq!(b.reinforce_plan.unwrap().est_finish_tick, 1673);
         assert_eq!(b.alternative_plan.unwrap().est_finish_tick, 1620);
-        assert_eq!(b.order.unwrap().mask & (1 << 0), 0); // Active nurse never pulled.
+        if let Some(ReserveOrder::Deploy { mask, .. }) = b.order {
+            assert_eq!(mask & (1 << 0), 0); // Active nurse never pulled.
+        }
     }
 
     #[test]
     fn already_late_cases_and_60_tick_cadence_boundary() {
         // Subcase 1: Dusk horizon (tick=8700, 300 ticks left).
-        // North is contested at ticks=100 (260 left), reserve eta=80 -> 8700+80+260 = 9040 > 9000 (late!).
+        // North is contested at ticks=100 (260 left), reserve eta=80 -> 8780+260-1 = 9039 > 9000 (late!).
         // Center is unpaid (360 left) -> cannot finish before 9000 (late!).
-        // Option to stay (`None`) must be preserved instead of issuing hopeless orders.
+        // Option to defer (`None`) must be preserved instead of issuing hopeless orders.
         let mut v = base_view(560);
         v.tick = 8700;
         v.workers[0] = v.sites[0];
@@ -783,7 +861,7 @@ mod tests {
         assert_eq!(late_both.alternative_plan, None);
 
         // Subcase 2: 60-tick Start cadence boundary on alternative site Center (unpaid, ticks=0).
-        // At tick=8580, North is late (ticks=0, eta=80 -> 8660+360 = 9020 > 9000).
+        // At tick=8580, North is late (ticks=0, eta=80 -> 8660+360-1 = 9019 > 9000).
         // Center is unpaid:
         // - If reserves arrive in <= 60 ticks (e.g. dx=215 -> ceil(215*128/460)=60 -> tick 8640),
         //   `Cmd::Start(1)` runs at 8640 and finishes at 8640 + 360 = 9000 <= 9000 (reachable!).
@@ -799,7 +877,7 @@ mod tests {
         assert_eq!(on_boundary.kind, DecisionKind::SwitchToAlternative);
         assert_eq!(
             on_boundary.order,
-            Some(ReserveOrder {
+            Some(ReserveOrder::Deploy {
                 mask: 0b00_1100,
                 site: 1
             })
@@ -816,9 +894,317 @@ mod tests {
     }
 
     #[test]
+    fn already_funded_tie_arrival_tick_counts_toward_hatch_boundary() {
+        // Paid North at tick = 8700 with ticks = 215 (145 remaining), tied 1 vs 1 against enemy[1].
+        // A tie-breaking worker at (1800, 1200) is 560 px from North (1800, 640):
+        // - eta = ceil(560*128/460) = 156 -> arrives at tick 8856.
+        // - In `World::step`, arrival at 8856 runs before `Nursery::resolve`, so tick 8856 itself
+        //   advances ticks 215 -> 216; ticks 8857..=9000 (144 ticks) reach 360 at dusk (9000).
+        let mut v = base_view(560);
+        v.tick = 8700;
+        v.workers[0] = v.sites[0];
+        v.workers[1] = v.sites[0];
+        v.orders[0] = WorkerOrder::Site(0);
+        v.orders[1] = WorkerOrder::Site(0);
+        v.residents[0] = 0b00_0011;
+        v.paid[0] = true;
+        v.ticks[0] = 215;
+        v.nurse[0] = 1;
+        v.enemy[1] = Some(v.sites[0]);
+        v.workers[2] = (1800, 1200); // 560 px -> 156 ticks
+        v.workers[3] = (600, 690);
+        v.workers[4] = (600, 690);
+        v.workers[5] = (600, 690);
+        assert_eq!(leg_ticks(v.workers[2], v.sites[0]), 156);
+
+        let on_boundary =
+            analyze_reserve(&v, &mut ReserveState::default(), &ReserveConfig::default());
+        assert_eq!(on_boundary.kind, DecisionKind::ReinforceContested);
+        assert_eq!(
+            on_boundary.order,
+            Some(ReserveOrder::Deploy {
+                mask: 0b00_0100,
+                site: 0
+            })
+        );
+        let plan = on_boundary.reinforce_plan.unwrap();
+        assert_eq!(plan.est_arrival_tick, 8856);
+        assert_eq!(plan.est_finish_tick, 9000);
+
+        // One tick later (561 px -> ceil(561*128/460) = 157 ticks -> arrival 8857 -> 9001 > 9000):
+        v.workers[2] = (1800, 1201);
+        assert_eq!(leg_ticks(v.workers[2], v.sites[0]), 157);
+        let one_tick_late =
+            analyze_reserve(&v, &mut ReserveState::default(), &ReserveConfig::default());
+        assert_eq!(one_tick_late.kind, DecisionKind::NoIntervention);
+        assert_eq!(one_tick_late.order, None);
+        assert_eq!(one_tick_late.reinforce_plan, None);
+    }
+
+    #[test]
+    fn worker_specific_laden_home_speed_209_vs_201_flips_funding_slot_and_dusk() {
+        // At tick = 8100, North (site 0) is unpaid (ticks=0) and already has Worker 1 resident.
+        // Center (site 1) is paid, ticks=0, has lone nurse Worker 3 contested by 1 enemy guard
+        // (all other reserves are too slow for Center).
+        // South (site 2) is uncharted.
+        // Loaded reserve at (1320, 690) is 720 px east of home (600, 690); home -> North is 335 ticks.
+        let mut v = base_view(560);
+        v.tick = 8100;
+        v.charted[2] = false;
+        v.workers[0] = v.sites[0];
+        v.orders[0] = WorkerOrder::Site(0);
+        v.residents[0] = 0b00_0001;
+
+        v.workers[2] = v.sites[1];
+        v.orders[2] = WorkerOrder::Site(1);
+        v.residents[1] = 0b00_0100;
+        v.paid[1] = true;
+        v.nurse[1] = 3;
+        v.enemy[1] = Some(v.sites[1]);
+
+        // Park unused workers loaded far away so only the candidate at (1320, 690) can arrive before dusk.
+        v.workers[3] = (3500, 2300);
+        v.loaded[3] = true;
+        v.workers[5] = (3500, 2300);
+        v.loaded[5] = true;
+
+        // Case A: Worker 2 (`idx = 1`, step 460) is loaded at (1320, 690).
+        // Home leg = 201 ticks, outbound = 335 ticks -> total eta = 536 -> arrives 8636 ->
+        // hits 8640 Cmd::Start slot -> finishes at 8640 + 360 = 9000!
+        v.workers[1] = (1320, 690);
+        v.loaded[1] = true;
+        v.workers[4] = (3500, 2300);
+        v.loaded[4] = true;
+        assert_eq!(worker_eta_ticks(&v, 1, 0), 201 + 335);
+
+        let fast_carrier =
+            analyze_reserve(&v, &mut ReserveState::default(), &ReserveConfig::default());
+        assert_eq!(fast_carrier.kind, DecisionKind::SwitchToAlternative);
+        assert_eq!(
+            fast_carrier.order,
+            Some(ReserveOrder::Deploy {
+                mask: 0b00_0010,
+                site: 0
+            })
+        );
+        let fast_alt = fast_carrier.alternative_plan.unwrap();
+        assert_eq!(fast_alt.est_arrival_tick, 8636);
+        assert_eq!(fast_alt.est_funded_tick, 8640);
+        assert_eq!(fast_alt.est_finish_tick, 9000);
+
+        // Case B: Swap roles with Worker 5 (`idx = 4`, step 443) at the exact same (1320, 690) spot.
+        // Home leg = 209 ticks, outbound = 335 ticks -> total eta = 544 -> arrives 8644 ->
+        // misses the 8640 Cmd::Start slot, slipping to 8700 (8700 + 360 = 9060 > 9000)!
+        v.workers[4] = (1320, 690);
+        v.loaded[4] = true;
+        v.workers[1] = (3500, 2300);
+        v.loaded[1] = true;
+        assert_eq!(worker_eta_ticks(&v, 4, 0), 209 + 335);
+
+        let slow_carrier =
+            analyze_reserve(&v, &mut ReserveState::default(), &ReserveConfig::default());
+        assert_eq!(slow_carrier.kind, DecisionKind::NoIntervention);
+        assert_eq!(slow_carrier.order, None);
+        assert_eq!(slow_carrier.alternative_plan, None);
+    }
+
+    #[test]
+    fn stay_branch_359_tick_unblocked_alternative_beats_reinforcement_keep_vs_none() {
+        // North (site 0) is paid, ticks=160 (200 left), 2 residents, contested by 1 guard.
+        // Idle Worker 3 is 100 px from North (eta=28 -> reinforce finishes at 1228 + 200 - 1 = 1427).
+        // Center (site 1) is paid, unblocked, ticks=359 (1 tick left), with both Workers 4 & 5 present!
+        let mut v = base_view(560);
+        v.workers[0] = v.sites[0];
+        v.workers[1] = v.sites[0];
+        v.orders[0] = WorkerOrder::Site(0);
+        v.orders[1] = WorkerOrder::Site(0);
+        v.residents[0] = 0b00_0011;
+        v.paid[0] = true;
+        v.ticks[0] = 160;
+        v.nurse[0] = 1;
+        v.enemy[1] = Some(v.sites[0]);
+
+        v.workers[2] = (1700, 640); // eta(North) = 28
+
+        v.workers[3] = v.sites[1];
+        v.workers[4] = v.sites[1];
+        v.orders[3] = WorkerOrder::Site(1);
+        v.orders[4] = WorkerOrder::Site(1);
+        v.residents[1] = 0b01_1000;
+        v.paid[1] = true;
+        v.ticks[1] = 359;
+        v.nurse[1] = 4;
+
+        // Center (mask = 0, est_finish_tick = 1201) beats Reinforce North (est_finish_tick = 1427)
+        // and emits an explicit Keep order so the base policy does not pull Workers 4 & 5 away.
+        let res = analyze_reserve(&v, &mut ReserveState::default(), &ReserveConfig::default());
+        assert_eq!(res.kind, DecisionKind::KeepDeployment);
+        assert_eq!(
+            res.order,
+            Some(ReserveOrder::Keep {
+                site: 1,
+                mask: 0b01_1000
+            })
+        );
+        let alt = res.alternative_plan.unwrap();
+        assert_eq!(alt.site, 1);
+        assert_eq!(alt.mask, 0);
+        assert_eq!(alt.est_finish_tick, 1201);
+        assert_eq!(res.reinforce_plan.unwrap().est_finish_tick, 1427);
+
+        // Same Keep behavior holds even when North itself is already past dusk (reinforce_plan = None):
+        v.tick = 8700;
+        v.ticks[0] = 100; // 260 left -> 8728 + 260 - 1 = 8987; set eta=80 -> 9039 > 9000
+        v.workers[2] = (1515, 640);
+        let keep_when_r_late =
+            analyze_reserve(&v, &mut ReserveState::default(), &ReserveConfig::default());
+        assert_eq!(keep_when_r_late.reinforce_plan, None);
+        assert_eq!(keep_when_r_late.kind, DecisionKind::KeepDeployment);
+        assert_eq!(
+            keep_when_r_late.order,
+            Some(ReserveOrder::Keep {
+                site: 1,
+                mask: 0b01_1000
+            })
+        );
+        assert_eq!(
+            keep_when_r_late.alternative_plan.unwrap().est_finish_tick,
+            8701
+        );
+
+        // Contrast: when no alternative or reinforcement is viable, `decide_reserve` returns `None`
+        // (deferring to base policy) rather than `Keep`.
+        v.paid[1] = false;
+        v.ticks[1] = 0;
+        let defer = analyze_reserve(&v, &mut ReserveState::default(), &ReserveConfig::default());
+        assert_eq!(defer.kind, DecisionKind::NoIntervention);
+        assert_eq!(defer.order, None);
+    }
+
+    #[test]
+    fn blocked_counts_present_residents_and_protects_only_present_helper() {
+        // Subcase 1: North is paid (ticks=200), Workers 1 & 2 resident (nurse=1, 1 helper) vs 1 guard.
+        // Worker 3 is ALREADY assigned to Site(0) (`assigned[0] == 3`), but is still carrying food
+        // home (`loaded[2] == true`, not resident). North MUST still be classified as blocked!
+        let mut v = base_view(560);
+        v.workers[0] = v.sites[0];
+        v.workers[1] = v.sites[0];
+        v.orders[0] = WorkerOrder::Site(0);
+        v.orders[1] = WorkerOrder::Site(0);
+        v.residents[0] = 0b00_0011;
+        v.paid[0] = true;
+        v.ticks[0] = 200; // 160 left
+        v.nurse[0] = 1;
+        v.enemy[1] = Some(v.sites[0]);
+
+        v.orders[2] = WorkerOrder::Site(0);
+        v.workers[2] = (1700, 640);
+        v.loaded[2] = true; // Still delivering food home before heading to North!
+
+        // Worker 3 (idx=2, step=469) eta = 301 + 335 = 636 -> arrives 1836, finishes 1836+160-1=1995.
+        // Center is unpaid (ticks=0) -> Workers 4 & 5 at (1700,1200)/(1650,1200) finish at 1620 < 1995!
+        v.workers[3] = (1700, 1200);
+        v.workers[4] = (1650, 1200);
+        let switch_due_to_carrier =
+            analyze_reserve(&v, &mut ReserveState::default(), &ReserveConfig::default());
+        assert_eq!(switch_due_to_carrier.contested_site, Some(0));
+        assert_eq!(
+            switch_due_to_carrier.kind,
+            DecisionKind::SwitchToAlternative
+        );
+        assert_eq!(
+            switch_due_to_carrier.order,
+            Some(ReserveOrder::Deploy {
+                mask: 0b01_1000,
+                site: 1
+            })
+        );
+        assert_eq!(
+            switch_due_to_carrier.reinforce_plan.unwrap().mask,
+            0,
+            "assigned carrier already covers target_workers=3"
+        );
+        assert_eq!(
+            switch_due_to_carrier
+                .reinforce_plan
+                .unwrap()
+                .est_finish_tick,
+            1995
+        );
+
+        // If Center is blocked/unavailable and Worker 3 arrives fast (not loaded, 100 px away -> eta=28),
+        // North is still blocked right now (`residents = 2` vs `1` guard), and `KeepDeployment` holds
+        // the assigned trio without over-deploying Worker 4.
+        v.loaded[2] = false;
+        v.charted[1] = false;
+        v.charted[2] = false;
+        let hold_walking =
+            analyze_reserve(&v, &mut ReserveState::default(), &ReserveConfig::default());
+        assert_eq!(hold_walking.contested_site, Some(0));
+        assert_eq!(hold_walking.kind, DecisionKind::KeepDeployment);
+        assert_eq!(
+            hold_walking.order,
+            Some(ReserveOrder::Keep {
+                site: 0,
+                mask: 0b00_0111
+            })
+        );
+        assert_eq!(
+            hold_walking.reinforce_plan.unwrap().est_finish_tick,
+            1228 + 160 - 1
+        );
+
+        // Subcase 2: Protect the only present helper at an unblocked active site when a replacement
+        // is still walking.
+        // Center (site 1) is contested (paid, ticks=350, 10 left, 1 guard), needing 1 extra worker.
+        // South (site 2) is paid, unblocked, ticks=0 (360 left -> finishes at 1560):
+        // - Worker 4 (`idx=3`): resident at South, active nurse (`nurse[2] = 4`).
+        // - Worker 5 (`idx=4`): resident at South, ONLY present helper (`eta(Center) = 156`).
+        // - Worker 6 (`idx=5`): assigned `Site(2)` but still walking at `(600, 1200)` (`eta(Center) = 334`).
+        // - Worker 3 (`idx=2`): `Food` at `(200, 1200)` (`eta(Center) = 446`).
+        // Center with Worker 6 finishes at 1200 + 334 + 10 - 1 = 1543 < 1560.
+        // Even though Worker 5 is closer to Center (156 < 334), Worker 5 MUST be protected so South
+        // does not drop to 1 resident and stall; Worker 6 (walking replacement) is picked instead.
+        let mut vp = base_view(560);
+        vp.charted = [false, true, true];
+        vp.workers[0] = vp.sites[1];
+        vp.workers[1] = vp.sites[1];
+        vp.orders[0] = WorkerOrder::Site(1);
+        vp.orders[1] = WorkerOrder::Site(1);
+        vp.residents[1] = 0b00_0011;
+        vp.paid[1] = true;
+        vp.ticks[1] = 350;
+        vp.nurse[1] = 1;
+        vp.enemy[1] = Some(vp.sites[1]);
+
+        vp.workers[2] = (200, 1200);
+        vp.workers[3] = vp.sites[2];
+        vp.workers[4] = vp.sites[2];
+        vp.workers[5] = (600, 1200);
+        vp.orders[3] = WorkerOrder::Site(2);
+        vp.orders[4] = WorkerOrder::Site(2);
+        vp.orders[5] = WorkerOrder::Site(2);
+        vp.residents[2] = 0b01_1000;
+        vp.paid[2] = true;
+        vp.ticks[2] = 0;
+        vp.nurse[2] = 4;
+
+        let protect = analyze_reserve(&vp, &mut ReserveState::default(), &ReserveConfig::default());
+        assert_eq!(protect.kind, DecisionKind::ReinforceContested);
+        assert_eq!(
+            protect.order,
+            Some(ReserveOrder::Deploy {
+                mask: 0b10_0000,
+                site: 1
+            })
+        );
+        assert_eq!(protect.reinforce_plan.unwrap().est_finish_tick, 1543);
+    }
+
+    #[test]
     fn passing_worker_is_not_treated_as_incursion_unlike_naive_145_px_radius() {
         // Center (site 1) is visible, paid, ticks=180, nurse=1, 1 helper.
-        // An enemy forager is at (1800, 1090), i.e. 110 px away (< 145 px naive threshold),
+        // An enemy forager is at (1800, 1140), i.e. 60 px away (< 145 px naive threshold),
         // while 0 enemy workers stand on Center (1800, 1200).
         let mut v = base_view(560);
         v.tick = 600;
@@ -830,7 +1216,7 @@ mod tests {
         v.paid[1] = true;
         v.ticks[1] = 180;
         v.nurse[1] = 1;
-        v.enemy[1] = Some((1800, 1090)); // 110 px north of Center
+        v.enemy[1] = Some((1800, 1140)); // 60 px north of Center
 
         let mut state = ReserveState::default();
         assert_eq!(
@@ -838,11 +1224,12 @@ mod tests {
             None
         );
 
-        // Next cadence tick (660): enemy walked past to (1800, 1320) (120 px south, moving away),
-        // and our own clock advanced full 60 ticks (180 -> 240). Still no intervention.
+        // Next cadence tick (660): enemy walked 170 px south (plausible within 60 * 443/128 = 207.6 px)
+        // to (1800, 1310) (110 px south, moving away), and our own clock advanced full 60 ticks
+        // (180 -> 240). Still no intervention.
         v.tick = 660;
         v.ticks[1] = 240;
-        v.enemy[1] = Some((1800, 1320));
+        v.enemy[1] = Some((1800, 1310));
         assert_eq!(
             decide_reserve(&v, &mut state, &ReserveConfig::default()),
             None
@@ -855,11 +1242,87 @@ mod tests {
         v.enemy[1] = Some(v.sites[1]);
         assert_eq!(
             decide_reserve(&v, &mut state, &ReserveConfig::default()),
-            Some(ReserveOrder {
+            Some(ReserveOrder::Deploy {
                 mask: 0b00_0100,
                 site: 1
             })
         );
+    }
+
+    #[test]
+    fn remembered_guards_distinguished_from_current_observations_under_masked_views() {
+        // Tick 600 (`Mask::Live`): North is paid, ticks=120, visible[0]=true, enemy[1] on North.
+        let mut v = base_view(560);
+        v.tick = 600;
+        v.workers[0] = v.sites[0];
+        v.workers[1] = v.sites[0];
+        v.orders[0] = WorkerOrder::Site(0);
+        v.orders[1] = WorkerOrder::Site(0);
+        v.residents[0] = 0b00_0011;
+        v.paid[0] = true;
+        v.ticks[0] = 120;
+        v.nurse[0] = 1;
+        v.visible = [true, false, false];
+        v.enemy[1] = Some(v.sites[0]);
+        v.workers[2] = (1700, 640);
+
+        let mut state = ReserveState::default();
+        let live = analyze_reserve(&v, &mut state, &ReserveConfig::default());
+        assert_eq!(live.observed_guards, [1, 0, 0]);
+        assert_eq!(live.remembered_guards, [0, 0, 0]);
+        let live_plan = live.reinforce_plan.unwrap();
+        assert_eq!(live_plan.observed_enemy_guards, 1);
+        assert_eq!(live_plan.remembered_enemy_guards, 0);
+        assert_eq!(live.kind, DecisionKind::ReinforceContested);
+
+        // Tick 660 (masked view, e.g. `Mask::NoScout` / `Mask::Blind`):
+        // `visible[0]` remains `true`, `enemy` is masked to `[None; 7]`, and `ticks[0]` stayed 120
+        // (stalled). Remembered guard must NOT be wiped by `visible[0] == true` and must be
+        // reported as remembered rather than currently observed.
+        v.tick = 660;
+        v.enemy = [None; 7];
+        let masked = analyze_reserve(&v, &mut state, &ReserveConfig::default());
+        assert_eq!(masked.observed_guards, [0, 0, 0]);
+        assert_eq!(masked.remembered_guards, [1, 0, 0]);
+        let masked_plan = masked.reinforce_plan.unwrap();
+        assert_eq!(masked_plan.observed_enemy_guards, 0);
+        assert_eq!(masked_plan.remembered_enemy_guards, 1);
+        assert_eq!(masked.kind, DecisionKind::ReinforceContested);
+
+        // Tick 720: once our paid active clock advances full 60 ticks (`120 -> 180`), `own_clock_unblocked`
+        // proves no enemy guard is blocking North and clears the remembered incursion.
+        v.tick = 720;
+        v.ticks[0] = 180;
+        let cleared = analyze_reserve(&v, &mut state, &ReserveConfig::default());
+        assert_eq!(cleared.observed_guards, [0, 0, 0]);
+        assert_eq!(cleared.remembered_guards, [0, 0, 0]);
+        assert_eq!(cleared.kind, DecisionKind::NoIntervention);
+        assert_eq!(cleared.order, None);
+
+        // Unpaid site under mask holds memory for < 180 ticks and expires at +180 ticks.
+        let mut v_unpaid = base_view(560);
+        v_unpaid.tick = 600;
+        v_unpaid.orders[0] = WorkerOrder::Site(0);
+        v_unpaid.orders[1] = WorkerOrder::Site(0);
+        v_unpaid.residents[0] = 0b00_0011;
+        v_unpaid.visible = [true, false, false];
+        v_unpaid.enemy[1] = Some(v_unpaid.sites[0]);
+        let mut s_unpaid = ReserveState::default();
+        let u0 = analyze_reserve(&v_unpaid, &mut s_unpaid, &ReserveConfig::default());
+        assert_eq!(u0.observed_guards, [1, 0, 0]);
+        assert_eq!(u0.remembered_guards, [0, 0, 0]);
+
+        v_unpaid.tick = 720; // +120 < 180
+        v_unpaid.enemy = [None; 7];
+        let u1 = analyze_reserve(&v_unpaid, &mut s_unpaid, &ReserveConfig::default());
+        assert_eq!(u1.observed_guards, [0, 0, 0]);
+        assert_eq!(u1.remembered_guards, [1, 0, 0]);
+
+        v_unpaid.tick = 780; // +180 -> expired
+        let u2 = analyze_reserve(&v_unpaid, &mut s_unpaid, &ReserveConfig::default());
+        assert_eq!(u2.observed_guards, [0, 0, 0]);
+        assert_eq!(u2.remembered_guards, [0, 0, 0]);
+        assert_eq!(u2.order, None);
     }
 
     #[test]
@@ -908,13 +1371,15 @@ mod tests {
         let plan = out_a.reinforce_plan.unwrap();
         assert_eq!(plan.own_ticks, 180); // Observed own progress
         assert!(plan.own_paid);
-        assert_eq!(plan.est_finish_tick, 1200 + 28 + 180); // Explicit estimate
+        assert_eq!(plan.observed_enemy_guards, 1);
+        assert_eq!(plan.remembered_enemy_guards, 0);
+        assert_eq!(plan.est_finish_tick, 1228 + 180 - 1); // Explicit estimate
     }
 
     #[test]
     fn deterministic_tie_break_and_off_switch() {
-        // North (site 0) is paid at ticks=60 (300 left), contested by 1 guard, reserve 3 at 100 px (eta=28 -> 1528).
-        // Center (site 1) is also paid at ticks=60 (300 left), uncontested, reserves 4 & 5 at 100 px (eta=28 -> 1528).
+        // North (site 0) is paid at ticks=60 (300 left), contested by 1 guard, reserve 3 at 100 px (eta=28 -> 1527).
+        // Center (site 1) is also paid at ticks=60 (300 left), uncontested, reserves 4 & 5 at 100 px (eta=28 -> 1527).
         let mut v = base_view(560);
         v.home = (600, 1200);
         v.workers = [v.home; 6];
@@ -935,27 +1400,29 @@ mod tests {
         v.workers[4] = (1900, 1200); // 100 px from Center (eta=28)
         v.workers[5] = (600, 1200);
 
-        // Both North and Center finish at 1528 with equal paid/ticks/home-distance:
+        // Both North and Center finish at 1527 with equal paid/ticks/home-distance:
         // Reinforce North pulls 1 additional worker (mask=0b00_0100) vs Center needing 2 (mask=0b01_1000).
         // Tie-break prefers fewer extra workers pulled (1 < 2) -> Reinforce North!
         let tie_res = analyze_reserve(&v, &mut ReserveState::default(), &ReserveConfig::default());
         assert_eq!(tie_res.kind, DecisionKind::ReinforceContested);
         assert_eq!(
             tie_res.order,
-            Some(ReserveOrder {
+            Some(ReserveOrder::Deploy {
                 mask: 0b00_0100,
                 site: 0
             })
         );
 
-        // Unblocked active site protection: if Workers 4 & 5 are actively nursing/guarding South (site 2),
-        // they cannot be pulled to Center even while South runs in parallel; the spare Worker 3
-        // still reinforces North instead of idling.
+        // Unblocked active site protection: Workers 4 & 5 are actively nursing/guarding South (site 2)
+        // at ticks=30 (330 left -> finishes 1530 > 1527). Center is paid at ticks=190 (170 left):
+        // stealing Workers 4 & 5 at eta=156 would finish at 1525 < 1527, whereas using available
+        // Workers 2 & 3 (eta=156, 159) finishes at 1528 > 1527. South's garrison is protected, so
+        // Center cannot steal them and Worker 3 reinforces North instead.
         let mut v_guard = v.clone();
-        v_guard.paid[1] = false;
-        v_guard.ticks[1] = 0;
+        v_guard.paid[1] = true;
+        v_guard.ticks[1] = 190;
         v_guard.paid[2] = true;
-        v_guard.ticks[2] = 120;
+        v_guard.ticks[2] = 30;
         v_guard.nurse[2] = 4;
         v_guard.residents[2] = 0b01_1000;
         v_guard.workers[3] = v_guard.sites[2];
@@ -967,9 +1434,10 @@ mod tests {
             &mut ReserveState::default(),
             &ReserveConfig::default(),
         );
+        assert_eq!(guard_res.kind, DecisionKind::ReinforceContested);
         assert_eq!(
             guard_res.order,
-            Some(ReserveOrder {
+            Some(ReserveOrder::Deploy {
                 mask: 0b00_0100,
                 site: 0
             })
