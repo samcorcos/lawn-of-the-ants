@@ -22,7 +22,7 @@ function update(){
  $('alert').hidden=$('status').hidden=!active;
  $('alert').className=['','warn','wet'][phase];
  text('alert',paused?'Paused':phase===0?'☀  Dry patio':(phase===1?'Sprinkler starts in ':'Water clears in ')+Math.ceil(s[4])+'s');
- let msg=carrying?'Carrying food home · '+s[17]+' units':s[19]===3?'Caught in the spray! Retreating to the nest.':s[19]===1?'Your worker is scouting…':!s[7]&&!s[8]?'Click the popsicle or crumbs to start a trail.':!s[7]?'Click the popsicle to open the second trail.':!s[8]?'Click the crumbs to open the sheltered trail.':s[128]===0&&s[129]===0?'Final loads on the way home.':phase===1?'The short path will flood. Where should the next workers go?':phase===2?'The sprinkler washes away scent on the short path.':'Direct new departures below or let the colony choose.';
+ let msg=carrying?'Carrying food home · '+s[17]+' units':s[19]===3?'Caught in the spray! Retreating to the nest.':s[19]===1?'Your worker is scouting…':!s[7]&&!s[8]?'Click the popsicle or crumbs to start a trail.':!s[7]?'Click the popsicle to open the second trail.':!s[8]?'Click the crumbs to open the sheltered trail.':s[128]===0&&s[129]===0?'Final loads on the way home.':phase===1?'The popsicle trail will flood. Where should the next workers go?':phase===2?'The sprinkler washes away scent on the popsicle trail.':'Direct new departures below or let the colony choose.';
  text('status',paused?'Press Space or Resume to continue.':msg);
  text('detail',count+' out foraging  ·  '+s[10]+' washed back  ·  '+s[128]+' sweet / '+s[129]+' crumbs left');
  text('pause',paused?'Resume':'Pause');text('zoom',want>1?'Zoom out':'Zoom in');
