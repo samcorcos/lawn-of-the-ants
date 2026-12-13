@@ -263,7 +263,7 @@ pub enum ControllerKind {
     },
     LosingRecovery {
         initial: OpeningPlan,
-        recover_after_tick: u32,
+        min_eval_tick: u32,
         recovery_plan: OpeningPlan,
         warning_reaction: WarningReaction,
     },
@@ -278,6 +278,8 @@ pub struct PolicyController {
     pub first_delivery_seen: bool,
     pub pivot_done: bool,
     pub recalled_on_warning: bool,
+    pub latched_base_plan: Option<OpeningPlan>,
+    pub recovery_triggered: bool,
 }
 
 impl PolicyController {
@@ -290,6 +292,8 @@ impl PolicyController {
             first_delivery_seen: false,
             pivot_done: false,
             recalled_on_warning: false,
+            latched_base_plan: None,
+            recovery_triggered: false,
         }
     }
 
@@ -325,23 +329,23 @@ impl PolicyController {
                 fallback_if_blind,
                 pivot_on_empty_indoor,
             } => {
-                // Before any warning, choose based on observed rival column direction.
-                let base = match obs.rival_yard_cue {
-                    RedColumnCue::OutdoorSpread => OpeningPlan::ConcentrateIndoorExposed,
-                    RedColumnCue::IndoorExposed | RedColumnCue::ShelteredDetour => {
-                        OpeningPlan::SpreadOutdoor
-                    }
-                    RedColumnCue::NoneSeen => {
-                        if obs.tick < 20 {
-                            OpeningPlan::WaitAtDoorway
-                        } else if let Some(prev) = self
-                            .current_plan
-                            .filter(|&p| p != OpeningPlan::WaitAtDoorway)
-                        {
-                            prev
-                        } else {
-                            fallback_if_blind
+                // Read rival doorway traffic once and latch the pre-warning base plan so
+                // subsequent polls cannot re-flip the base plan without cleanup or depletion.
+                let base = if let Some(latched) = self.latched_base_plan {
+                    latched
+                } else {
+                    let chosen = match obs.rival_yard_cue {
+                        RedColumnCue::OutdoorSpread => Some(OpeningPlan::ConcentrateIndoorExposed),
+                        RedColumnCue::IndoorExposed | RedColumnCue::ShelteredDetour => {
+                            Some(OpeningPlan::SpreadOutdoor)
                         }
+                        RedColumnCue::NoneSeen => (obs.tick >= 20).then_some(fallback_if_blind),
+                    };
+                    if let Some(committed) = chosen {
+                        self.latched_base_plan = Some(committed);
+                        committed
+                    } else {
+                        OpeningPlan::WaitAtDoorway
                     }
                 };
 
@@ -399,11 +403,22 @@ impl PolicyController {
             }
             ControllerKind::LosingRecovery {
                 initial,
-                recover_after_tick,
+                min_eval_tick,
                 recovery_plan,
                 warning_reaction,
             } => {
-                let mut plan = if obs.tick >= recover_after_tick {
+                // Recovery requires observed rival indoor traffic (doorway cue or live indoor
+                // branch sighting); a bare tick threshold with no sighting must never switch.
+                let rival_indoor_traffic_seen = matches!(
+                    obs.rival_yard_cue,
+                    RedColumnCue::IndoorExposed | RedColumnCue::ShelteredDetour
+                ) || obs
+                    .indoor
+                    .is_some_and(|ind| ind.sighting_age == 0 && ind.rival_exposed > 0);
+                if obs.tick >= min_eval_tick && rival_indoor_traffic_seen {
+                    self.recovery_triggered = true;
+                }
+                let mut plan = if self.recovery_triggered {
                     recovery_plan
                 } else {
                     initial
@@ -1351,7 +1366,7 @@ fn initial_order_for_controller(kind: ControllerKind) -> StandingOrder {
             ControllerKind::LosingRecovery { initial, .. } => initial,
             ControllerKind::AdaptiveReadRival { .. } => OpeningPlan::WaitAtDoorway,
             ControllerKind::ScriptedRival { initial, .. } => initial,
-            ControllerKind::Idle => OpeningPlan::SpreadOutdoor,
+            ControllerKind::Idle => OpeningPlan::WaitAtDoorway,
         },
         recall_exposed_empty: false,
     }
@@ -2318,16 +2333,19 @@ mod tests {
         );
         assert_eq!(vs_pivot.winner(), Some(Seat::Black));
 
-        // 4. Losing side recovers without reflex clicks (2.0s command interval):
+        // 4. Losing side recovers without reflex clicks (2.0s command interval) ONLY in response
+        // to observed rival indoor traffic:
         // Recovering side starts slow on Concentrating Sheltered while rival grabs early Exposed Indoor lead,
-        // then pivots at tick 120 to SpreadOutdoor while rival over-commits and wipes.
-        // Log the actual deficit at the switch tick and run the exact same case without switching (both seats).
+        // then pivots at/after tick 120 ONLY when rival indoor traffic is observed at the doorway/indoor branch.
+        // Compare directly against:
+        //   (a) no_sighting controls (identical colony + tick >= 120 with no rival indoor sighting -> never switches)
+        //   (b) no_switch control (rival indoor traffic is sighted, but controller does not switch -> loses)
         for recovering_seat in Seat::ALL {
             let rec_ctrl = || {
                 PolicyController::new(
                     ControllerKind::LosingRecovery {
                         initial: OpeningPlan::ConcentrateIndoorSheltered,
-                        recover_after_tick: 120,
+                        min_eval_tick: 120,
                         recovery_plan: OpeningPlan::SpreadOutdoor,
                         warning_reaction: WarningReaction::IgnoreWarning,
                     },
@@ -2338,7 +2356,7 @@ mod tests {
                 PolicyController::new(
                     ControllerKind::LosingRecovery {
                         initial: OpeningPlan::ConcentrateIndoorSheltered,
-                        recover_after_tick: u32::MAX,
+                        min_eval_tick: u32::MAX,
                         recovery_plan: OpeningPlan::SpreadOutdoor,
                         warning_reaction: WarningReaction::IgnoreWarning,
                     },
@@ -2365,13 +2383,116 @@ mod tests {
                     run_match_with_switch_log(cfg, rival_ctrl(), rec_ctrl(), Seat::Red, 120)
                 }
             };
-            let (switch_tick, rec_at_switch, riv_at_switch) =
-                switch_snap.expect("recovery switch must trigger");
+            let (switch_tick, rec_at_switch, riv_at_switch) = switch_snap
+                .expect("recovery switch must trigger when rival indoor traffic is seen");
             let deficit = riv_at_switch as i32 - rec_at_switch as i32;
             assert!(
                 deficit > 0,
                 "recovering side {recovering_seat:?} must be in an actual food deficit at switch tick {switch_tick}: rec={rec_at_switch}, riv={riv_at_switch}"
             );
+
+            // no_sighting control A: identical colony with Idle rival (no doorway/indoor cue, tick >= 120) -> must NOT switch.
+            let idle_rival = || PolicyController::new(ControllerKind::Idle, CMD_INTERVAL_HUMAN);
+            let (no_sighting_idle, no_sighting_idle_switch) = match recovering_seat {
+                Seat::Black => {
+                    run_match_with_switch_log(cfg, rec_ctrl(), idle_rival(), Seat::Black, 120)
+                }
+                Seat::Red => {
+                    run_match_with_switch_log(cfg, idle_rival(), rec_ctrl(), Seat::Red, 120)
+                }
+            };
+            assert!(
+                no_sighting_idle_switch.is_none(),
+                "no_sighting (Idle rival) must NOT switch at tick >= 120 ({recovering_seat:?}): {no_sighting_idle_switch:?}"
+            );
+            assert_eq!(
+                no_sighting_idle.winner(),
+                Some(recovering_seat),
+                "no_sighting control stays on ConcentrateIndoorSheltered vs Idle rival ({recovering_seat:?})"
+            );
+
+            // no_sighting control B: identical colony with SpreadOutdoor rival (no indoor rival sighting, tick >= 120) -> must NOT switch.
+            let outdoor_rival = || {
+                PolicyController::new(
+                    ControllerKind::ScriptedRival {
+                        initial: OpeningPlan::SpreadOutdoor,
+                        pivot: RivalPivot::None,
+                        warning_reaction: WarningReaction::IgnoreWarning,
+                        pivot_on_empty_indoor: true,
+                    },
+                    CMD_INTERVAL_HUMAN,
+                )
+            };
+            let (_, no_sighting_out_switch) = match recovering_seat {
+                Seat::Black => {
+                    run_match_with_switch_log(cfg, rec_ctrl(), outdoor_rival(), Seat::Black, 120)
+                }
+                Seat::Red => {
+                    run_match_with_switch_log(cfg, outdoor_rival(), rec_ctrl(), Seat::Red, 120)
+                }
+            };
+            assert!(
+                no_sighting_out_switch.is_none(),
+                "no_sighting (SpreadOutdoor rival) must NOT switch at tick >= 120 ({recovering_seat:?}): {no_sighting_out_switch:?}"
+            );
+
+            // no_sighting control C: identical world observations from the live rival match, with
+            // doorway/indoor rival sightings masked out -> identical colony must NOT switch at tick >= 120.
+            {
+                let mut world = World::new(
+                    cfg,
+                    [
+                        initial_order_for_controller(rec_ctrl().kind),
+                        initial_order_for_controller(rival_ctrl().kind),
+                    ],
+                );
+                if recovering_seat == Seat::Red {
+                    world = World::new(
+                        cfg,
+                        [
+                            initial_order_for_controller(rival_ctrl().kind),
+                            initial_order_for_controller(rec_ctrl().kind),
+                        ],
+                    );
+                }
+                let mut live_rec = rec_ctrl();
+                let mut masked_rec = rec_ctrl();
+                let mut live_riv = rival_ctrl();
+                let mut live_switched = false;
+                let mut masked_switched = false;
+                for _ in 0..cfg.horizon {
+                    let obs_rec = world.observe(recovering_seat);
+                    let obs_riv = world.observe(recovering_seat.other());
+                    if let Some(order) = live_rec.decide(&obs_rec) {
+                        if order.plan == OpeningPlan::SpreadOutdoor {
+                            live_switched = true;
+                        }
+                        world.apply_order(recovering_seat, order);
+                    }
+                    let mut obs_masked = obs_rec;
+                    obs_masked.rival_yard_cue = RedColumnCue::NoneSeen;
+                    if let Some(ref mut ind) = obs_masked.indoor {
+                        ind.rival_exposed = 0;
+                    }
+                    if let Some(order) = masked_rec.decide(&obs_masked)
+                        && order.plan == OpeningPlan::SpreadOutdoor
+                    {
+                        masked_switched = true;
+                    }
+                    if let Some(order) = live_riv.decide(&obs_riv) {
+                        world.apply_order(recovering_seat.other(), order);
+                    }
+                    world.step();
+                }
+                assert!(
+                    live_switched,
+                    "live recovery controller must switch when rival indoor traffic is sighted ({recovering_seat:?})"
+                );
+                assert!(
+                    !masked_switched,
+                    "masked no_sighting controller must NOT switch even with tick >= 120 ({recovering_seat:?})"
+                );
+            }
 
             let no_switch = match recovering_seat {
                 Seat::Black => run_match(cfg, noswitch_ctrl(), rival_ctrl()),
@@ -2386,7 +2507,7 @@ mod tests {
                 Seat::Red => (no_switch.red_food, no_switch.black_food),
             };
             println!(
-                "Recovery test ({recovering_seat:?}, seed={}): switch_tick={switch_tick}, rec={rec_at_switch}, riv={riv_at_switch}, deficit={deficit} | with_switch=({rec_final}, {riv_final_with_switch}) | no_switch=({nosw_final}, {riv_final_no_switch})",
+                "Recovery test ({recovering_seat:?}, seed={}): switch_tick={switch_tick}, rec={rec_at_switch}, riv={riv_at_switch}, deficit={deficit} | with_switch=({rec_final}, {riv_final_with_switch}) | no_switch=({nosw_final}, {riv_final_no_switch}) | no_sighting_switched=false",
                 cfg.seed,
             );
             assert!(
@@ -2403,6 +2524,86 @@ mod tests {
                 "recovery switch must improve score ({rec_final} > {nosw_final})"
             );
         }
+    }
+
+    #[test]
+    fn adaptive_latches_first_pre_warning_decision_without_cleanup() {
+        // Rival starts SpreadOutdoor then pivots to ConcentrateIndoorExposed after first delivery,
+        // in NoCleanup mode (so no attention warning or wipe ever occurs).
+        // AdaptiveReadRival must latch its initial pre-warning choice (ConcentrateIndoorExposed)
+        // and must NOT re-flip its base plan to SpreadOutdoor when the rival later pivots.
+        let cfg = ScenarioConfig::standard(101, SimMode::NoCleanup, PickupPriority::Alternating);
+        let mut adaptive = PolicyController::new(
+            ControllerKind::AdaptiveReadRival {
+                warning_reaction: WarningReaction::ObserveAndRetreat,
+                fallback_if_blind: OpeningPlan::SpreadOutdoor,
+                pivot_on_empty_indoor: true,
+            },
+            CMD_INTERVAL_HUMAN,
+        );
+        let mut rival = PolicyController::new(
+            ControllerKind::ScriptedRival {
+                initial: OpeningPlan::SpreadOutdoor,
+                pivot: RivalPivot::AfterFirstDeliveryToIndoorExposed,
+                warning_reaction: WarningReaction::SwitchSheltered,
+                pivot_on_empty_indoor: true,
+            },
+            CMD_INTERVAL_HUMAN,
+        );
+        let mut world = World::new(
+            cfg,
+            [
+                initial_order_for_controller(adaptive.kind),
+                initial_order_for_controller(rival.kind),
+            ],
+        );
+
+        let mut issued_plans_before_depletion = Vec::new();
+        let mut saw_outdoor_cue = false;
+        let mut saw_indoor_exposed_cue = false;
+        let mut saw_indoor_cue_before_depletion = false;
+        for _ in 0..cfg.horizon {
+            let obs_b = world.observe(Seat::Black);
+            let obs_r = world.observe(Seat::Red);
+            let spill_nonempty = world.stock[PatchId::IndoorSpill.idx()] > 0;
+            if obs_b.rival_yard_cue == RedColumnCue::OutdoorSpread {
+                saw_outdoor_cue = true;
+            }
+            if obs_b.rival_yard_cue == RedColumnCue::IndoorExposed {
+                saw_indoor_exposed_cue = true;
+                if spill_nonempty {
+                    saw_indoor_cue_before_depletion = true;
+                }
+            }
+            if let Some(order) = adaptive.decide(&obs_b) {
+                if spill_nonempty {
+                    issued_plans_before_depletion.push((world.tick, order.plan));
+                }
+                world.apply_order(Seat::Black, order);
+            }
+            if let Some(order) = rival.decide(&obs_r) {
+                world.apply_order(Seat::Red, order);
+            }
+            world.step();
+        }
+        assert!(saw_outdoor_cue, "must observe initial OutdoorSpread cue");
+        assert!(
+            saw_indoor_exposed_cue && saw_indoor_cue_before_depletion,
+            "rival must later pivot to IndoorExposed while spill stock is still > 0 in NoCleanup"
+        );
+        assert_eq!(
+            adaptive.latched_base_plan,
+            Some(OpeningPlan::ConcentrateIndoorExposed),
+            "AdaptiveReadRival must latch its first pre-warning base decision"
+        );
+        // After WaitAtDoorway -> ConcentrateIndoorExposed, no re-flip to SpreadOutdoor may occur
+        // while indoor stock remains > 0 and no cleanup warning occurred.
+        assert!(
+            !issued_plans_before_depletion
+                .iter()
+                .any(|&(_, p)| p == OpeningPlan::SpreadOutdoor),
+            "AdaptiveReadRival must not re-flip base plan on rival pivot without cleanup/depletion: {issued_plans_before_depletion:?}"
+        );
     }
 
     #[test]
