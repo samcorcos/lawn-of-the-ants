@@ -369,7 +369,7 @@ h2 {
 }
 .site {
   display: grid;
-  grid-template-columns: 1fr 76px;
+  grid-template-columns: minmax(0, 1fr) 49px 58px;
   gap: 6px;
   position: relative;
 }
@@ -388,6 +388,22 @@ h2 {
   text-align: left;
   position: relative;
   padding-bottom: 10px;
+}
+.site .crew {
+  padding: 3px 0;
+  font-size: 11px;
+  line-height: 1.2;
+}
+.site .crew small {
+  display: block;
+  font-size: 15px;
+  margin-top: 1px;
+}
+.site .crew:disabled {
+  opacity: 0.42;
+}
+.site em {
+  white-space: nowrap;
 }
 .site b {
   display: flex;
@@ -558,4 +574,18 @@ dialog b {
 }
 #finish tr > :last-child {
   color: #ffab92;
+}
+
+.site .past {
+  color: #e8bb9d;
+  font-size: 11px;
+  font-weight: 450;
+}
+.site em:empty {
+  display: none;
+}
+#reconsider {
+  display: block;
+  width: 100%;
+  margin: 8px 0 12px;
 }

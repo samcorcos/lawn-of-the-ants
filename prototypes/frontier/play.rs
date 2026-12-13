@@ -30,6 +30,7 @@ struct Session {
     world: World,
     rival: Policy,
     rival_sight: Mask,
+    move_to_center: bool,
     result: Option<i8>,
     fog: [u8; 96 * 64],
     json: String,
@@ -37,7 +38,7 @@ struct Session {
 
 impl Session {
     fn new(map: u32, d: i32, rival: i32, opening: i32) -> Self {
-        let preset = opening == 1 && matches!(rival, 0 | 1 | 4..=7);
+        let preset = opening == 1 && matches!(rival, 0 | 1 | 4..=8);
         let plan = match rival {
             2 => Plan::Mobile,
             3 => Plan::Parked,
@@ -55,6 +56,7 @@ impl Session {
         let mut s = Self {
             world: World::new(if preset { 5 } else { map }, d, false, true),
             rival: Policy::new(plan),
+            move_to_center: rival == 8,
             rival_sight: if matches!(plan, Plan::Fixed { .. }) {
                 Mask::Blind
             } else {
@@ -99,6 +101,15 @@ impl Session {
         if self.result.is_some() {
             return;
         }
+        // Like the opening variants this switch is fixed at field creation.
+        // No player input, hidden resource or position triggers it.
+        if self.move_to_center && self.world.tick == 840 {
+            self.rival = Policy::new(Plan::Fixed {
+                parties: [5, 0, 0],
+                sites: [1, 0, 2],
+                provision_first: false,
+            });
+        }
         let orders = if self.world.tick.is_multiple_of(60) {
             [
                 cmd,
@@ -119,18 +130,7 @@ impl Session {
             v.scout,
             std::array::from_fn(|i| (!v.nurse.contains(&(i as u8 + 1))).then_some(v.workers[i])),
         );
-        for (i, c) in self.fog.iter_mut().enumerate() {
-            // One interior pixel per 37.5 px cell. Sight snaps to its center.
-            let p = (
-                ((i % 96) * 75 / 2 + 18) as i32,
-                ((i / 96) * 75 / 2 + 18) as i32,
-            );
-            *c = if sight.sees(p, Mask::Live) {
-                2
-            } else {
-                (*c).min(1)
-            };
-        }
+        sight.update_fog(&mut self.fog);
     }
     fn encode(&mut self) -> *const u8 {
         self.json.clear();
@@ -361,3 +361,6 @@ mod tests {
         println!("wins={wins:?}");
     }
 }
+
+#[cfg(test)]
+mod crossing;

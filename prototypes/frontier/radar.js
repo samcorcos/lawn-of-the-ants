@@ -156,10 +156,10 @@ function radar(canvas, s, cam, selected, memory) {
     }
   });
 
-  if (memory) {
+  for (const marker of memory || []) {
     g.save();
     g.setLineDash([5, 4]);
-    dot(memory[0] / 10, memory[1] / 10, 17, null, coral, 3);
+    dot(marker[0] / 10, marker[1] / 10, 17, null, coral, 3);
     g.restore();
   }
 

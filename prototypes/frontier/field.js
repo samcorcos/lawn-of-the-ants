@@ -134,29 +134,31 @@ function makeField(canvas, mini) {
       arc(p.x, p.y, r, color, 2 / z);
       if (p.ticks) arc(p.x, p.y, r + 5 / z, mint, 5 / z, p.ticks / 360);
     });
-    if (memory) {
+    for (const marker of memory || []) {
       // A report marks the shelter, never a presumed current ant position.
       g.save();
       g.setLineDash([6 / z, 5 / z]);
-      arc(...memory, Math.max(70, 32 / z) + 11 / z, coral, 3 / z);
+      arc(...marker, Math.max(70, 32 / z) + 11 / z, coral, 3 / z);
       g.restore();
     }
-    actors(g, s, cam);
+    const selection = () =>
+      actors.centers().forEach((a, i) => {
+        if (!a || (i && !(selected & (1 << (i - 1))))) return;
+        const active = selected ? i > 0 : i === 0;
+        const r = Math.max(23, (i ? 12 : 15) / z);
+        arc(...a, r, '#0e241cd9', (active ? 6 : 4) / z);
+        arc(...a, r, active ? mint : '#ffde91', (active ? 3 : 1.8) / z);
+      });
+    actors(g, s, cam, z < 0.8 ? selection : null);
+    if (z >= 0.8) selection();
     bodies.length = 0;
     for (const p of [...actors.centers(), ...actors.enemyCenters()]) {
       if (p) bodies.push([p[0] * z, p[1] * z, Math.max(18, 25 * z)]);
     }
-    actors.centers().forEach((a, i) => {
-      if (!a || (i && !(selected & (1 << (i - 1))))) return;
-      const active = selected ? i > 0 : i === 0;
-      const r = Math.max(23, 15 / z);
-      arc(...a, r, '#0e241cd9', (active ? 6 : 4) / z);
-      arc(...a, r, active ? mint : '#ffde91', (active ? 3 : 1.8) / z);
-    });
     s.sites.forEach((p, i) => {
       if (!p) return;
       const n = redNear(s, p);
-      const title = names[i] + (n ? '  ·  ' + n + ' red' : p.ticks === 360 ? '  ✓' : '');
+      const title = names[i] + (n ? '  ·  ' + nearLabel(s, p, n) : p.ticks === 360 ? '  ✓' : '');
       const center = i === 1;
       badge(
         cam,

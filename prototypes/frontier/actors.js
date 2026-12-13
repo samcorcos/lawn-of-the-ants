@@ -180,9 +180,50 @@ function makeActors() {
     ctx.restore();
   }
 
-  function drawActors(ctx, s, cam) {
+  // At whole-field scale each torso projects to just a few pixels. Put a
+  // narrow colony-colored backing under the body and rim known loads in gold.
+  // Only the current public poses contribute. Full-size ants need no backing.
+  function overview(ctx, size, z, cargo) {
+    if (z >= 0.8) return;
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, (0.8 - z) / 0.25);
+    ctx.lineWidth = 1.4 / z;
+    for (const red of [false, true]) {
+      if (red && cargo) continue;
+      const centers = red ? rivals : allies;
+      for (let id = 0; id < 7; id++) {
+        if (!centers[id]) continue;
+        const p = slot(red, id);
+        const [x, y] = centers[id];
+        const a = poses[p + 2];
+        ctx.beginPath();
+        if (cargo) {
+          if (!poses[p + 3]) continue;
+          const d = 12.5 * size;
+          ctx.arc(x + d * Math.cos(a), y + d * Math.sin(a), 3.2 / z, 0, 2 * Math.PI);
+          ctx.fillStyle = '#ffd45e';
+          ctx.strokeStyle = '#3b2113';
+        } else {
+          const dx = size * Math.cos(a),
+            dy = size * Math.sin(a);
+          ctx.ellipse(x - 7.5 * dx, y - 7.5 * dy, 6.5 * size, 5.4 * size, a, 0, 2 * Math.PI);
+          ctx.moveTo(x + 14 * dx, y + 14 * dy);
+          ctx.ellipse(x + 5 * dx, y + 5 * dy, 9 * size, 5 * size, a, 0, 2 * Math.PI);
+          ctx.fillStyle = red ? '#ff7252' : '#adefd8';
+          ctx.strokeStyle = red ? '#68190ebd' : '#142e28b8';
+        }
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawActors(ctx, s, cam, selection) {
     const size = 1.3 * Math.max(1, 0.58 / cam.z);
     project(s, size);
+    selection?.();
+    overview(ctx, size, cam.z, false);
     if (swarm?.ready) {
       try {
         const { width, height } = ctx.canvas;
@@ -191,6 +232,7 @@ function makeActors() {
         swarm.draw(poses, cam.x / size, cam.y / size, cam.z * size, size / 1.3);
         if (swarm.ready) {
           ctx.drawImage(layer, cam.x, cam.y, cam.w, cam.h);
+          overview(ctx, size, cam.z, true);
           return;
         }
       } catch (error) {
@@ -203,6 +245,7 @@ function makeActors() {
         if (pos) fallback(ctx, size, red, id, pos);
       });
     }
+    overview(ctx, size, cam.z, true);
   }
   drawActors.reset = () => {
     report = null;

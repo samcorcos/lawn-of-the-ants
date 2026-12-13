@@ -75,6 +75,32 @@ impl Sight {
             Mask::Blind => false,
         }
     }
+    /// Mark the union of this tick's surface sight, keeping charted cells.
+    /// A cell center is at n * CELL + CELL/2 in quarter pixels. Both disc
+    /// boundaries are inclusive, so round the lower index up, the upper down.
+    pub fn update_fog(&self, fog: &mut [u8; 96 * 64]) {
+        for c in fog.iter_mut() {
+            *c = (*c).min(1);
+        }
+        let span = |center: i32, reach: i32, limit: i32| {
+            let first = (center - reach + CELL / 2 - 1).max(0) / CELL;
+            let end = ((center + reach + CELL / 2) / CELL).min(limit);
+            first as usize..end as usize
+        };
+        for (i, radius) in RADII.iter().enumerate() {
+            if self.x[i] < 0 {
+                continue; // Off-board or nursing.
+            }
+            let r = radius * 4;
+            for row in span(self.y[i], r, 64) {
+                let dy = row as i32 * CELL + CELL / 2 - self.y[i];
+                let dx = (r * r - dy * dy).isqrt();
+                let cols = span(self.x[i], dx, 96);
+                fog[row * 96 + cols.start..row * 96 + cols.end].fill(2);
+            }
+        }
+    }
+
     /// Slot zero is always reserved for the rival scout. Pass None for
     /// nurses. Pack workers after filtering to hide unseen IDs and counts.
     pub fn contacts(&self, enemy: [Option<Pixel>; 7], mask: Mask) -> [Option<Pixel>; 7] {
@@ -96,6 +122,51 @@ impl Sight {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn live_raster_tracks_overlap_edges_and_withdrawn_nurses() {
+        let mut fog = [0u8; 96 * 64];
+        let mut history = fog;
+        let mut check = |s: Sight| {
+            s.update_fog(&mut fog);
+            for (i, cell) in history.iter_mut().enumerate() {
+                let p = (
+                    ((i % 96) * 75 / 2 + 18) as i32,
+                    ((i / 96) * 75 / 2 + 18) as i32,
+                );
+                *cell = if s.sees(p, Mask::Live) {
+                    2
+                } else {
+                    (*cell).min(1)
+                };
+                assert_eq!(fog[i], *cell, "at {p:?}");
+            }
+        };
+        let mut workers = [Some((1800, 1200)); 6];
+        for i in 0..=6 {
+            check(Sight::new((0, 0), (3599, 2399), workers));
+            if i < 6 {
+                workers[i] = None;
+            }
+        }
+        check(Sight::new((-1, 0), (3600, 0), [None; 6]));
+        // Exercise all 75 pixel offsets relative to the half-pixel grid,
+        // reaching the four borders with parcels of overlapping coverage.
+        for t in 0..75 {
+            check(Sight::new(
+                (t, 2399 - t),
+                (3599 - t, t),
+                [
+                    Some((0, t)),
+                    Some((3599, 2399 - t)),
+                    Some((1800 + t, 1200 + 17 * t % 75)),
+                    None,
+                    Some((1799 - t, 1200)),
+                    Some((1800, 1200)),
+                ],
+            ));
+        }
+    }
+
     #[test]
     fn ground_bypass_is_exact() {
         for d in [360, 560, 760] {

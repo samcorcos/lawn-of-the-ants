@@ -32,7 +32,7 @@ def build():
     scripts = [source(YARD, f'prototypes/yard/{name}.js').decode()
                for name in ['terrain', 'objects', 'mist']]
     scripts.append(source(GRASS, 'crates/grass/tactical/swarm.js').decode())
-    scripts.extend((ROOT / name).read_text() for name in ['actors.js', 'shelter.js', 'radar.js', 'field-audio.js', 'field.js', 'play.js'])
+    scripts.extend((ROOT / name).read_text() for name in ['actors.js', 'shelter.js', 'radar.js', 'field-audio.js', 'field.js', 'reports.js', 'march.js', 'play.js'])
     html = (ROOT / 'play.html').read_text()
     html = html.replace('/*STYLE*/', (ROOT / 'play.css').read_text())
     html = html.replace('WASM_BYTES', encode((TARGET / 'play.wasm').read_bytes()))
@@ -40,6 +40,7 @@ def build():
     html = html.replace('/*SCRIPTS*/', '\n;\n'.join(scripts))
     (TARGET / 'frontier.html').write_text(html)
     (TARGET / 'supply-run.html').write_text(html.replace('<html lang="en">','<html lang="en" data-supply>'))
+    (TARGET / 'second-wave.html').write_text(html.replace('<html lang="en">','<html lang="en" data-ridge>'))
     print(TARGET / 'frontier.html')
 
 
