@@ -169,7 +169,7 @@ async function check(browser, width) {
     assert(strip.y >= 0 && strip.y < 5 && strip.height < 210);
     await layout();
     await page.locator('#art summary').first().click();
-    assert.equal(await page.locator('#art a[href$=".jpg"]:visible').count(), 4);
+    assert.equal(await page.locator('#art a[href$=".jpg"]:visible').count(), 6);
     await slider.press('Home');
     await slider.press('ArrowRight');
     await frame(1);

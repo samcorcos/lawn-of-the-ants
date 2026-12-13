@@ -133,6 +133,8 @@ const rows = {
       'Flowerpot at tactical scale',
       'Grass clearing at worker scale',
       'Grass clearing at tactical scale',
+      'Planter at worker scale',
+      'Planter at tactical scale',
     ],
     [
       'worker',
@@ -250,6 +252,8 @@ const concepts = {
   concept2: 'flowerpot/flowerpot-tactical-rts',
   concept3: 'grass/grass-macro-contest',
   concept4: 'grass/grass-tactical-rts',
+  concept5: 'planters/planters-macro-scene',
+  concept6: 'planters/planters-tactical-rts',
 };
 const ids = new Set();
 const elements = [];

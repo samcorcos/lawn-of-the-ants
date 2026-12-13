@@ -54,3 +54,34 @@
     grid-template-columns: 1fr;
   }
 }
+
+#geminiQueue {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  align-items: baseline;
+  padding: 4px 0 8px;
+  border-bottom: 1px solid;
+  font: 12px/1.6 var(--mono);
+}
+#geminiQueue a {
+  color: var(--blue);
+}
+#geminiQueue a:first-child {
+  font-weight: 700;
+}
+#geminiQueue span {
+  margin-left: auto;
+}
+@media (max-width: 790px) {
+  #geminiQueue {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+    gap: 2px 4px;
+  }
+  #geminiQueue a:first-child,
+  #geminiQueue span {
+    grid-column: 1 / -1;
+    margin-left: 0;
+  }
+}

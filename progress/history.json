@@ -297,5 +297,118 @@
     "pr": 24,
     "files": 1,
     "art": "Worker · An independent check confirmed the scale bars. The preserved posture obscures leg pivots. Compare a neutral model against the live poses."
+  },
+  {
+    "sha": "ed3280fb8a69f0dd7896c6c6ff1a9c837f7d5f6b",
+    "time": 1797181211,
+    "title": "The camera kept the scout clear of controls in 187 edge samples.",
+    "pr": 20,
+    "files": 3,
+    "graphics": "Backyard · No clipped markers at 1440 × 900 or 1920 × 1080. All 179 checkpoints matched a static camera run."
+  },
+  {
+    "sha": "b036620da2868ed147d5e3df5b3d6a9652726042",
+    "time": 1797181211,
+    "title": "Compare a saved yard result against another rival offline.",
+    "pr": 20,
+    "files": 3
+  },
+  {
+    "sha": "82b46c420dc04d73ec9a00bdf21358b51a16b74a",
+    "time": 1797181211,
+    "title": "Local players can check an individual order after reconnecting.",
+    "pr": 20,
+    "files": 4
+  },
+  {
+    "sha": "a7ece4f1669a2f1df88df1e3a31483053bf8a6b8",
+    "time": 1797181247,
+    "title": "Return to your first wins through the colony atlas. Maps are still separate.",
+    "pr": 26,
+    "files": 11
+  },
+  {
+    "sha": "07cd62e2cdfd300b78f45b45b6b689068d2ba7e8",
+    "time": 1797181266,
+    "title": "Separate worker recognition, mating and inherited changes.",
+    "pr": 46,
+    "files": 1
+  },
+  {
+    "sha": "5ceb61f10e6db6ccb81cbfedec7f854f1afee344",
+    "time": 1797181322,
+    "title": "Check the walking worker in 201 poses on level ground.",
+    "pr": 30,
+    "files": 11,
+    "art": "Blender · A measured offline worker has animated legs and antennae. Joint locations and load response need review."
+  },
+  {
+    "sha": "c2d400f75e1386e35510891886c73bc2b78a4f10",
+    "time": 1797181351,
+    "title": "Changing the grass layout failed to produce consistent counters.",
+    "pr": 18,
+    "files": 5,
+    "games": 11440
+  },
+  {
+    "sha": "9df502d5d9cdf3482e39d19d19677ddf43f09a3c",
+    "time": 1797181386,
+    "title": "Reject a second objective that can lock out both colonies.",
+    "pr": 20,
+    "files": 3,
+    "games": 5120
+  },
+  {
+    "sha": "13937fcc7a0e2990d979161586ef0f05a7e3285b",
+    "time": 1797181563,
+    "title": "Keep delivery cues audible while turning off wind and birds in the yard.",
+    "pr": 20,
+    "files": 5,
+    "add": [
+      "audio3"
+    ]
+  },
+  {
+    "sha": "eb5777e72af0dd2c092839678ec320febdda4cec",
+    "time": 1797181606,
+    "title": "Raise the camera so the front foot clears the load in all 32 frames.",
+    "pr": 30,
+    "files": 1,
+    "art": "Offline motion · The amber clears the foreleg by at least 9 pixels at 896 × 504. Contact on uneven soil is open."
+  },
+  {
+    "sha": "c8ca138a9f6716447cfbfd8fa66359f93afae54d",
+    "time": 1797181882,
+    "title": "Use the chipped planter, original nest and rival approach as tactical references.",
+    "pr": 0,
+    "files": 3,
+    "add": [
+      "concept5",
+      "concept6"
+    ],
+    "art": "Planter · Compare the loaded worker at both scales. The second amber load is difficult to spot against pale sand."
+  },
+  {
+    "sha": "ad270efecb4396732f3ed1a99d5fa9f6bfa5ba3f",
+    "time": 1797182440,
+    "title": "Play the grass races with live 3D workers over baked terrain.",
+    "pr": 18,
+    "files": 22,
+    "graphics": "Grass · 3D workers over fixed ground. Chrome on M3 Max, 1368 × 912 field, p95 17.8 ms between frames. The full 1080p test remains open."
+  },
+  {
+    "sha": "9bcfaee7edf2658e60749d9e7bcf463600ebe2e6",
+    "time": 1797182465,
+    "title": "A second exit helped on the flanks. Crowding alone did not justify a new rule.",
+    "pr": 52,
+    "files": 7,
+    "games": 840
+  },
+  {
+    "sha": "41151c34fcae524983374fc07415ef21a6f4462f",
+    "time": 1797182480,
+    "title": "Update the campaign checklist and next player tests.",
+    "pr": 24,
+    "files": 1
   }
 ]

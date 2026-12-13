@@ -33,20 +33,33 @@
     const open = data.filter(
       (i) => i.state === 'open' && Number.isSafeInteger(i.number) && i.number > 1,
     );
-    // Only use explicit references in draft descriptions, never guesses from similar titles.
-    const drafts = new Map();
-    for (const pr of open.filter((i) => i.pull_request && i.draft === true)) {
+    // Refs can link a contextual draft. Only a closing statement and a
+    // matching author label show a family has picked up a handoff.
+    const related = new Map();
+    for (const pr of open.filter((i) => i.pull_request)) {
+      const labels = pr.labels.map((l) => l.name);
+      const authors = labels.filter((s) => s.startsWith('author:')).map((s) => s.slice(7));
+      const corrections = labels.includes('changes-requested');
       const refs =
-        /\b(?:refs?|closes?|fix(?:es)?|resolves?)\s*:?\s*(#\d+\b(?:(?:,\s*(?:and\s+)?|\s+and\s+)#\d+\b)*)/gi;
+        /\b(refs?|close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s*:?\s*(#\d+\b(?:(?:,\s*(?:and\s+)?|\s+and\s+)#\d+\b)*)/gi;
       for (const match of (pr.body || '').matchAll(refs)) {
-        for (const number of match[1].match(/\d+/g).map(Number)) {
-          if (!drafts.has(number)) drafts.set(number, new Set());
-          drafts.get(number).add(pr.number);
+        const closes = !/^ref/i.test(match[1]);
+        if (!closes && !pr.draft) continue;
+        for (const number of match[2].match(/\d+/g).map(Number)) {
+          if (!related.has(number)) related.set(number, new Map());
+          const links = related.get(number);
+          if (closes || !links.has(pr.number))
+            links.set(pr.number, { pr, closes, authors, corrections });
         }
       }
     }
     const issues = open.filter((i) => !i.pull_request);
     const lanes = new Map();
+    const codeQueue = [];
+    const returned = [];
+    const codeLabels = ['work:code', 'agent:ready', 'status:handoff', 'handoff:gemini'];
+    const exclusions = ['needs-design-review', 'needs-review', 'changes-requested'];
+    const claimLabels = new Set(Array.from(familiesById.keys(), (name) => 'claimed:' + name));
     for (const issue of issues) {
       const labels = new Set(issue.labels.map((l) => l.name));
       const values = (prefix) =>
@@ -56,21 +69,65 @@
           .filter(Boolean);
       const names = values('lane:');
       const claimed = values('claimed:');
-      const waiting = labels.has('status:handoff') ? values('handoff:').filter((f) => !claimed.includes(f)) : [];
-      const ready = !claimed.length && labels.has('agent:ready');
+      const links = [...(related.get(issue.number)?.values() || [])];
+      const handoffs = labels.has('status:handoff') ? values('handoff:') : [];
+      const delivered = (f) => links.filter((l) => l.closes && l.authors.includes(f));
+      const corrections = handoffs.filter((f) => delivered(f).some((l) => l.corrections));
+      const waiting = handoffs.filter((f) => !claimed.includes(f) && !delivered(f).length);
+      const submitted = handoffs.some((f) => delivered(f).length);
+      const ready = !claimed.length && !submitted && labels.has('agent:ready');
       const review = labels.has('needs-design-review');
+      if (corrections.includes('gemini')) returned.push(issue.number);
+      for (const name of claimed) claimLabels.add('claimed:' + name);
+      const codeReady =
+        ready &&
+        codeLabels.every((label) => labels.has(label)) &&
+        !exclusions.some((label) => labels.has(label)) &&
+        !links.some((l) => l.closes);
+      if (codeReady) codeQueue.push(issue.number);
       const flags = [
-        claimed.length ? 'Claimed by ' + claimed.map(family).join(' + ') : 'Unclaimed',
+        ...(claimed.length
+          ? ['Claimed by ' + claimed.map(family).join(' + ')]
+          : submitted
+            ? []
+            : ['Unclaimed']),
+        ...corrections.map((f) => 'Awaiting ' + family(f) + ' corrections'),
         ...waiting.map((f) => 'Waiting for ' + family(f)),
-        ...(ready ? ['Ready'] : []),
+        ...(ready ? [codeReady ? 'Ready to code' : 'Ready'] : []),
         ...(review ? ['Design review'] : []),
       ];
       for (const lane of names.length ? names : ['other']) {
         if (!lanes.has(lane)) lanes.set(lane, []);
-        lanes.get(lane).push({ issue, flags, claimed, waiting, ready, review });
+        lanes.get(lane).push({ issue, flags, claimed, waiting, corrections, ready, review, links });
       }
     }
     const fragment = document.createDocumentFragment();
+    // Count each issue once, even if it appears in more than one lane.
+    const queue = node('div');
+    queue.id = 'geminiQueue';
+    const query = [
+      'is:issue is:open -linked:pr',
+      ...codeLabels.map((name) => 'label:"' + name + '"'),
+      ...[...exclusions, ...claimLabels].map((name) => '-label:"' + name + '"'),
+    ].join(' ');
+    const list = link(
+      '/issues?q=' + encodeURIComponent(query),
+      'Gemini · ' +
+        codeQueue.length +
+        ' unclaimed coding ' +
+        (codeQueue.length === 1 ? 'task' : 'tasks') +
+        ' ready ↗',
+    );
+    queue.append(list);
+    for (const number of codeQueue.sort((a, b) => a - b)) {
+      queue.append(link('/issues/' + number, '#' + number));
+    }
+    if (returned.length) {
+      const fixes = node('span', 'Awaiting Gemini corrections');
+      for (const number of returned) fixes.append(' ', link('/issues/' + number, '#' + number));
+      queue.append(fixes);
+    }
+    fragment.append(queue);
     for (const [lane, rows] of [...lanes].sort(([a], [b]) => a.localeCompare(b))) {
       const group = node('details');
       const summary = node('summary');
@@ -82,6 +139,7 @@
       const families = new Set(rows.flatMap((r) => r.claimed));
       for (const name of families) count((r) => r.claimed.includes(name), 'claimed by ' + family(name));
       count((r) => r.waiting.includes('gemini'), 'waiting for Gemini');
+      count((r) => r.corrections.includes('gemini'), 'awaiting Gemini corrections');
       count((r) => r.ready, 'ready');
       count((r) => r.review, 'for design review');
       summary.append(
@@ -89,12 +147,17 @@
         node('span', totals.join(' · ')),
       );
       group.append(summary);
-      for (const { issue, flags } of rows) {
+      for (const { issue, flags, links } of rows) {
         const row = node('div');
         row.className = 'issue';
         const info = node('span', flags.join(' · '));
-        for (const pr of drafts.get(issue.number) || [])
-          info.append(link('/pull/' + pr, 'Draft #' + pr));
+        for (const { pr, closes, authors } of links) {
+          const owner = closes && authors.length ? authors.map(family).join(' + ') + ' ' : '';
+          info.append(
+            ' ',
+            link('/pull/' + pr.number, owner + (pr.draft ? 'Draft #' : 'PR #') + pr.number),
+          );
+        }
         row.append(link('/issues/' + issue.number, '#' + issue.number + ' ' + issue.title), info);
         group.append(row);
       }
