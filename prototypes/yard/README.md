@@ -96,3 +96,5 @@ The original field backdrop `habitat.png` was generated for the grass experiment
 Following the scout leaves room for its marker at the boundary. Dark space beyond the yard ignores orders. The [camera check](follow_check.md) compares the same winning delivery with and without camera movement.
 
 [Compare a local campaign replay](replay_case.md) against a home-only rival without sharing the recording. For local multiplayer tests the [delivery study](transport.md) covers late and lost orders. A returning player can check a particular order with a seat receipt while the session is in memory. Live networking remains open.
+
+The [continuing yard experiment](continuing_study.md) remains outside the game. Both sides could bank too much protein to qualify for the second objective.
