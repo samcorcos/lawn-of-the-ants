@@ -13,7 +13,8 @@ const text = (id, value) => {
 const clock = (seconds) => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 const board = $('board'),
   mini = $('mini');
-const engine = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
+const simulation = new WebAssembly.Module(bytes);
+const engine = new WebAssembly.Instance(simulation).exports;
 const decoder = new TextDecoder();
 function read() {
   const start = engine.snapshot();
@@ -36,7 +37,7 @@ document.addEventListener('keydown', sound.unlock, true);
 const arrows = new Set();
 const blocked = [false, false, false];
 const stalled = [0, 0, 0];
-let reports, marching, lastMarch, orders, checkpoint;
+let reports, marching, scoutReport, lastMarch, orders, checkpoint;
 const random = (n) => Math.floor(Math.random() * n);
 const contactPlans = [0, 1, 4, 5, 6, 7, 8];
 const rollContact = () => contactPlans[random(contactPlans.length)];
@@ -77,14 +78,15 @@ function locate() {
 function observe(alert = false) {
   reports.update(s);
   const movement = marching(s);
+  const heading = scoutReport(s);
   if (lastSeen?.site >= 0 && !reports.get(s)[lastSeen.site]) lastSeen = null;
-  const points = s.enemy.filter(Boolean);
-  if (!points.length) return;
+  const workers = s.enemy.slice(1).filter(Boolean);
+  if (!workers.length && !s.enemy[0]) return;
   const groups = s.sites.map((p) => (p ? redNear(s, p) : 0));
   const strength = Math.max(...groups);
   const site = strength ? groups.indexOf(strength) : -1;
   const focus = s.sites[site];
-  const xy = movement?.xy ?? (focus ? [focus.x, focus.y] : points[0]);
+  const xy = movement?.xy ?? (focus ? [focus.x, focus.y] : workers[0] ?? s.enemy[0]);
   const newParty = strength >= 2 && (lastSeen?.site !== site || lastSeen?.strength < 2);
   const moving =
     movement && (!lastMarch || lastMarch.direction !== movement.direction || s.tick - lastMarch.tick > 90);
@@ -93,7 +95,7 @@ function observe(alert = false) {
     const left = follow && !drag ? clamp(s.scout[0] - cam.w / 2, 0, 3600 - cam.w) : cam.x;
     sound.play('sighting', (2 * (xy[0] - left)) / cam.w - 1);
   }
-  lastSeen = movement ? { ...movement, tick: s.tick, site: -1 } : { xy, tick: s.tick, site, strength };
+  lastSeen = movement ? { ...movement, tick: s.tick, site: -1 } : { xy, tick: s.tick, site, strength, heading };
 }
 // The motion report needs several observations. A shelter label only needs
 // this frame's visible workers, including lone passersby and mixed groups.
@@ -107,7 +109,12 @@ function reportText(age) {
   const seconds = Math.ceil(age / 30) + 's ago';
   const { site, strength } = lastSeen;
   if (!age && lastSeen.direction) return strength + ' red moving ' + lastSeen.direction;
-  if (site < 0) return age ? 'Last seen ' + seconds : s.enemy.filter(Boolean).length + ' red in sight';
+  if (site < 0) {
+    if (age) return 'Last seen ' + seconds;
+    const n = s.enemy.slice(1).filter(Boolean).length;
+    if (!n) return lastSeen.heading ? 'Red scout moving ' + lastSeen.heading : 'Red scout';
+    return n + (n === 1 ? ' worker' : ' workers') + (s.enemy[0] ? ' + scout' : ' in sight');
+  }
   if (age) return names[site] + ' · ' + strength + ' seen ' + seconds;
   return strength + (strength === 1 ? ' worker' : ' workers') + ' near ' + names[site];
 }
@@ -180,6 +187,7 @@ function start(args) {
   stalled.fill(0);
   reports = makeFieldReports();
   marching = makeMarchReport();
+  scoutReport = makeScoutReport();
   lastMarch = checkpoint = null;
   orders = new Map();
   observe();
@@ -276,6 +284,7 @@ function advance() {
   const previous = s;
   engine.step(...cmd);
   s = read();
+  if (!previous.redNest && s.redNest) hint('Red nest found · B to inspect');
   readProgress(previous, true);
   observe(true);
   if (s.result !== null) finish();
@@ -413,13 +422,14 @@ function fieldHint() {
 function update() {
   const ended = s.result !== null;
   text('score', earned() + ' / 2');
-  text('pause', paused ? 'Resume' : 'Pause');
-  $('pause').disabled = ended;
+  text('pause', ended ? 'Results' : paused ? 'Resume' : 'Pause');
   $('step').disabled = ended || !paused;
   text('clock', clock(Math.ceil((9000 - s.tick) / 30)));
   text('speed', speed + '×');
   text('zoom', Math.round(cam.z * 100) + '%');
   mini.hidden = cam.w >= 3599;
+  $('base').hidden = !s.redNest;
+  text('base', s.redNest ? (s.redNestVisible ? 'Red nest · B' : 'Nest in fog · B') : '');
   text('sugar', s.food[0]);
   text('protein', s.food[1]);
   text('upkeep', s.food[0] === 0 ? 'Starving' : '−14 sugar/min');
@@ -643,18 +653,21 @@ function orderAt(x, y, shift, { right, worker, tag }) {
     return;
   }
   // At overview zoom the enlarged shelter halo overlaps food. Keep both
-  // radii, but send a scout to the nearer visible target. Parties still deploy.
+  // radii, but send a scout to the nearer known target. Parties still deploy.
   const patch = tag?.patch ?? s.patches.findIndex((p) => p && near(p.x, p.y, 65));
   const i = tag?.site ?? s.sites.findIndex((p) => p && near(p.x, p.y, Math.max(72, 34 / cam.z)));
   if (i >= 0) {
     const p = s.patches[patch];
     const site = s.sites[i];
     const preferFood =
-      (right || !selected) &&
-      (tag?.patch != null ||
-        (tag?.site == null && p && live(s, p) &&
-          Math.hypot(x - p.x, y - p.y) < Math.hypot(x - site.x, y - site.y)));
+      tag?.patch != null ||
+      (!tag && p && (right || !selected) &&
+        Math.hypot(x - p.x, y - p.y) < Math.hypot(x - site.x, y - site.y));
     if (!preferFood) return deploy(i);
+  }
+  if (tag?.redNest) {
+    if (selected) return hint('Deploy workers at shelters. Select your scout to watch the nest.');
+    return move(...s.redNest);
   }
   if (tag?.home || near(...s.home, 56)) {
     if (selected) return recall();
@@ -734,7 +747,7 @@ function modal(id) {
   for (const d of document.querySelectorAll('dialog[open]')) d.close();
   $(id).showModal();
 }
-$('pause').onclick = toggle;
+$('pause').onclick = () => (s.result === null ? toggle() : modal('finish'));
 $('step').onclick = () => {
   if (!paused || s.result !== null) return;
   toggle();
@@ -768,6 +781,9 @@ $('cancel').onclick = () => {
   dirty = true;
 };
 $('report').onclick = locate;
+$('base').onclick = () => {
+  if (s.redNest) look(...s.redNest, 1.45);
+};
 $('zoom').onclick = overview;
 $('in').onclick = () => zoom(1.25);
 $('out').onclick = () => zoom(0.8);
@@ -794,6 +810,7 @@ window.onkeydown = (e) => {
     select(0);
   } else if (k === 'm') overview();
   else if (k === 'r') locate();
+  else if (k === 'b' && s.redNest) $('base').click();
   else if (k === 'h') look(...s.home, 1);
   else if (['n', 'c', 'd'].includes(k)) {
     const i = ['n', 'c', 'd'].indexOf(k);

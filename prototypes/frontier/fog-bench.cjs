@@ -21,7 +21,17 @@ function verify() {
   for (let t = 0; t <= 9000; t++) {
     const x = read(a),
       y = read(b);
-    assert(x.equals(y), 'mismatch tick ' + t);
+    // Before nest discovery the same binary layout omitted just these two
+    // fields. Keep every original byte in the comparison, including fog.
+    if (t === 0) console.log('Comparing snapshots with', x.includes('"redNest":') ? 'current' : 'pre-nest', 'schema');
+    if (x.includes('"redNest":')) assert(x.equals(y), 'mismatch tick ' + t);
+    else {
+      const state = JSON.parse(y);
+      assert.deepEqual(state.redNest, null, 'This fixed route never approaches the east nest');
+      assert.equal(state.redNestVisible, false);
+      const old = y.toString().replace('"redNest":null,"redNestVisible":false,', '');
+      assert(x.equals(Buffer.from(old)), 'mismatch tick ' + t);
+    }
     bytes += x.length;
     const state = JSON.parse(x);
     assert.equal(state.tick, t);

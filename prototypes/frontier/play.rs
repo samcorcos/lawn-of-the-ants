@@ -1,7 +1,7 @@
 //! Single-threaded browser ABI for the unmodified frontier experiment.
 //! Copy snapshot()..snapshot()+size() before the next call that mutates state.
 use frontier::{
-    Cmd, Mask, Order, View, World,
+    Cmd, Mask, Order, Pixel, View, World,
     policy::{Plan, Policy},
     vision::Sight,
 };
@@ -33,6 +33,7 @@ struct Session {
     move_to_center: bool,
     result: Option<i8>,
     fog: [u8; 96 * 64],
+    red_nest: Option<Pixel>,
     json: String,
 }
 
@@ -64,6 +65,7 @@ impl Session {
             },
             result: None,
             fog: [0; 96 * 64],
+            red_nest: None,
             json: String::with_capacity(16384),
         };
         s.observe();
@@ -131,6 +133,11 @@ impl Session {
             std::array::from_fn(|i| (!v.nurse.contains(&(i as u8 + 1))).then_some(v.workers[i])),
         );
         sight.update_fog(&mut self.fog);
+        // Replays may advance many ticks between snapshots. Remember the
+        // fixed entrance on the first sighting, even without a frame draw.
+        if self.red_nest.is_none() {
+            self.red_nest = self.world.visible_enemy_nest(0, Mask::Live);
+        }
     }
     fn encode(&mut self) -> *const u8 {
         self.json.clear();
@@ -139,6 +146,7 @@ impl Session {
             &self.world.view(0, Mask::Live),
             self.result,
             &self.fog,
+            self.red_nest,
         )
         .unwrap();
         if let Some([a, b]) = self.world.final_starvation() {
@@ -155,7 +163,13 @@ impl Session {
 }
 
 // Only the player's filtered view is available to the serializer.
-fn write_snapshot(out: &mut String, v: &View, result: Option<i8>, fog: &[u8]) -> std::fmt::Result {
+fn write_snapshot(
+    out: &mut String,
+    v: &View,
+    result: Option<i8>,
+    fog: &[u8],
+    red_nest: Option<Pixel>,
+) -> std::fmt::Result {
     let (hx, hy) = v.home;
     let (sx, sy) = v.scout;
     let [sugar, protein] = v.food;
@@ -226,7 +240,15 @@ fn write_snapshot(out: &mut String, v: &View, result: Option<i8>, fog: &[u8]) ->
             out.push_str("null");
         }
     }
-    out.push_str(r#"],"fog":["#);
+    out.push_str(r#"],"redNest":"#);
+    if let Some((x, y)) = red_nest {
+        write!(out, "[{x},{y}]")?;
+    } else {
+        out.push_str("null");
+    }
+    let visible =
+        red_nest.is_some_and(|(x, y)| fog[((y * 2 / 75) * 96 + x * 2 / 75) as usize] == 2);
+    write!(out, r#","redNestVisible":{visible},"fog":["#)?;
     for (i, &c) in fog.iter().enumerate() {
         if i > 0 {
             out.push(',');

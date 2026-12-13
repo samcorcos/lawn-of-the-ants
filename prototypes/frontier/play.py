@@ -51,7 +51,7 @@ def build(plums):
     scripts.append(source(GRASS, 'crates/grass/tactical/swarm.js').decode())
     if plums:
         scripts.append(plum_script())
-    scripts.extend((ROOT / name).read_text() for name in ['actors.js', 'shelter.js', 'radar.js', 'field-audio.js', 'field.js', 'reports.js', 'march.js', 'play.js'])
+    scripts.extend((ROOT / name).read_text() for name in ['actors.js', 'shelter.js', 'radar.js', 'field-audio.js', 'field.js', 'reports.js', 'march.js', 'play.js', 'frontier-resume.js', 'field-files.js'])
     html = (ROOT / 'play.html').read_text()
     html = html.replace('/*STYLE*/', (ROOT / 'play.css').read_text())
     html = html.replace('WASM_BYTES', encode((TARGET / 'play.wasm').read_bytes()))

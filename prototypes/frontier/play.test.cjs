@@ -29,12 +29,15 @@ function game(rival, opening = 0, map = 5, spacing = 360) {
     const ptr = wasm.snapshot();
     return JSON.parse(decode.decode(new Uint8Array(wasm.memory.buffer, ptr, wasm.size())));
   }
-  function run(n, cmd = wait) {
+  function advance(n, cmd = wait) {
     wasm.step(...cmd);
     for (let i = 1; i < n; i++) wasm.step(...wait);
+  }
+  function run(n, cmd) {
+    advance(n, cmd);
     return read();
   }
-  return { read, run, reset: wasm.new_game };
+  return { read, run, advance, reset: wasm.new_game };
 }
 
 // Independent cell-center raster using only the player's surface observers.
@@ -198,6 +201,33 @@ function inputs() {
   }
 }
 
+function findRedNest() {
+  const gameA = game(0), replay = game(0);
+  const go = [1, 3000, 690], back = [1, 600, 1710];
+  const cell = 96 * Math.floor(690 / 37.5) + Math.floor(3000 / 37.5);
+  const check = (s, visibility) => {
+    assert.equal(s.fog[cell], visibility);
+    assert.deepEqual(s.redNest, visibility === 0 ? null : [3000, 690]);
+    assert.equal(s.redNestVisible, visibility === 2);
+  };
+  check(gameA.read(), 0);
+  check(gameA.run(415, go), 0);
+  check(gameA.run(1), 2);
+  check(gameA.run(124), 2);
+  check(gameA.run(74, back), 2);
+  check(gameA.run(1), 1);
+  const home = gameA.run(585);
+  check(home, 1);
+  assert.ok(!home.enemy.some(Boolean));
+  // More than 15s since the sighting. Restore without reading any frames.
+  replay.advance(540, go);
+  replay.advance(660, back);
+  assert.deepEqual(replay.read(), home);
+  gameA.reset(5, 360, 0, 0);
+  check(gameA.read(), 0);
+}
+
+findRedNest();
 compareOpenings();
 assert.deepEqual(loseContact(0), loseContact(1));
 inputs();

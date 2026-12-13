@@ -105,24 +105,32 @@ function radar(canvas, s, cam, selected, memory) {
   });
   const byIcon = (x, y) =>
     Math.hypot(x - hx, y - hy) < 9 ||
+    (s.redNest && Math.hypot(x - s.redNest[0] / 10, y - s.redNest[1] / 10) < 10) ||
     s.sites.some((site) => site && Math.hypot(x - site.x / 10, y - site.y / 10) < 10);
   for (const { x, y, mask } of parties.values()) {
     if (selected & mask) dot(x, y, byIcon(x, y) ? 13 : 6, null, gold, 2.5);
     dot(x, y, 3.6, mint, ink, 1.6);
   }
   // Home has a pointed roof to distinguish it from the circular shelters.
-  g.beginPath();
-  g.moveTo(hx - 7, hy + 6);
-  g.lineTo(hx - 7, hy - 1);
-  g.lineTo(hx, hy - 8);
-  g.lineTo(hx + 7, hy - 1);
-  g.lineTo(hx + 7, hy + 6);
-  g.closePath();
-  g.fillStyle = ink;
-  g.fill();
-  g.lineWidth = 3;
-  g.strokeStyle = mint;
-  g.stroke();
+  function nest(x, y, color, visible) {
+    g.save();
+    if (!visible) g.setLineDash([5, 3]);
+    g.beginPath();
+    g.moveTo(x - 7, y + 6);
+    g.lineTo(x - 7, y - 1);
+    g.lineTo(x, y - 8);
+    g.lineTo(x + 7, y - 1);
+    g.lineTo(x + 7, y + 6);
+    g.closePath();
+    g.fillStyle = ink;
+    g.fill();
+    g.lineWidth = 3;
+    g.strokeStyle = color;
+    g.stroke();
+    g.restore();
+  }
+  nest(hx, hy, mint, true);
+  if (s.redNest) nest(s.redNest[0] / 10, s.redNest[1] / 10, coral, s.redNestVisible);
 
   const enemies = new Map();
   for (const p of s.enemy) {

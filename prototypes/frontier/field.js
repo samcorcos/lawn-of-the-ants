@@ -58,12 +58,20 @@ function makeField(canvas, mini, plums) {
       [x0, y0 + 2 * (66 * z + 19)],
       [x0 - w / 2 - Math.max(60, 85 * z), y0],
     );
+    if (hit.patch != null && !side) {
+      // Try the opposite edge of a cache when the nearer shelter or its
+      // label occupies the usual spot above the food.
+      const below = y0 + 2 * (59 * z + 16);
+      candidates.push([x0, below], [x0, below + gap]);
+    }
     const position = candidates.find(
       ([left, top]) =>
         left + w > cam.x * z &&
         left < cam.x * z + 1200 &&
         top + h > cam.y * z &&
         top < cam.y * z + 800 &&
+        // Keep the bottom-left quarter clear for the inset map when zoomed.
+        (cam.w >= 3599 || left >= cam.x * z + 300 || top + h <= cam.y * z + 600) &&
         !bodies.some(([u, v, r]) => u + r > left && u - r < left + w && v + r > top && v - r < top + h) &&
         !tags.some((t) => t.x < left + w && t.x + t.w > left && t.y < top + h && t.y + t.h > top),
     );
@@ -94,7 +102,9 @@ function makeField(canvas, mini, plums) {
     g.setTransform(k, 0, 0, k, -x * k, -y * k);
     world.fill(0, 0, 704);
     world.set(s.home, 27);
-    world[31] = world[32] = -1;
+    // Give the terrain renderer only the currently seen entrance.
+    if (s.redNestVisible) world.set(s.redNest, 31);
+    else world[31] = world[32] = -1;
     world.set(s.fog, 704);
     s.patches.forEach((p, i) => {
       if (!p || (plums && p.kind === 1)) return;
@@ -110,6 +120,12 @@ function makeField(canvas, mini, plums) {
       if (p) drawShelter(g, p.x, p.y, i);
     });
     drawFog(g, world, 0, cam);
+    if (s.redNest) {
+      g.save();
+      if (!s.redNestVisible) g.setLineDash([6 / z, 6 / z]);
+      arc(...s.redNest, Math.max(66, 20 / z), coral, 2.5 / z);
+      g.restore();
+    }
     for (const a of s.workers) {
       const t = s.sites[a.order - 2];
       if (t && (a.x !== t.x || a.y !== t.y)) {
@@ -137,10 +153,11 @@ function makeField(canvas, mini, plums) {
       if (!p) return;
       const r = Math.max(70, 32 / z);
       const active = p.ticks === 360 || p.residents;
-      const color = active ? mint : redNear(s, p) ? coral : amber;
+      const stalledHere = p.nurse && blocked[i] && count(p.residents) >= 2;
+      const color = stalledHere ? coral : active ? mint : redNear(s, p) ? coral : amber;
       arc(p.x, p.y, r, '#15221bba', 6 / z);
       arc(p.x, p.y, r, color, 2 / z);
-      if (p.ticks) arc(p.x, p.y, r + 5 / z, mint, 5 / z, p.ticks / 360);
+      if (p.ticks) arc(p.x, p.y, r + 5 / z, stalledHere ? coral : mint, 5 / z, p.ticks / 360);
     });
     for (const marker of memory || []) {
       // A report marks the shelter, never a presumed current ant position.
@@ -159,6 +176,29 @@ function makeField(canvas, mini, plums) {
       });
     actors(g, s, cam, z < 0.8 ? selection : null, phase, issued);
     if (z >= 0.8) selection();
+    const rivalScout = actors.enemyCenters()[0];
+    if (rivalScout && z < 0.8) {
+      // Four open corners distinguish a sighting from our selection ring.
+      const [x, y] = rivalScout;
+      g.save();
+      g.translate(x, y);
+      g.scale(1 / z, 1 / z);
+      g.beginPath();
+      for (const dx of [-1, 1]) {
+        for (const dy of [-1, 1]) {
+          g.moveTo(6 * dx, 13 * dy);
+          g.lineTo(13 * dx, 13 * dy);
+          g.lineTo(13 * dx, 6 * dy);
+        }
+      }
+      g.lineWidth = 5;
+      g.strokeStyle = '#271811';
+      g.stroke();
+      g.lineWidth = 2.5;
+      g.strokeStyle = coral;
+      g.stroke();
+      g.restore();
+    }
     bodies.length = 0;
     for (const p of [...actors.centers(), ...actors.enemyCenters()]) {
       if (p) bodies.push([p[0] * z, p[1] * z, Math.max(18, 25 * z)]);
@@ -178,10 +218,27 @@ function makeField(canvas, mini, plums) {
         center ? 0 : -1,
       );
     });
+    if (s.redNest) {
+      const [x, y] = s.redNest;
+      badge(cam, s.redNestVisible ? 'Red nest' : 'Red nest · in fog', x - 55, y, coral, { redNest: true }, -1);
+    }
     badge(cam, 'Home', s.home[0] + 45, s.home[1], mint, { home: true }, 1);
+    // The larger shelter hit zone at wide zoom can cover nearby food.
+    // Keep the whole food tag clear of that zone even under remembered fog.
+    for (const site of s.sites) {
+      if (site) bodies.push([site.x * z, site.y * z, Math.max(72 * z, 34)]);
+    }
     s.patches.forEach((p, i) => {
       if (!p || (!p.stock && !p.target)) return;
       const color = live(s, p) ? (p.kind < 2 ? amber : '#ffb3a8') : '#c4cec3';
+      // At field scale the two food sources flanking Center compete for the
+      // same space as its badge. Place live IDs beside their own food.
+      const center = s.sites[1];
+      if (z < 0.8 && center && p.y === center.y && Math.abs(p.x - center.x) < 200 && live(s, p)) {
+        const side = Math.sign(p.x - center.x);
+        const x = p.x + side * Math.max(0, 70 - 20 / z);
+        return badge(cam, foods[p.kind] + ' ' + (i + 1), x, p.y, color, { patch: i }, side);
+      }
       const dy = p.y < 112 ? 1 : -1;
       badge(
         cam,

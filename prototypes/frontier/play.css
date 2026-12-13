@@ -185,6 +185,7 @@ main {
   height: 32px;
   padding: 3px 8px;
 }
+#base { color: var(--red); margin-right: 6px; }
 #report {
   position: absolute;
   top: 13px;

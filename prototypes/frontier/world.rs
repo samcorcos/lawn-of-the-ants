@@ -377,6 +377,12 @@ impl World {
             }
         }
     }
+    /// Live entrance sight for the renderer only. The rival's workers,
+    /// stores and orders never enter this report or determine visibility.
+    pub fn visible_enemy_nest(&self, seat: usize, mask: Mask) -> Option<Pixel> {
+        let nest = pixel(self.sides[1 - seat].home);
+        self.sight(seat).sees(nest, mask).then_some(nest)
+    }
     pub fn view(&self, seat: usize, mask: Mask) -> View {
         let s = &self.sides[seat];
         View {

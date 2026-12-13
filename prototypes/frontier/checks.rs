@@ -103,3 +103,23 @@ fn idle_world_starves_symmetrically_and_stops() {
     assert_eq!(w.step([Cmd::Scout((20, 20)); 2]), Some(0));
     assert_eq!(w.tick, t);
 }
+
+#[test]
+fn only_live_observers_reveal_the_other_entrance_for_either_seat() {
+    for seat in 0..2 {
+        let mut w = World::new(5, 360, false, true);
+        let other = w.sides[1 - seat].home;
+        let nest = Some(pixel(other));
+        assert_eq!(w.visible_enemy_nest(seat, Mask::Live), None);
+        w.sides[seat].ants[0].pos = other;
+        assert_eq!(w.visible_enemy_nest(seat, Mask::Live), nest);
+        assert_eq!(w.visible_enemy_nest(seat, Mask::NoScout), None);
+        w.sides[seat].ants[1].pos = other;
+        w.sides[seat].ants[1].trip = Trip::Deliver(0, 2);
+        assert_eq!(w.visible_enemy_nest(seat, Mask::NoScout), nest);
+        assert_eq!(w.visible_enemy_nest(seat, Mask::Blind), None);
+        w.sides[seat].ants[0].pos = w.sides[seat].home;
+        w.nursery.nurse[seat][0] = 1;
+        assert_eq!(w.visible_enemy_nest(seat, Mask::Live), None);
+    }
+}

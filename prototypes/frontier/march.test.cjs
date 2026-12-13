@@ -66,3 +66,25 @@ for (const group of [
   }
 }
 console.log('PASS · north and south, 45 px, fog, changes in strength, crossings and ambiguous columns');
+
+// A lone scout never implies an army. Reset on gaps, jumps, stops and turns.
+const scout = require('./march.js').makeScoutReport();
+let time = 0;
+const see = (p) => scout({ tick: ++time, enemy: [p] });
+for (const [dx, dy, name] of [
+  [1, 0, 'east'],
+  [0, -1, 'north'],
+  [-1, 0, 'west'],
+  [0, 1, 'south'],
+]) {
+  assert.equal(see(null), null);
+  for (let j = 0; j < 9; j++) assert.equal(see([900 + 5 * j * dx, 800 + 5 * j * dy]), null);
+  const p = [900 + 45 * dx, 800 + 45 * dy];
+  assert.equal(see(p), name);
+  assert.equal(see([p[0] - 5 * dx, p[1] - 5 * dy]), null);
+  assert.equal(see(p), null);
+  assert.equal(see(p), null);
+  assert.equal(see([p[0] + 80, p[1]]), null);
+  time++;
+  assert.equal(see(p), null);
+}

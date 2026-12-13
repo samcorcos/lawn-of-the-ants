@@ -86,7 +86,7 @@ async function check(browser) {
   const retreat = await watchClover();
   const scout = await frame(4000);
   assert(scout.enemy[0] && scout.enemy.slice(1).every(p => !p));
-  assert.match(await report(), /1 red in sight/i);
+  assert.match(await report(), /^Red scout( moving (north|south|east|west))? · R$/i);
   await frame(39000);
   await retreat();
 

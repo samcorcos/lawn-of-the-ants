@@ -1,6 +1,6 @@
 # Three shelters on desktop
 
-Can you read a rival's commitment in time to redirect workers without losing the food that supports them? Finish a brood at two different shelters before red. This is an isolated playtest for [#81](https://github.com/samcorcos/lawn-of-the-ants/issues/81). The campaign, saves and simulation rules are unchanged.
+Can you read a rival's commitment in time to redirect workers without losing the food that supports them? Finish a brood at two different shelters before red. This is an isolated playtest for [#81](https://github.com/samcorcos/lawn-of-the-ants/issues/81). The campaign, campaign saves and simulation rules are unchanged.
 
 ## Build and play
 
@@ -26,6 +26,18 @@ The rival's nursery totals appear only after the match. During play the surface 
 
 Only an uninterrupted group of visible workers moving at least 45 world pixels along the corridor can trigger a march report. It reports observed direction without guessing the destination. One scout passing the camera cannot erase a party sighting elsewhere. Each shelter remembers its own count for at most 15 seconds under fog, and clears that report if its center is revisited without a new sighting. WebGL2 renders the workers with a Canvas fallback. This is an input and strategy test. The scenery, walking and worker materials still need visual work.
 
+## Reading the rival
+
+A red scout gets coral brackets at wide zoom. A direction appears after 45 pixels of continuous observed travel along the dominant axis. A sighting tells you which way it moved. You can follow its approach back to search for workers or keep collecting food at home. Try [the two approaches](scout-browser.cjs) in Supply run and Second wave. With both a scout and a worker in view, R prioritizes a worker, a shelter contact or a marching party over a lone scout.
+
+When a scout or worker discovers the red nest, B centers the camera on it. The minimap shows the entrance with a coral roof. A dashed outline marks the remembered site after you leave. The camera grants no sight and moving ants do not stay visible. A red progress ring around a shelter means brood care is blocked. Red worker counts alone do not prove a block.
+
+## Saving a field
+
+Choose **Save / load** to pause and download a field or reopen it. Keep the HTML file with the save. A saved field stores your starting setup and issued orders, pending command, selected workers, camera, speed and the fraction of the current tick already played. Loading replays those orders in the same simulation and pauses at the recorded tick. The last sighting and the opportunity to retry a stalled brood come from the replay. A valid file replaces the open field. An invalid or incompatible file leaves it alone.
+
+Field format 1 supports JSON up to 16 KiB with the same engine fingerprint. This checks build compatibility only. Do not use these local files as authenticated match results. The five-mission journal stays separate. The [file test](file-browser.cjs) covers a real download and load across tabs, replacing a slow read, reopening the dialog and matching the next order boundary. The [overlap test](overlap-browser.cjs) checks that the remembered Plum 5 and North accept separate orders even at the widest zoom. The [replay test](resume-browser.cjs) covers the seven first-contact openings, a queued rescue, a lost field, the restored retry and a win.
+
 ## Moving workers
 
 Press a moving worker to select it. Releasing the mouse still selects the same worker unless it became a nurse. Dragging a box selects the workers inside it on release. Shift adds or removes an individual.
@@ -33,6 +45,8 @@ Press a moving worker to select it. Releasing the mouse still selects the same w
 At normal speed the renderer fills gaps between consecutive visible positions. Simulation and orders still run at 30 ticks per second. A moving worker can appear up to one tick behind. Pause, follow, box selection, reduced motion and speed changes use the current positions. Newly seen enemies appear directly and lost contacts disappear immediately. See [the picking check](latch-browser.cjs) and [the pose checks](interpolation.test.cjs).
 
 ## What would justify keeping this?
+
+The [split-defense study](split/README.md) compared 67 responses on 768 tuning starts. Counting defenders helped one deployment at close spacing. Sending two workers to each site won 719 games without a report, including 263 decided at dusk. These opponents do not yet justify moving this experiment into the campaign.
 
 Ask where the player first expected red to move next, what they changed in response and whether a loss explained itself. Compare against the same matchup without contact reports. A win alone cannot answer that. No human result or held-out map result is claimed here.
 
@@ -109,4 +123,4 @@ for test in *-browser.cjs; do node "$test" || exit 1; done
 
 Build 072df92 first and keep its target/play.wasm separately. After building this revision, run `node fog-bench.cjs path/to/previous/play.wasm`. This replays a five-minute draw between two Mobile policies on map 5 with 141 recorded actions. The new raster updates the rows crossed by each sight disc. The earlier method tested every cell against every observer.
 
-All 9,001 JSON observations matched byte for byte, including 359 ticks with an active nurse. Local Node medians over seven warmed runs went from 306.8 to 25.4 ms with only the final snapshot, and 385.2 to 116.0 ms when serializing every tick. These timings omit browser rendering, human input and network costs.
+Before the nest marker, all 9,001 JSON observations matched byte for byte, including 359 ticks with an active nurse. The current check verifies the two new nest fields separately against older builds. This route never sees the rival nest. All older fields still match byte for byte. Local Node medians over seven warmed runs went from 306.8 to 25.4 ms with only the final snapshot, and 385.2 to 116.0 ms when serializing every tick. These timings omit browser rendering, human input and network costs.

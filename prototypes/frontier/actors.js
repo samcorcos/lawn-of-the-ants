@@ -254,7 +254,13 @@ function makeActors(board) {
           ctx.moveTo(x + 14 * dx, y + 14 * dy);
           ctx.ellipse(x + 5 * dx, y + 5 * dy, 9 * size, 5 * size, a, 0, 2 * Math.PI);
           ctx.fillStyle = red ? '#ff7252' : '#adefd8';
-          ctx.strokeStyle = red ? '#68190ebd' : '#142e28b8';
+          ctx.strokeStyle = red ? '#351108' : '#142e28b8';
+          if (red) {
+            ctx.lineWidth = 4 / z;
+            ctx.stroke();
+            ctx.lineWidth = 2.3 / z;
+            ctx.strokeStyle = '#ff9172';
+          }
         }
         ctx.fill();
         ctx.stroke();

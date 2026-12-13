@@ -46,4 +46,34 @@ function makeMarchReport() {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { makeMarchReport };
+// The scout is the only individually identifiable opponent. Count
+// uninterrupted travel, never infer its origin or destination under fog.
+function makeScoutReport() {
+  let tick,
+    previous,
+    heading,
+    distance = 0;
+  return function update(view) {
+    const p = view.enemy[0];
+    const from = view.tick === tick + 1 && previous;
+    previous = p;
+    tick = view.tick;
+    if (!p || !from) {
+      distance = 0;
+      return null;
+    }
+    const dx = p[0] - from[0];
+    const dy = p[1] - from[1];
+    if (!(dx || dy) || Math.max(Math.abs(dx), Math.abs(dy)) > 6) {
+      distance = 0;
+      return null;
+    }
+    const vertical = Math.abs(dy) >= Math.abs(dx);
+    const next = vertical ? (dy > 0 ? 'south' : 'north') : dx > 0 ? 'east' : 'west';
+    distance = (heading === next ? distance : 0) + Math.abs(vertical ? dy : dx);
+    heading = next;
+    return distance >= 45 ? heading : null;
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { makeMarchReport, makeScoutReport };
