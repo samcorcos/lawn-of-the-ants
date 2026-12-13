@@ -22,7 +22,7 @@ Two examples selected after the run, both left seat at half-second cadence:
 - Seed 60021 at tick 285. Switching the assignment from action 10 to 14 changed a loss to a draw even when only the first changed order was allowed.
 - Seed 60012 at tick 1470. Switching the recall from action 29 to 31 changed a win to a loss even with only that one substitution. Restoring traffic at sites meeting the double-chevron conditions alone left the original decision intact.
 
-The next test should distinguish loaded ants passing a patch from empty ants headed for it. Keep the same pace and compare against both controls before changing any live policy.
+The [direction and cargo comparison](skirmish_intent.md) tested whether filtering likely passersby could beat both controls. Keep the existing planner until an alternative earns a change.
 
 ## Reproduce
 

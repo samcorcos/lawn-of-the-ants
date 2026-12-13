@@ -1254,7 +1254,7 @@ const yardMotion = LawnMotion.createMotionPreference();
       if (tactics && key === 'v') $('cleanView').click();
       else if (tactics && key === 'r') $('alert').click();
       else if (tactics && key === 'q') $('pickCrew').click();
-      else if (tactics && key === 'x') $('releaseCrew').click();
+      else if (tactics && key === 'x') tactics.order(s, -1);
       else if (tactics && key === 'escape' && tactics.cancel()) dirty = true;
       else if (key === 'b') $('brood').click();
       else if (key === 'f') $('follow').click();
