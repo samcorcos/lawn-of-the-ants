@@ -4,7 +4,7 @@
     [
       'First light',
       'A patch of grass',
-      'The reds favor the clover. Lead your ringed scout to a sugar source, then bring back protein from an insect. First deliveries call followers.',
+      'Lead your ringed scout with WASD. Click food to collect it. Bring home sugar and protein to open two trails, then press Q to shift a crew as the reds arrive.',
       'Raise one brood and store 28 sugar before the reds. Clover is in bloom. The plum dries in 8 seconds.',
       4,
     ],

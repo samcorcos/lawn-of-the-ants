@@ -2,7 +2,11 @@
 
 Open **lawn.html** in a desktop browser. The entire [five-mission playtest](https://github.com/samcorcos/lawn-of-the-ants/issues/23) runs offline. Name your colony, choose a pace and select **Start mission**. The first order starts the clock.
 
-- **First light.** Click food or press **1–4** to steer your scout. The first delivery recruits followers. Use **+** and **−** to change party sizes. Gather sugar for upkeep and protein for brood. Press **B** to raise a brood and **Z** to follow the scout.
+**Desktop only for now.** Optimize keyboard and mouse controls and legibility at desktop resolutions. Defer phone layouts and touch controls.
+
+In all five missions, hold **WASD** to walk your scout. Press **Q** to choose a crew, **X** to recall it or **Esc** to cancel the selection. In the first three missions, redirect the selected crew by clicking another established trail or pressing its number (**1–4**).
+
+- **First light.** With no crew selected, click food or press **1–4** to steer your scout. The first delivery recruits followers. Use **+** and **−** to change party sizes. Gather sugar for upkeep and protein for brood. Press **B** to raise a brood and **Z** to follow the scout.
 - **The rush.** Both nests get your chosen advantage. Race the reds to the plum or take protein while their workers are busy.
 - **Nightfall.** Meet all targets at dusk. If both sides qualify, combined food reserves decide the winner. Extra workers eat into those reserves.
 - **Into the backyard.** Click or use **WASD** to explore. **F** follows the scout. **Shift-click** discovered food to send a worker while you keep searching. A remembered food count can be out of date.
@@ -59,7 +63,7 @@ rustup target add wasm32-unknown-unknown
 python3 campaign/build.py
 ```
 
-The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `4ffb180` for grass and `619a7a7` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
+The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `733e563` for grass and `ab6ed10` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
 
 ```sh
 python3 campaign/build.py --grass /path/to/crates/grass --yard /path/to/prototypes/yard
@@ -80,6 +84,8 @@ node campaign/review.test-browser.cjs
 node campaign/rescue.cjs
 node campaign/recovery.cjs
 node campaign/resume.cjs
+node campaign/steer.test-browser.cjs
+node campaign/parties.test-browser.cjs
 node campaign/atlas.test-browser.cjs  # includes journey.cjs
 node campaign/focus.test-browser.cjs
 node campaign/live.test-browser.cjs
