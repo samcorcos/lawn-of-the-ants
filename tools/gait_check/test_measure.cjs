@@ -8,9 +8,11 @@ const fs = require('node:fs');
 
 const {
   GROUND_Z,
+  STANCE_DUTY,
   measure,
   toeToWorld,
   shortestAngleDiff,
+  isSameContinuousStance,
 } = require('./measure.cjs');
 const { runCli } = require('./cli.cjs');
 
@@ -246,6 +248,8 @@ test('breaks on frame gaps, time reversals, pauses, scale changes, and explicit 
     scaleChange: 1,
     pause: 1,
     liftedFoot: 0,
+    swingTransition: 0,
+    missingGaitMetadata: 0,
   });
   // Only transition 5 -> 6 is valid (6 legs compared: 5 at 0 drift, leg 0 at 3.0 px drift)
   assert.equal(result.overall.count, 6);
@@ -317,11 +321,118 @@ test('invalid samples throw clear validation errors', () => {
     [[{ ...valid, toes: [...makeToes(), [0, 0, GROUND_Z]] }], /length 6/],
     [[{ ...valid, toes: makeToes().map((t, i) => (i === 2 ? [0, 0] : t)) }], /toes\[2\]/],
     [[{ ...valid, toes: makeToes().map((t, i) => (i === 4 ? [0, NaN, GROUND_Z] : t)) }], /toes\[4\]\[1\]/],
+    [[{ ...valid, stanceIds: [0, 1, 0, 1, 0] }], /stanceIds must be an array of length 6/],
+    [[{ ...valid, stanceIds: [0, 1, 1.5, 1, 0, 1] }], /stanceIds\[2\]/],
+    [[{ ...valid, stanceIds: [0, 1, '', 1, 0, 1] }], /stanceIds\[2\]/],
+    [[{ ...valid, stanceIds: [0, 1, true, 1, 0, 1] }], /stanceIds\[2\]/],
+    [[{ ...valid, phases: [0, 0.5, 0, 0.5, 0] }], /phases must be an array of length 6/],
+    [[{ ...valid, phases: [0, 0.5, NaN, 0.5, 0, 0.5] }], /phases\[2\]/],
   ];
 
   for (const [input, pattern] of badInputs) {
     assert.throws(() => measure(input), pattern);
   }
+
+  assert.throws(() => measure([valid], { stanceDuty: 0 }), /stanceDuty/);
+  assert.throws(() => measure([valid], { stanceDuty: 1.1 }), /stanceDuty/);
+  assert.throws(() => measure([valid], { phaseTol: -1e-6 }), /phaseTol/);
+});
+
+test('swarm.js 0.54 -> 1.02 fixture rejects swing crossing and documents ground-only ~11.1 px fallback', () => {
+  const fixturePath = path.join(__dirname, 'fixture_swing_cross.json');
+  const frames = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
+
+  // With continuous phases: legs 0, 2, 4 (0.54 -> 1.02) are excluded; legs 1, 3, 5 (1.04 -> 1.52) stay planted at 0 drift.
+  const withPhases = measure(frames);
+  assert.equal(withPhases.frames, 2);
+  assert.equal(withPhases.overall.count, 3);
+  assert.equal(withPhases.straight.count, 3);
+  assert.equal(withPhases.turns.count, 0);
+  assert.equal(withPhases.breaks.liftedFoot, 0);
+  assert.equal(withPhases.breaks.swingTransition, 3);
+  assert.equal(withPhases.breaks.missingGaitMetadata, 0);
+  assertClose(withPhases.overall.p50, 0, 1e-6);
+  assertClose(withPhases.overall.p95, 0, 1e-6);
+  assertClose(withPhases.overall.worst.drift, 0, 1e-6);
+
+  // With per-leg stance IDs instead of phases: identical exclusion & zero drift.
+  const withStanceIds = measure([
+    { ...frames[0], phases: undefined, stanceIds: [0, 1, 0, 1, 0, 1] },
+    { ...frames[1], phases: undefined, stanceIds: [2, 1, 2, 1, 2, 1] },
+  ]);
+  assert.equal(withStanceIds.overall.count, 3);
+  assert.equal(withStanceIds.breaks.swingTransition, 3);
+  assertClose(withStanceIds.overall.worst.drift, 0, 1e-6);
+
+  // Fallback without phases or stanceIds: both toes have z = 0.013, falsely reporting ~11.1 px slip.
+  const withoutMetadata = measure(frames.map(({ phases, ...rest }) => rest));
+  assert.equal(withoutMetadata.overall.count, 6);
+  assert.equal(withoutMetadata.breaks.swingTransition, 0);
+  assertClose(withoutMetadata.overall.worst.drift, 11.1, 1e-6);
+});
+
+test('continuous phase boundaries, stanceIds, and missing gait metadata exclusions', () => {
+  const opts = { stanceDuty: STANCE_DUTY, phaseTol: 1e-6 };
+
+  // Valid same-stance continuous phases
+  assert.equal(isSameContinuousStance(0.0, 0.58, opts), true);
+  assert.equal(isSameContinuousStance(0.1, 0.54 + 0.04, opts), true); // IEEE-754 0.5800000000000001
+  assert.equal(isSameContinuousStance(1.04, 1.52, opts), true);
+  assert.equal(isSameContinuousStance(0.2, 0.2, opts), true); // in-place turn
+
+  // Rejected swing crossings, swing endpoints, cycle jumps, and wrapped/reversed phases
+  assert.equal(isSameContinuousStance(0.54, 1.02, opts), false);
+  assert.equal(isSameContinuousStance(0.54, 1.0, opts), false);
+  assert.equal(isSameContinuousStance(0.54, 0.995, opts), false); // late swing near z=0.013
+  assert.equal(isSameContinuousStance(0.585, 0.995, opts), false); // both in swing near z=0.013
+  assert.equal(isSameContinuousStance(0.1, 1.1, opts), false); // full cycle skip
+  assert.equal(isSameContinuousStance(0.54, 0.02, opts), false); // wrapped [0, 1) phase
+
+  // Stance IDs support integers, non-empty strings, null exclusion, and combined phase+stanceId check
+  const toes0 = makeToes();
+  const toes1 = toes0.map(([lx, ly, lz]) => [lx - 1, ly, lz]);
+  const stanceRes = measure([
+    {
+      tick: 0,
+      x: 0,
+      y: 0,
+      angle: 0,
+      scale: 6,
+      stanceIds: ['s0', 10, 0, 'a', 5, 6],
+      phases: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
+      toes: toes0,
+    },
+    {
+      tick: 1,
+      x: 6,
+      y: 0,
+      angle: 0,
+      scale: 6,
+      // leg 0: same string 's0', valid phase -> kept (0 drift)
+      // leg 1: null stanceId -> excluded
+      // leg 2: different int (0 -> 1) -> excluded
+      // leg 3: same string 'a', but phase 0.1 -> 1.1 -> excluded
+      // leg 4: int 5 -> string '5' -> excluded
+      // leg 5: same int 6, valid phase (with 0.5 px deliberate slip) -> kept
+      stanceIds: ['s0', null, 1, 'a', '5', 6],
+      phases: [0.4, 0.4, 0.4, 1.1, 0.4, 0.4],
+      toes: toes1.map(([lx, ly, lz], leg) => (leg === 5 ? [lx + 0.5 / 6, ly, lz] : [lx, ly, lz])),
+    },
+  ]);
+  assert.equal(stanceRes.breaks.swingTransition, 4);
+  assert.equal(stanceRes.overall.count, 2);
+  assertClose(stanceRes.overall.p50, 0.25);
+  assertClose(stanceRes.overall.worst.drift, 0.5);
+  assert.equal(stanceRes.overall.worst.leg, 5);
+
+  // Partial / mismatched gait metadata across a transition breaks safely
+  const mismatchRes = measure([
+    { tick: 0, x: 0, y: 0, angle: 0, scale: 6, phases: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1], toes: toes0 },
+    { tick: 1, x: 6, y: 0, angle: 0, scale: 6, toes: toes1 },
+    { tick: 2, x: 12, y: 0, angle: 0, scale: 6, stanceIds: [0, 0, 0, 0, 0, 0], toes: toes1 },
+  ]);
+  assert.equal(mismatchRes.breaks.missingGaitMetadata, 2);
+  assert.equal(mismatchRes.overall.count, 0);
 });
 
 test('CLI supports fixture file, --stdin, -, and fails non-zero on invalid input', () => {
@@ -356,6 +467,25 @@ test('CLI supports fixture file, --stdin, -, and fails non-zero on invalid input
   assert.equal(report.breaks.pause, 1);
   assert.equal(report.breaks.reset, 1);
   assert.equal(report.breaks.liftedFoot, 6); // 2 legs on tick 11, 2 on tick 13, 2 on tick 15
+  assert.equal(report.breaks.swingTransition, 0);
+  assert.equal(report.breaks.missingGaitMetadata, 0);
+
+  // Direct execution of measure.cjs produces identical output with zero circular-require warnings
+  const measurePath = path.join(__dirname, 'measure.cjs');
+  const directMeasure = spawnSync(process.execPath, [measurePath, fixturePath], {
+    encoding: 'utf8',
+  });
+  assert.equal(directMeasure.status, 0);
+  assert.equal(directMeasure.stderr, '');
+  assert.equal(directMeasure.stdout, outFile);
+
+  // CLI also runs fixture_swing_cross.json cleanly
+  const swingFixturePath = path.join(__dirname, 'fixture_swing_cross.json');
+  const swingOut = execFileSync(process.execPath, [cliPath, swingFixturePath], { encoding: 'utf8' });
+  const swingReport = JSON.parse(swingOut);
+  assert.equal(swingReport.overall.count, 3);
+  assert.equal(swingReport.breaks.swingTransition, 3);
+  assertClose(swingReport.overall.worst.drift, 0, 1e-6);
 
   // Direct runCli error exit codes and captured stderr
   const capture = () => {

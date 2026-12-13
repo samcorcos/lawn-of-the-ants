@@ -13,12 +13,19 @@
  *       wy = sin(angle) * p.x + cos(angle) * p.y
  *   - World pixels (lines 66, 69): `origin.xy + scale * (rotate * p.xy)`
  *     (`scale = 6` in `swarm.js`; `camera.z` screen zoom is never used as world motion).
- *   - Toe joint (`k + 20`, line 512): last pose point of each of 6 legs in local mm,
+ *   - Toe joint (`k + 20`, line 515): last pose point of each of 6 legs in local mm,
  *     with ground `z = 0.013 + 0.166 * lift` (`z === 0.013` while planted).
+ *   - Gait phase (`worker`, lines 477, 490-493):
+ *     `prev.distance += travel / 11.1`, per-leg phase `p = (distance + 0.04 + (j % 2) * 0.5) % 1`.
+ *     Stance is `p <= 0.58` (`u = 0`, `lift = 0`, `z = 0.013`), swing is `(0.58, 1.0)`.
+ *     Since `fx = ax + 1.85 * (0.29 - p)` in stance and `scale = 6`, a full stride is
+ *     `6 * 1.85 = 11.1` world px, so a `0.54 -> 1.02` phase advance crosses swing and lands
+ *     on the next plant ~11.1 px ahead while both toes remain at `z = 0.013`.
  */
 
 const GROUND_Z = 0.013;
 const LEG_COUNT = 6;
+const STANCE_DUTY = 0.58;
 const TAU = 2 * Math.PI;
 
 const DEFAULT_OPTIONS = Object.freeze({
@@ -28,6 +35,8 @@ const DEFAULT_OPTIONS = Object.freeze({
   pausePosTol: 1e-6,
   pauseAngleTol: 1e-6,
   scaleTol: 1e-6,
+  stanceDuty: STANCE_DUTY,
+  phaseTol: 1e-6,
 });
 
 function assertFiniteNumber(value, label) {
@@ -57,6 +66,11 @@ function validateOptions(rawOptions) {
   assertNonNegativeFinite(opts.pausePosTol, 'options.pausePosTol');
   assertNonNegativeFinite(opts.pauseAngleTol, 'options.pauseAngleTol');
   assertNonNegativeFinite(opts.scaleTol, 'options.scaleTol');
+  assertFiniteNumber(opts.stanceDuty, 'options.stanceDuty');
+  if (opts.stanceDuty <= 0 || opts.stanceDuty > 1) {
+    throw new Error('options.stanceDuty must be in (0, 1]');
+  }
+  assertNonNegativeFinite(opts.phaseTol, 'options.phaseTol');
   return opts;
 }
 
@@ -90,6 +104,47 @@ function validateFrame(frame, index) {
     assertFiniteNumber(toe[1], `${prefix}.toes[${leg}][1]`);
     assertFiniteNumber(toe[2], `${prefix}.toes[${leg}][2]`);
   }
+  if (frame.stanceIds !== undefined) {
+    if (!Array.isArray(frame.stanceIds) || frame.stanceIds.length !== LEG_COUNT) {
+      throw new Error(`${prefix}.stanceIds must be an array of length ${LEG_COUNT}`);
+    }
+    for (let leg = 0; leg < LEG_COUNT; leg++) {
+      const id = frame.stanceIds[leg];
+      const isValidInt = typeof id === 'number' && Number.isInteger(id);
+      const isValidStr = typeof id === 'string' && id.length > 0;
+      if (id !== null && !isValidInt && !isValidStr) {
+        throw new Error(
+          `${prefix}.stanceIds[${leg}] must be a finite integer, non-empty string, or null`,
+        );
+      }
+    }
+  }
+  if (frame.phases !== undefined) {
+    if (!Array.isArray(frame.phases) || frame.phases.length !== LEG_COUNT) {
+      throw new Error(`${prefix}.phases must be an array of length ${LEG_COUNT}`);
+    }
+    for (let leg = 0; leg < LEG_COUNT; leg++) {
+      assertFiniteNumber(frame.phases[leg], `${prefix}.phases[${leg}]`);
+    }
+  }
+}
+
+/**
+ * Return true iff unwrapped continuous phases `[prevPhase, currPhase]` lie in the
+ * same contiguous stance interval `[k, k + stanceDuty]` without crossing a swing
+ * `(k + stanceDuty, k + 1)` or wrapping/reversing.
+ */
+function isSameContinuousStance(prevPhase, currPhase, opts) {
+  if (currPhase < prevPhase - opts.phaseTol) {
+    return false;
+  }
+  const prevCycle = Math.floor(prevPhase);
+  const currCycle = Math.floor(currPhase);
+  if (prevCycle !== currCycle) {
+    return false;
+  }
+  const maxFrac = opts.stanceDuty + opts.phaseTol;
+  return prevPhase - prevCycle <= maxFrac && currPhase - currCycle <= maxFrac;
 }
 
 /**
@@ -174,6 +229,8 @@ function measure(frames, rawOptions) {
     scaleChange: 0,
     pause: 0,
     liftedFoot: 0,
+    swingTransition: 0,
+    missingGaitMetadata: 0,
   };
 
   for (let i = 1; i < frames.length; i++) {
@@ -208,6 +265,15 @@ function measure(frames, rawOptions) {
       continue;
     }
 
+    const hasStanceIds = prev.stanceIds !== undefined && curr.stanceIds !== undefined;
+    const hasPhases = prev.phases !== undefined && curr.phases !== undefined;
+    const prevHasGait = prev.stanceIds !== undefined || prev.phases !== undefined;
+    const currHasGait = curr.stanceIds !== undefined || curr.phases !== undefined;
+    if ((prevHasGait || currHasGait) && !hasStanceIds && !hasPhases) {
+      breaks.missingGaitMetadata++;
+      continue;
+    }
+
     const isTurn = Math.abs(dAngle) > opts.angleTol;
     const bucket = isTurn ? turnObs : straightObs;
 
@@ -218,6 +284,20 @@ function measure(frames, rawOptions) {
       const currPlanted = Math.abs(currToe[2] - opts.groundZ) <= opts.zTol;
       if (!prevPlanted || !currPlanted) {
         breaks.liftedFoot++;
+        continue;
+      }
+
+      if (hasStanceIds) {
+        const prevId = prev.stanceIds[leg];
+        const currId = curr.stanceIds[leg];
+        if (prevId === null || currId === null || prevId !== currId) {
+          breaks.swingTransition++;
+          continue;
+        }
+      }
+
+      if (hasPhases && !isSameContinuousStance(prev.phases[leg], curr.phases[leg], opts)) {
+        breaks.swingTransition++;
         continue;
       }
 
@@ -245,15 +325,17 @@ function measure(frames, rawOptions) {
   };
 }
 
-if (require.main === module) {
-  require('./cli.cjs').main();
-}
-
 module.exports = {
   GROUND_Z,
   LEG_COUNT,
+  STANCE_DUTY,
   DEFAULT_OPTIONS,
   shortestAngleDiff,
   toeToWorld,
+  isSameContinuousStance,
   measure,
 };
+
+if (require.main === module) {
+  require('./cli.cjs').main();
+}
