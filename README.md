@@ -1,0 +1,22 @@
+# Lawn of the Ants
+
+Lead one ant to a melting popsicle. Come back hours later, zoom out, and find that same trail holding together an empire.
+
+An original, biologically grounded strategy game in early development. The only executable today is a headless Rust experiment. The campaign, graphics, multiplayer and species unlocks are design targets.
+
+- [Design and campaign](docs/design.md) · decisions, victory, evolution and science
+- [Architecture](ARCHITECTURE.md) · deterministic simulation, multiplayer, cameras and AI
+- [Evidence](docs/evidence.md) · reproduced results and what remains untested
+- [Development queue](docs/queue.md) · the next playable slice
+- [Agent instructions](AGENTS.md) · review, continuity and ownership
+
+With stable Rust supporting edition 2024, run from this directory.
+
+```sh
+cargo test --workspace --release
+cargo run --release -p lawn-sim -- 250000 4
+```
+
+Arguments are seed count and CPU worker count. Each seed runs four 120-tick trials. No GPU or external dependencies required.
+
+Private prototype. Public source release is intended. No license or store terms have been selected. Keep original assets and their provenance separate from code. Resolve the PolyForm phase, later open-source rights, contributor terms and paid species content before external contributions or release. Never put payment checks in simulation rules.
