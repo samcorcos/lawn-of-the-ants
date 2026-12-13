@@ -867,8 +867,6 @@
     const open = (n) => site(n) && !!s[sites[n] + 4];
     // Grass has four fixed rows. Their discovery flags and the follow-camera
     // anchor come from the replayed world, never from saved UI strings.
-    waiting = false;
-    paused = true;
     speed = [0.5, 1, 2].includes(d.speed) ? d.speed : speed;
     muted = d.muted === true;
     selected = site(d.selected) ? d.selected : -1;
@@ -893,9 +891,17 @@
       transfer = { from: d.transfer.from, to: d.transfer.to };
     }
     if (Number.isFinite(d.acc) && d.acc >= 0 && d.acc < 1) acc = d.acc;
+    // A paused first order lives only in the client until the first Rust tick.
+    // A fresh race or tick-zero practice still waits for a scout destination.
+    waiting = run.tick === 0 && order === null;
+    paused = !waiting || d.paused === true;
     soundscape.mute(muted);
-    soundscape.pause(true);
-    record('Race restored · Press Space to resume.');
+    soundscape.pause(paused);
+    record(
+      waiting
+        ? 'Both nests start on your first move. Press Space to ' + (paused ? 'resume.' : 'pause.')
+        : 'Race restored · Press Space to resume.',
+    );
   }
   if (run) {
     speed = [0.5, 1, 2].includes(run.speed) ? run.speed : 1;
@@ -904,10 +910,8 @@
     if (run.tick > 0) {
       run.replay(wasm);
       s = read();
-      resume(run.details);
-    } else {
-      record('Both nests start on your first move. Press Space to pause.');
     }
+    resume(run.details);
     txt('map', 'Colony');
     txt('audio', muted ? 'Unmute' : 'Mute');
     txt('speed', speed + '×');
