@@ -1,6 +1,6 @@
 # Lawn of the Ants · model and animation register
 
-**Feedback requested on two worker studies. Hold further production.** The first test is whether the two living animals look convincing in the same light, first standing still and then moving. No more species, castes, paid renders or production rigs until Sam has seen both. [Reproduce the pair](README.md). Track field references separately in [the specimen catalogue](https://github.com/samcorcos/lawn-of-the-ants/pull/67).
+**Both worker studies fail the macro realism check. Hold further production.** The first test is whether the two living animals look convincing in the same light, first standing still and then moving. No more species, castes, paid renders or production rigs until Sam has seen both. [Reproduce the pair](README.md). Track field references separately in [the specimen catalogue](https://github.com/samcorcos/lawn-of-the-ants/pull/67).
 
 ## Production queue
 
@@ -8,8 +8,8 @@ Each ID identifies one body or developmental stage. Keep wing loss, loads and du
 
 | ID · form | Research evidence or gap | Geometry | Motion | Checks | Decision |
 |---|---|---|---|---|---|
-| LN-W · black worker | [Photo voucher CASENT0178774](../references/worker/README.md), 11-32 CASENT0745065, compare 11-33/34 | Editable study | Walk, stop, sample, resume | Level gait and 48 saved frames passed | Await feedback |
-| MR-W · red worker | 10-19 CASENT0745018, compare 10-22 | Editable study | Walk, stop, sample, resume | Level gait and 48 saved frames passed | Await feedback |
+| LN-W · black worker | [Photo voucher CASENT0178774](../references/worker/README.md), 11-32 CASENT0745065, compare 11-33/34 | Editable study | Walk, stop, sample, resume | Level gait and 48 saved frames passed | Revise before approval |
+| MR-W · red worker | 10-19 CASENT0745018, compare 10-22 | Editable study | Walk, stop, sample, resume | Level gait and 48 saved frames passed | Revise before approval |
 | LN-Q · black queen | CASENT0178773, verify thorax and wing scars | — | Plan flight, shed wings, found nest | — | Hold |
 | MR-Q · red queen | 10-23, confirm morph and scale | — | Plan flight and nest entry | — | Hold |
 | LN-M · black male | CASENT0178775 and 11-35 | — | Plan takeoff | — | Hold |
@@ -18,6 +18,17 @@ Each ID identifies one body or developmental stage. Keep wing loss, loads and du
 | MR-E/L/P · red brood | Verify each stage and visible differences from black brood | — | Plan worker transport and tending | — | Hold |
 
 A dash means no production or validation started. For both workers, turning, reversing, navigating grit, pickup and release, contact with a rival, retreat, feeding and brood care remain open. An optional solid morsel is a pose study. Neither comparison includes a load. Match the actual simulation event and contact point before adding a clip. A player should be able to distinguish an ant probing an unknown path from one returning with food.
+
+## Photo comparison · first pair
+
+The black worker is closer. Both look assembled. The warm light, directional shadows, eye facets and visible difference between one and two waist nodes are worth retaining. The first failure is visible in a still frame.
+
+- **Both workers.** Follow the nearest rear leg from hip to foot. The sharply bent, straight-sided sections and abrupt change to a thin foot read like rigid rods. The glossy sockets, round head and regular antenna beads reinforce that impression. Compare the changing thickness, joints and fine hairs in the [black profile](https://commons.wikimedia.org/wiki/File:Lasius_niger_casent0178774_profile_1.jpg) and [red profile](https://commons.wikimedia.org/wiki/File:Myrmica_rubra_casent0010684_profile_1.jpg). Use preserved specimens for anatomy only.
+- **Black.** Our abdomen looks like a polished egg with incised rings. In the [feeding photograph](https://commons.wikimedia.org/wiki/File:Lasius_Niger.jpg) the edges catch pinpoints of light on fine hairs and the thin joints glow warm. [Another live view](https://commons.wikimedia.org/wiki/File:Lasius_niger_03.JPG) shows that broad, bright reflections can be real. Keep the shine. Break up its edges with directional hair and overlapping plates.
+- **Red.** The grooves look carved. They have much the same depth, spacing and direction across the face and middle body. In the [live group](https://commons.wikimedia.org/wiki/File:Myrmica_rubra_1.jpg) the middle body and legs are lighter and the rear is dark and glossy. Match fine changing ridge paths to the specimen. Test where ridges stop and leave smooth patches. Do not sample exact colors across unmatched exposures.
+- **Motion.** The head dip and pause help. In [the paired test](pair.py) the two bodies travel level with the same stride clock and stop together. This suits a controlled comparison. It gives moving workers a mechanical quality. Still images cannot establish cadence. Compare an approach, stop and turn to live footage and check individual foot placements over a grain before accepting movement.
+
+**Next check on the same pair.** First compare unshaded profiles at equal head width, especially leg taper, sockets, jaw and abdomen contours. Then repeat the same shot with just the shell and hair changes under soft and grazing light. Retain the earlier view as a control. Check both the close shot and the actual desktop game camera. Offline portraits cannot establish real-time quality. Keep expansion and paid renders on hold.
 
 ## How to judge realism
 
