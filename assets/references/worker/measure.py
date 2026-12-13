@@ -9,7 +9,7 @@ from math import dist
 # Bar outer extents. Thick round caps make a few pixels ambiguous.
 bars = {"face": (0.2, 122, 4), "top": (0.5, 174, 4), "side": (0.5, 174, 4)}
 picks = [
-    ("face", "Head span through eyes", (119, 288), (681, 288), 18),
+    ("face", "Span across eyes and scape", (119, 288), (681, 288), 18),
     ("face", "Antennal socket centers", (302, 493), (516, 493), 22),
     ("face", "Right scape chord, base to elbow", (540, 470), (984, 127), 29),
     ("face", "Right visible eye height", (646, 215), (649, 350), 22),

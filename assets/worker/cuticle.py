@@ -1,0 +1,144 @@
+"""Procedural worker look development for Blender 5.3 Cycles, 1 BU = 1 mm.
+
+All numeric colors are scene-linear. Pore pitch is an art setting.
+Bake procedural channels before game export. Eye facets are in the mesh.
+"""
+
+import bpy
+
+
+def _node(tree, kind, x, y, label, **values):
+    node = tree.nodes.new("ShaderNode" + kind)
+    node.location = (x, y)
+    node.label = label
+    for socket, value in values.items():
+        node.inputs[socket].default_value = value
+    return node
+
+
+def _coordinates():
+    # Use lengths of the local unit axes in world space. This keeps the pits
+    # a fixed size under nonuniform scale, without swimming during rigid motion.
+    tree = bpy.data.node_groups.new("Worker | local millimetres", "ShaderNodeTree")
+    for name in ("Millimetres", "Grain"):
+        tree.interface.new_socket(name=name, in_out="OUTPUT", socket_type="NodeSocketVector")
+    output = tree.nodes.new("NodeGroupOutput")
+    output.location = (600, 240)
+    link = tree.links.new
+    scale = _node(tree, "CombineXYZ", -100, 0, "Object scale")
+    for index, axis in enumerate("XYZ"):
+        start = _node(tree, "VectorTransform", -640, -240*index, axis)
+        start.vector_type = "VECTOR"
+        start.convert_from = "OBJECT"
+        start.convert_to = "WORLD"
+        start.inputs["Vector"].default_value = tuple(float(index == j) for j in range(3))
+        length = _node(tree, "VectorMath", -390, -240*index, "Axis length")
+        length.operation = "LENGTH"
+        link(start.outputs[0], length.inputs[0])
+        link(length.outputs["Value"], scale.inputs[index])
+        if index == 0:
+            link(start.outputs[0], output.inputs["Grain"])
+    coord = _node(tree, "TexCoord", -100, 370, "Local position")
+    mul = _node(tree, "VectorMath", 160, 290, "Physical pitch")
+    mul.operation = "MULTIPLY"
+    link(coord.outputs["Object"], mul.inputs[0])
+    link(scale.outputs[0], mul.inputs[1])
+    link(mul.outputs[0], output.inputs["Millimetres"])
+    return tree
+
+
+def _surface(coords, name, dark, light, rough, grain, relief, *, eye=False, amber=False):
+    mat = bpy.data.materials.new("MAT-worker_" + name)
+    tree = mat.node_tree
+    link = tree.links.new
+    bsdf = tree.nodes["Principled BSDF"]
+    bsdf.location = (420, 230)
+    tree.nodes["Material Output"].location = (800, 230)
+    p = bsdf.inputs
+    mat.diffuse_color = tuple((a + b) * .5 for a, b in zip(dark, light)) + (1.0,)
+    mat.roughness = sum(rough)*.5
+    p["Base Color"].default_value = mat.diffuse_color
+    p["Metallic"].default_value = 0.0
+    p["IOR"].default_value = 1.45 if amber else 1.53
+    p["Specular Tint"].default_value = (1.0, .955, .875, 1.0)
+    basis = _node(tree, "Group", -1020, 190, "Local, 1 unit = 1 mm")
+    basis.node_tree = coords
+    point = basis.outputs["Millimetres"]
+    if grain:
+        p["Anisotropic"].default_value = grain
+        link(basis.outputs["Grain"], p["Tangent"])
+
+    # Pigment variation follows larger patches than the waxy surface finish.
+    pigment = _node(tree, "TexNoise", -710, 460, "Pigment", Scale=13 if amber else 6.5,
+                    Detail=3, Roughness=.55)
+    link(point, pigment.inputs[0])
+    ramp = _node(tree, "ValToRGB", -310, 480, "Pigment limits")
+    lo, hi = ramp.color_ramp.elements
+    lo.position, hi.position = .225, .775
+    lo.color, hi.color = (*dark, 1), (*light, 1)
+    link(pigment.outputs[0], ramp.inputs["Fac"])
+    link(ramp.outputs["Color"], p["Base Color"])
+
+    finish = _node(tree, "TexNoise", -710, 10, "Polish", Scale=35, Detail=2, Roughness=.48)
+    link(point, finish.inputs[0])
+    limits = _node(tree, "MapRange", -305, 85, "Roughness limits")
+    limits.inputs["From Min"].default_value = .22
+    limits.inputs["From Max"].default_value = .78
+    limits.inputs["To Min"].default_value, limits.inputs["To Max"].default_value = rough
+    link(finish.outputs[0], limits.inputs[0])
+    link(limits.outputs[0], p["Roughness"])
+
+    if relief:
+        if amber:
+            height = finish.outputs[0]
+        else:
+            cells = _node(tree, "TexVoronoi", -710, -400, "Punctures")
+            cells.inputs["Scale"].default_value = 48
+            cells.inputs["Randomness"].default_value = 1.0
+            link(point, cells.inputs[0])
+            profile = _node(tree, "MapRange", -305, -395, "Pit shoulder")
+            profile.interpolation_type = "SMOOTHSTEP"
+            profile.inputs["From Max"].default_value = .26
+            link(cells.outputs["Distance"], profile.inputs[0])
+            height = profile.outputs[0]
+        bump = _node(tree, "Bump", 100, -365, "Relief in mm", Strength=.65, Distance=relief)
+        link(height, bump.inputs["Height"])
+        link(bump.outputs[0], p["Normal"])
+
+    if amber:
+        # A solid crumb with a tacky glaze.
+        p["Transmission Weight"].default_value = .24
+        p["Subsurface Weight"].default_value = .16
+        p["Subsurface Scale"].default_value = .048
+        p["Coat Weight"].default_value = .46
+        p["Coat Roughness"].default_value = .067
+        link(bump.outputs[0], p["Coat Normal"])
+    elif eye:
+        p["Coat Weight"].default_value = .16
+        p["Coat Roughness"].default_value = .12
+    elif name in ("chitin", "setae"):
+        p["Sheen Weight"].default_value = .065 if name == "chitin" else .22
+        p["Sheen Tint"].default_value = (.57, .47, .36, 1)
+        p["Sheen Roughness"].default_value = .43
+    return mat
+
+
+def make():
+    """Return a fresh material palette, leaving scene and objects untouched."""
+    coords = _coordinates()
+    return {
+        "shell": _surface(coords, "chitin", (.010, .0064, .0042), (.030, .018, .011),
+                          (.298, .443), .32, .00085),
+        "joint": _surface(coords, "joint", (.011, .004, .002), (.033, .014, .006),
+                          (.42, .52), .07, .00036),
+        "eye": _surface(coords, "facets", (.002, .0015, .0012), (.008, .005, .003),
+                        (.175, .248), 0, 0, eye=True),
+        "hair": _surface(coords, "setae", (.063, .040, .023), (.15, .11, .07),
+                         (.41, .49), .18, 0),
+        "leg": _surface(coords, "appendage", (.019, .008, .0038), (.071, .029, .010),
+                        (.296, .413), .24, .0005),
+        "band": _surface(coords, "seam", (.047, .024, .012), (.098, .060, .031),
+                         (.39, .49), .19, .00029),
+        "amber": _surface(coords, "amber", (.48, .086, .003), (1.0, .49, .035),
+                          (.158, .298), 0, .009, amber=True),
+    }

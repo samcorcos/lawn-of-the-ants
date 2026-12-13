@@ -28,7 +28,7 @@ The bar runs roughly from x=875 to 1049 at y=743 in both 1073×808 profile and d
 
 | Projection | Span | Estimate, mm | Picking range, mm |
 |---|---|---:|---:|
-| Face | Head across eyes | 0.92 | 0.86–0.98 |
+| Face | Apparent span across eyes and scape | 0.92 | 0.86–0.98 |
 | Face | Antennal socket spacing | 0.35 | 0.30–0.40 |
 | Face | Base to elbow chord of right scape | 0.92 | 0.84–1.00 |
 | Face | Right eye visible height | 0.22 | 0.18–0.27 |
@@ -43,6 +43,8 @@ The bar runs roughly from x=875 to 1049 at y=743 in both 1073×808 profile and d
 | Side | Middle to hind visible coxa centers | 0.24 | 0.16–0.31 |
 
 These visual estimates divide the picked segment by the bar length and multiply by its label. The ranges combine a ±4 px bar allowance with an endpoint allowance for each segment. They express manual placement sensitivity only. Body tilt, occlusion, optical distortion and individual variation remain outside them. The left head edge lies partly behind the scape. The two head projections agree within their picking ranges.
+
+**[Independent landmark check](https://github.com/samcorcos/lawn-of-the-ants/issues/2#issuecomment-7676099168).** The left face pick at x = 119 falls on the scape over the eye. Use the dorsal 0.96 mm width for the head. The rear of the head covers the pronotal collar, so the visible midline underestimates the hidden extent. The 1.19 mm gaster measurement is a transverse width. Its extended length and the leg sockets remain estimates in the [editable worker study](../../worker/README.md).
 
 **Blockout check.** Viewed from above, the pronotum spans about two thirds of the head width. The visible gaster spans about 1.24 head widths. Keep a thin upright petiole blade visible from the side. The black wedge behind the thorax is mounting material. The specimen's head is tucked down, its gaster bent and legs folded. Never use the end-to-end image span as a standing body length. The coxa picks locate exposed segments, not joint pivots. Check live poses before setting joint limits.
 
