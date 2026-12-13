@@ -1,0 +1,882 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lawn of the Ants · Into the backyard</title>
+  <style>
+    :root {
+      --cream: #fff7e1;
+      --mint: #94efd5;
+      --gold: #ffce79;
+      --pink: #ffa590;
+      --dim: #b2c9bd;
+      --line: #d6f5df23;
+      color-scheme: dark;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      display: grid;
+      align-content: center;
+      background: radial-gradient(ellipse at 38% 16%, #283d32, #0c1d1a 75%);
+      color: var(--cream);
+      font:
+        14px/1.42 system-ui,
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      margin: auto;
+      width: min(97vw, calc(150svh + 95px), 1860px);
+      min-width: min(97vw, 1050px);
+      padding: 10px 0;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1,
+    h2 {
+      font: 500 30px/1 Georgia;
+      letter-spacing: -0.05em;
+    }
+    h1 em {
+      color: var(--gold);
+      font-size: 0.75em;
+    }
+    header,
+    footer,
+    .tools,
+    .line,
+    .flex,
+    .side,
+    .row,
+    #controls {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    header,
+    footer,
+    .line {
+      justify-content: space-between;
+    }
+    header {
+      margin-bottom: 10px;
+    }
+    .side {
+      gap: 18px;
+    }
+    small,
+    .eyebrow {
+      color: var(--dim);
+      font-size: 10px;
+      font-weight: 740;
+      text-transform: uppercase;
+      letter-spacing: 0.13em;
+    }
+    button,
+    select {
+      font:
+        600 13px system-ui,
+        sans-serif;
+      border: 1px solid var(--line);
+      color: var(--cream);
+      background: #294339;
+      border-radius: 9px;
+      padding: 8px 11px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    button:hover:enabled {
+      background: #3d5f52;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    button:focus-visible,
+    select:focus-visible {
+      outline: 2px solid var(--mint);
+    }
+    button.main {
+      color: #15231d;
+      background: var(--gold);
+      border: none;
+      padding: 11px 15px;
+      font-size: 14px;
+    }
+    button.main:hover:enabled {
+      background: #ffdd98;
+    }
+    button.active {
+      color: var(--mint);
+      border-color: #93f3d7a0;
+      background: #204638;
+    }
+    .audioTools {
+      display: flex;
+      gap: 3px;
+    }
+    #soundMix {
+      max-width: none;
+      font-size: 12px;
+    }
+    #clock {
+      font-size: 22px;
+      margin-right: 8px;
+      font-weight: 650;
+    }
+    #screen {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 300px;
+      gap: 11px;
+    }
+    #viewport {
+      position: relative;
+      align-self: center;
+      aspect-ratio: 1.5;
+      overflow: hidden;
+      border-radius: 16px;
+      background: #112320;
+      border: 1px solid var(--line);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    #board {
+      height: 100%;
+      position: absolute;
+      inset: 0;
+    }
+    #controls,
+    #toast,
+    #area {
+      position: absolute;
+      background: #0e211eee;
+      border: 1px solid #edffdb26;
+      box-shadow: 0 3px 14px #0002;
+      border-radius: 11px;
+    }
+    #area {
+      top: 12px;
+      left: 12px;
+      pointer-events: none;
+      padding: 8px 13px;
+      font-weight: 600;
+    }
+    #area strong {
+      display: block;
+      font: 20px Georgia;
+    }
+    #controls {
+      right: 12px;
+      top: 12px;
+      padding: 4px;
+      gap: 3px;
+    }
+    #controls button {
+      padding: 6px 10px;
+    }
+    #toast {
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: max-content;
+      text-align: center;
+      max-width: 92%;
+      pointer-events: none;
+      padding: 9px 15px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    #panel {
+      background: linear-gradient(150deg, #223d34, #142d27);
+      padding: 14px;
+      border-radius: 16px;
+      border: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+    #mini {
+      border-radius: 10px;
+      aspect-ratio: 1.5;
+      margin-top: 6px;
+      outline: 1px solid var(--line);
+    }
+    #meters {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 7px;
+    }
+    #meters div {
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: #091e1966;
+    }
+    #meters b {
+      font-size: 20px;
+      color: var(--cream);
+    }
+    #meters span {
+      font-size: 12px;
+      color: var(--dim);
+    }
+    #meters small {
+      display: block;
+      font-size: 9px;
+    }
+    .gold {
+      color: var(--gold);
+    }
+    .pink {
+      color: var(--pink);
+    }
+    .mint {
+      color: var(--mint);
+    }
+    .note,
+    footer {
+      color: var(--dim);
+      font-size: 12px;
+    }
+    .note {
+      line-height: 1.38;
+    }
+    #brood {
+      width: 100%;
+      margin-top: 7px;
+    }
+    #brood:disabled {
+      opacity: 1;
+      color: #c0d2c6;
+      background: #31483e;
+    }
+    #planters {
+      border-block: 1px solid var(--line);
+      padding: 7px 0;
+    }
+    #planters .line {
+      align-items: baseline;
+    }
+    #dispatchStatus {
+      font-size: 12px;
+      font-weight: 650;
+    }
+    #provisions {
+      font-size: 12px;
+      margin: 2px 0 5px;
+      color: var(--dim);
+    }
+    #sites {
+      display: flex;
+      gap: 5px;
+    }
+    .planter {
+      flex: 1;
+      min-width: 0;
+    }
+    .planter button {
+      width: 100%;
+      padding: 4px 2px;
+      font-size: 12px;
+    }
+    .planter .locate {
+      line-height: 1.15;
+      border-radius: 8px 8px 0 0;
+      background: #11241f8c;
+    }
+    .locate span {
+      display: block;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--dim);
+      margin-top: 2px;
+    }
+    .planter button:last-child {
+      border-top: 0;
+      border-radius: 0 0 8px 8px;
+      background: #94efd526;
+      color: var(--mint);
+    }
+    .planter button:last-child:enabled:hover {
+      background: var(--mint);
+      color: #142d27;
+    }
+    .planter button:disabled {
+      opacity: 1;
+      color: var(--dim);
+      background: #213931;
+    }
+    .planter button:focus-visible {
+      position: relative;
+      z-index: 1;
+    }
+    .expanding #tip {
+      display: none;
+    }
+    .expanding #panel {
+      gap: 6px;
+    }
+    .expanding #list {
+      min-height: 106px;
+    }
+    .expanding #goal {
+      font-size: 11px;
+    }
+    #list {
+      min-height: 128px;
+      flex: 1;
+      position: relative;
+    }
+    #scroll {
+      position: absolute;
+      inset: 0;
+      overflow: auto;
+      scrollbar-width: thin;
+      scrollbar-color: #729782 #1c352b;
+      scroll-snap-type: y proximity;
+    }
+    .row {
+      scroll-snap-align: start;
+      gap: 4px;
+      padding: 5px 2px;
+      border-bottom: 1px solid var(--line);
+    }
+    .row button {
+      padding: 0;
+      width: 29px;
+      height: 29px;
+      font-size: 16px;
+    }
+    .row .site {
+      flex: 1;
+      text-align: left;
+      min-width: 0;
+      background: transparent;
+      border: 0;
+      font-size: 13px;
+      line-height: 1.2;
+      height: auto;
+    }
+    .row .site span {
+      display: block;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--dim);
+    }
+    .row .site.active {
+      color: var(--mint);
+    }
+    .row .site:hover {
+      background: transparent;
+      color: var(--mint);
+    }
+    .row .n {
+      min-width: 21px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .row .send {
+      color: var(--mint);
+    }
+    select {
+      padding: 5px;
+      font-size: 12px;
+      max-width: 54%;
+      color: var(--mint);
+    }
+    footer {
+      margin-top: 9px;
+      flex-wrap: wrap;
+    }
+    dialog {
+      width: min(95vw, 525px);
+      max-height: 94svh;
+      background: linear-gradient(145deg, #284537, #112620 90%);
+      color: var(--cream);
+      border: 1px solid #ecfff145;
+      border-radius: 22px;
+      padding: clamp(22px, 3vw, 34px);
+      box-shadow: 0 20px 100px #01090794;
+    }
+    dialog::backdrop {
+      background: #04120f80;
+      backdrop-filter: blur(3px);
+    }
+    h2 {
+      font-size: 42px;
+      margin: 13px 0 16px;
+    }
+    dialog p {
+      color: #e0ebdf;
+      font-size: 15px;
+      margin: 12px 0;
+    }
+    dialog p b {
+      color: var(--cream);
+    }
+    dialog .note {
+      font-size: 13px;
+    }
+    dialog summary {
+      color: var(--mint);
+      cursor: pointer;
+      font-weight: 600;
+    }
+    #actions {
+      margin-top: 19px;
+      flex-wrap: wrap;
+    }
+    #actions button:first-child {
+      flex: 1;
+    }
+    #alert {
+      color: var(--pink);
+    }
+    #alert:empty {
+      display: none;
+    }
+    #alert {
+      cursor: pointer;
+    }
+    #alert:hover {
+      text-decoration: underline;
+    }
+    #alert {
+      border: 0;
+      background: none;
+      padding: 0;
+      text-align: left;
+    }
+    @media (max-height: 800px), (max-width: 1180px) {
+      #screen {
+        grid-template-columns: minmax(0, 1fr) 270px;
+      }
+      #panel {
+        gap: 6px;
+        padding: 11px;
+      }
+      #meters div {
+        padding: 5px 7px;
+      }
+      #meters b {
+        font-size: 17px;
+      }
+      #brood {
+        padding: 8px;
+      }
+      #list {
+        min-height: 117px;
+      }
+      .row {
+        padding: 4px 1px;
+      }
+      header {
+        margin-bottom: 7px;
+      }
+      .tools button {
+        padding: 7px 8px;
+      }
+      .side {
+        gap: 9px;
+      }
+      h1 {
+        font-size: 25px;
+      }
+    }
+    @media (max-height: 800px) and (min-width: 961px) {
+      .expanding #panel {
+        padding: 8px 10px;
+        gap: 5px;
+      }
+      .expanding #mini {
+        max-width: 215px;
+        margin: 4px auto 0;
+      }
+      .expanding #brood {
+        margin-top: 4px;
+      }
+      .expanding #planters {
+        padding: 4px 0;
+      }
+    }
+    @media (max-width: 960px) {
+      #screen {
+        grid-template-columns: 1fr;
+      }
+      header,
+      .tools {
+        flex-wrap: wrap;
+      }
+      #panel {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 9px;
+      }
+      #carto {
+        grid-column: 1;
+        grid-row: 1/4;
+      }
+      #list {
+        grid-column: 2;
+        grid-row: 4/7;
+      }
+      .side small,
+      footer span:last-child {
+        display: none;
+      }
+      #toast {
+        font-size: 12px;
+      }
+    }
+    @media (min-width: 611px) and (max-width: 960px) {
+      .expanding #carto {
+        grid-row: 1/4;
+      }
+      .expanding #list {
+        grid-row: 5/8;
+      }
+      .expanding #planters {
+        grid-column: 2;
+      }
+    }
+    @media (max-width: 610px) {
+      #panel {
+        display: flex;
+      }
+      #area {
+        display: none;
+      }
+      #controls {
+        top: 3px;
+        right: 3px;
+      }
+      #controls button {
+        font-size: 11px;
+        padding: 4px 6px;
+      }
+      #toast {
+        font-size: 11px;
+        bottom: 3px;
+        padding: 6px;
+      }
+      #mini {
+        max-width: 240px;
+        margin: 6px auto;
+      }
+      #clock {
+        font-size: 16px;
+      }
+      .tools {
+        gap: 3px;
+      }
+      .tools button,
+      #soundMix {
+        font-size: 11px;
+        padding: 6px;
+      }
+    }
+    @media (max-width: 480px) {
+      header {
+        position: relative;
+      }
+      .side {
+        min-height: 29px;
+        max-width: calc(100% - 180px);
+      }
+      .side h1 {
+        font-size: clamp(19px, 6vw, 25px);
+      }
+      .audioTools {
+        position: absolute;
+        top: 0;
+        right: 0;
+      }
+    }
+    [data-crews] label:has(#fallback) {
+      display: none;
+    }
+    [data-crews] #crewBar {
+      font-size: 12px;
+      font-weight: 600;
+    }
+    [data-crews] #crewMode {
+      flex: 1;
+      min-width: 0;
+    }
+    [data-crews] #releaseAll {
+      padding: 5px 7px;
+      font-size: 12px;
+    }
+    [data-crews] #crewHint {
+      display: block;
+      width: 100%;
+      padding: 2px 0 0;
+      background: none;
+      color: var(--gold);
+      border: 0;
+      font-weight: 600;
+      font-size: 12px;
+      text-align: left;
+    }
+    [data-crews] #crewHint:disabled {
+      font-weight: 400;
+      color: var(--dim);
+      opacity: 1;
+    }
+    [data-crews] .crew-editor {
+      display: none;
+    }
+    [data-crews] .crew-editing .row {
+      flex-wrap: wrap;
+      row-gap: 2px;
+    }
+    [data-crews] .crew-editing .crew-editor {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-basis: 100%;
+      min-width: 0;
+      color: var(--dim);
+      font-size: 11px;
+      line-height: 1.15;
+      font-weight: 500;
+    }
+    [data-crews] .crew-target {
+      width: 53px;
+      padding: 2px;
+      font-size: 12px;
+      height: 25px;
+    }
+    [data-crews] .crew-count {
+      color: var(--mint);
+      font-weight: 750;
+      font-size: 12px;
+    }
+    [data-crews] .crew-count:empty {
+      display: none;
+    }
+    [data-crews] .crew-status {
+      flex: 1;
+    }
+    [data-crews] .row .crew-release {
+      height: 25px;
+      width: 29px;
+      font-size: 16px;
+    }
+    [data-crews] .crew-active {
+      background: #94efd50c;
+    }
+    [data-crews] .crew-active .crew-target {
+      color: var(--mint);
+      border-color: #94efd592;
+    }
+    [data-crews] .crew-risk .crew-status,
+    [data-crews] .crew-risk .crew-count {
+      color: var(--gold);
+      font-weight: 700;
+    }
+    [data-crews] .crew-risk .crew-release {
+      border-color: var(--gold);
+    }
+    [data-reduced-motion="true"] #toast {
+      border-color: var(--cream);
+      color: white;
+    }
+    [data-reduced-motion="true"] #alert {
+      color: #ffc1b3;
+    }
+    [data-crews]:not([data-reduced-motion="true"]) .crew-pulse {
+      background: #94efd531;
+      box-shadow: inset 3px 0 var(--mint);
+    }
+    [data-crews] #scroll {
+      /* The second line of each row is independently focusable. */
+      scroll-snap-type: none;
+    }
+    [data-crews] #scroll :focus-visible {
+      outline-offset: -2px;
+    }
+    [data-crews] .expanding #list {
+      min-height: 142px;
+    }
+    @media (max-height: 800px) and (min-width: 961px) {
+      [data-crews] .expanding #mini {
+        max-width: 168px;
+      }
+      [data-crews] .expanding #panel {
+        gap: 4px;
+      }
+      [data-crews] .expanding #list {
+        min-height: 132px;
+      }
+    }
+    @media (min-width: 611px) and (max-width: 960px) {
+      [data-crews] .expanding #list {
+        grid-row: 5/8;
+      }
+    }
+    #crewSize:not([hidden]) {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--gold);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    #command #crewSize button {width: 30px; padding-inline: 0; color: var(--gold)}
+    #crewCount {min-width: 4ch; text-align: center}
+    #orderNote {flex: 1; line-height: 1.2}
+    .campaignOrders #command {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 7px;
+      font-size: 13px;
+      color: var(--mint);
+    }
+    .campaignOrders #command button {padding: 5px 9px; white-space: nowrap}
+    .campaignOrders #orderNote {flex: 1; line-height: 1.25}
+    .campaignOrders #shadow {margin-left: auto}
+    .campaignOrders :is(#pickCrew, #shadow)[aria-pressed=true] {background: var(--gold); color: #132d24}
+    .campaignOrders.clean :is(#area, #toast) {visibility: hidden}
+    @media (max-width: 960px) {
+      .campaignOrders #command {flex-wrap: wrap; gap: 4px}
+      .campaignOrders #orderNote {order: 1; flex: 0 0 100%}
+      .campaignOrders #command button {font-size: 12px; padding: 5px}
+    }
+  </style>
+  <main>
+    <header>
+      <div class="side">
+        <h1>Lawn <em>of the</em> Ants</h1>
+        <small id="chapter">The backyard</small>
+      </div>
+      <div class="tools">
+        <span id="clock">4:00</span><button id="speed" title="Change speed · ½×, 1× or 2×">1×</button
+        ><button id="pause">Pause</button><button id="reset">Retry</button
+        ><button id="new">New yard</button>
+        <div class="audioTools">
+          <button id="sound">Mute</button>
+          <select id="soundMix" aria-label="Sound mix" title="Ambience includes wind and birds. Cues include deliveries and alerts.">
+            <option value="all">All sounds</option>
+            <option value="cues">Cues only</option>
+            <option value="ambience">Ambience only</option>
+          </select>
+        </div>
+        <button id="guide">Guide</button>
+      </div>
+    </header>
+    <div id="screen">
+      <div id="viewport">
+        <canvas
+          id="board"
+          width="1200"
+          height="800"
+          aria-label="Explore the lawn by clicking a destination or moving with WASD"
+        ></canvas>
+        <div id="area"><small id="yard">YARD 8</small><strong id="terrain">Uncharted</strong></div>
+        <div id="controls">
+          <button id="zoomOut" aria-label="Zoom out">−</button
+          ><button id="zoomIn" aria-label="Zoom in">+</button><button id="follow">Follow scout</button
+          ><button id="home" title="Locate the original nest · H">Nest</button>
+          <button id="daughter" title="Locate the expedition or daughter nest · G" hidden>
+            Daughter
+          </button>
+        </div>
+        <div id="toast" role="status"></div>
+      </div>
+      <aside id="panel">
+        <div id="carto">
+          <div class="line"><small>Field map</small><b id="explored" class="mint">0%</b></div>
+          <canvas
+            id="mini"
+            width="450"
+            height="300"
+            aria-label="Click to reposition the camera"
+          ></canvas>
+        </div>
+        <div id="meters">
+          <div><small class="gold">Sugar</small><b id="sugar"></b><span id="sGoal"></span></div>
+          <div><small class="pink">Protein</small><b id="protein"></b><span id="pGoal"></span></div>
+          <div><small class="mint">Broods</small><b id="broods"></b><span id="bGoal"></span></div>
+        </div>
+        <div>
+          <p class="note" id="goal"></p>
+          <button class="main" id="brood">Raise brood</button>
+        </div>
+        <section id="planters" hidden aria-label="Daughter nest">
+          <div class="line">
+            <small>Daughter nest</small><span class="mint" id="dispatchStatus"></span>
+          </div>
+          <p id="provisions"></p>
+          <div id="sites">
+            <div class="planter">
+              <button id="look0" class="locate" title="Locate the north planter · 1" disabled>
+                North<span id="north"></span>
+              </button>
+              <button
+                id="found0"
+                aria-describedby="provisions north"
+                aria-label="Found at the north planter"
+                disabled
+              >
+                Found here
+              </button>
+            </div>
+            <div class="planter">
+              <button id="look1" class="locate" title="Locate the south planter · 2" disabled>
+                South<span id="south"></span>
+              </button>
+              <button
+                id="found1"
+                aria-describedby="provisions south"
+                aria-label="Found at the south planter"
+                disabled
+              >
+                Found here
+              </button>
+            </div>
+          </div>
+        </section>
+        <div class="line"><small id="found">Known food</small><span class="mint" id="free"></span></div>
+        <div id="list"><div id="scroll"></div></div>
+        <label class="line note"
+          >Empty trails<select id="fallback">
+            <option value="-1">Keep workers</option>
+          </select></label
+        >
+        <button class="note" id="alert" title="Look at visible red ants"></button>
+        <div class="note" id="tip"></div>
+      </aside>
+    </div>
+    <footer>
+      <span id="log"></span><span id="panHelp">WASD Scout · Drag Pan · Wheel Zoom · F Follow · Space Pause</span>
+    </footer>
+  </main>
+  <dialog id="dialog" aria-labelledby="title">
+    <small class="gold" id="eyebrow"></small>
+    <h2 id="title"></h2>
+    <div id="copy"></div>
+    <div class="flex" id="actions"></div>
+  </dialog>
+  <script>
+    'use strict';
+    const wasm = new WebAssembly.Instance(
+      new WebAssembly.Module(Uint8Array.from(atob('WASM_BYTES'), (b) => b.charCodeAt(0))),
+    ).exports;
+    const field = new Image();
+    field.src = 'data:image/png;base64,GRASS_BYTES';
+    /*GAME*/
+  </script>
+</html>

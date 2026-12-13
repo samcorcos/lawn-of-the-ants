@@ -25,3 +25,9 @@ The intended free pair is black garden ants and European red ants. Optional spec
 The repository is publicly readable under [PolyForm Noncommercial](../LICENSE) with [separate asset terms](../LICENSE-ART). A later permissive or copyleft release remains a separate decision. Track contributions and provenance so future licensing options stay clear.
 
 Read the [design and species research](design.md), [current work queue](queue.md), [measurements](evidence.md), [review criteria](review.md) and [specialist routing](ops/routing.md). Before adding a mechanic, show what interesting decision would disappear if it were removed.
+
+## From exploration to automation
+
+[Play the backyard](../prototypes/yard/README.md). Beyond a nest's first known clover, finding resources and reading a rival trail are part of the contest. Learn a route by walking it. Give the colony a routine and use the freed attention to search for the next patch. The [Factorio research and test plan](../prototypes/yard/foraging.md) covers discovery, shared scarcity, delegation and removal tests. [Paired runs](../prototypes/yard/findings.md) identify maps and strategies that need human trials.
+
+Reserve aphid tending for the **garden**, after backyard exploration and competing supply lines are fun on their own. Try a renewable honeydew source that needs sustained tending in place of a clover. Keep it only if its opportunity costs and counterplay change the best strategy.
