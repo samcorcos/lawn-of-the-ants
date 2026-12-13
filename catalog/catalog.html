@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ant specimen atlas · Lawn of the Ants</title>
+<style>
+  :root {
+    --paper: #f6f3ea;
+    --ink: #183730;
+    --muted: #5d6b61;
+    --rule: #d4d5c9;
+    --bronze: #925121;
+    --light: #edbc7f;
+    --serif: Georgia, 'Times New Roman', serif;
+    --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+    color: var(--ink);
+    background: var(--paper);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  * { box-sizing: border-box }
+  [hidden] { display: none !important }
+  body, h1, h2, p, dl, dd { margin: 0 }
+  body { max-width: 1960px; margin: auto; height: 100dvh; display: flex; flex-direction: column }
+  button, input, select { font: inherit; color: inherit; background: none; border: 0; padding: 0 }
+  button, select, label { cursor: pointer }
+  button:disabled { opacity: .35; cursor: default }
+  :focus-visible { outline: 2px solid #b4692e; outline-offset: 2px }
+  a { color: inherit; text-underline-offset: 3px; text-decoration-color: #82928c }
+  a:hover { color: var(--bronze); text-decoration-color: currentColor }
+  svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+  header, footer, .filters, .count, .caption, .viewbar, .nav, .search, .total, .plate { display: flex; align-items: center }
+  header, footer, .count, .viewbar, .plate { justify-content: space-between }
+  header, footer { padding: 0 clamp(18px, 2.3vw, 44px) }
+  header { border-bottom: 1px solid var(--rule); padding-block: 19px }
+  .caption { gap: 16px }
+  .seal { width: 51px; height: 58px; color: var(--ink) }
+  .micro, dt, th { font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase }
+  .caption .micro { color: var(--bronze); letter-spacing: .18em }
+  h1, h2 { font: 400 clamp(32px, 3vw, 50px)/1.12 var(--serif); letter-spacing: -.035em }
+  .total { gap: clamp(20px, 3vw, 54px); color: var(--muted) }
+  .total strong { display: block; font: 400 28px/1.2 var(--serif); color: var(--ink) }
+  .total span:last-child strong { color: var(--bronze) }
+  main { min-height: 0; flex: 1; display: grid; grid-template-columns: 41% 59% }
+  .catalog, .inspector { min-width: 0; min-height: 0; display: flex; flex-direction: column }
+  .catalog { border-right: 1px solid var(--rule) }
+  .tools { padding: 19px clamp(14px, 1.7vw, 36px) 10px; background: var(--paper) }
+  .search { gap: 10px; padding: 0 13px; border: 1px solid #aab4a8; background: #fffdf6; border-radius: 5px }
+  .search:focus-within { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink) }
+  #query { height: 42px; flex: 1; min-width: 0; outline: none; font-size: 15px }
+  #query::placeholder { color: var(--muted) }
+  .filters { gap: 9px; margin: 11px 0 16px }
+  select, .toggle { border: 1px solid #bcc5b9; border-radius: 4px; height: 34px; font-size: 13px; font-weight: 500; min-width: 0 }
+  select { padding-inline: 7px; flex: 1; text-overflow: ellipsis }
+  .toggle { display: flex; align-items: center; gap: 6px; padding: 0 10px; white-space: nowrap }
+  .toggle[aria-pressed=true] { color: var(--paper); border-color: var(--ink); background: var(--ink) }
+  .toggle:hover, select:hover { border-color: var(--ink) }
+  .count { font-size: 12px; color: var(--muted) }
+  #clear { color: var(--bronze); font-weight: 600 }
+  #clear:enabled:hover { text-decoration: underline }
+  .results { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #a9b2a5 transparent; scroll-padding-top: 38px }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; table-layout: fixed }
+  th { position: sticky; top: 0; z-index: 1; background: #ecece1; color: var(--muted); border-top: 1px solid var(--rule); padding-block: 8px }
+  th, td { border-bottom: 1px solid var(--rule); padding-inline: 6px }
+  tr > :first-child { padding-left: clamp(14px, 1.7vw, 36px); width: 54% }
+  tr > :last-child { width: 19%; text-align: right; padding-right: clamp(14px, 1.7vw, 36px) }
+  td { padding-block: 9px; overflow-wrap: anywhere; font-size: 13px }
+  tbody tr { cursor: pointer }
+  tbody tr:hover { background: #eeedde }
+  tbody tr.selected { background: #dfe8da }
+  tr.selected td:first-child { box-shadow: inset 4px 0 var(--ink) }
+  td button { text-align: left; display: block; width: 100% }
+  td i { display: block; font: italic 17px/1.18 var(--serif) }
+  td small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px }
+  td button small, td:last-child { font: 11px/1.35 var(--mono) }
+  td:last-child svg { display: block; margin-left: auto; margin-bottom: 2px; color: var(--bronze) }
+  #empty { text-align: center; color: var(--muted); padding: 30px 12px }
+  .inspector { overflow: auto; background: #fcfaf3; scrollbar-width: thin }
+  .stage {
+    position: relative; isolation: isolate; flex: 1 0 342px; display: flex; flex-direction: column;
+    background: radial-gradient(ellipse at 48% 42%, #344641, #172722 57%, #101a17);
+    color: #fff8e7; padding: clamp(18px, 2vw, 36px);
+  }
+  .stage::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; opacity: .14; pointer-events: none;
+    background-image: radial-gradient(#bdd5bf 0.75px, transparent 1px);
+    background-size: 26px 26px;
+    mask-image: linear-gradient(0deg, transparent, #000 27%, #000 73%, transparent);
+  }
+  .plate { gap: 10px; color: var(--light) }
+  .nav { gap: 7px }
+  .stage button { color: #f4f3e7; border: 1px solid #ffffff40; border-radius: 50%; width: 34px; height: 34px; display: grid; place-items: center }
+  .stage button:enabled:hover { background: #ffffff15; border-color: #ffffffa0 }
+  .stage :focus-visible { outline-color: var(--light) }
+  h2 { font-style: italic; font-size: clamp(28px, 3vw, 52px); overflow-wrap: anywhere; margin: 5px 0 }
+  #caption { color: #d3dfd1; font-size: 14px }
+  .object { position: relative; flex: 1; min-height: 170px }
+  canvas { display: block; width: 100%; height: 100%; position: absolute; inset: 0; touch-action: none; cursor: grab }
+  canvas:active { cursor: grabbing }
+  .noGraphics { display: none; position: absolute; inset: 0; place-content: center; text-align: center }
+  canvas:not([hidden]):is([data-renderer="lost"], [data-renderer="unavailable"]) + .noGraphics { display: grid }
+  .viewbar { gap: 14px; font-size: 12px; color: #cfdbd1; margin-top: 6px }
+  .viewbar .nav { flex: none }
+  #reference { position: absolute; inset: 0; display: grid; place-content: center; gap: 9px; text-align: center; font-size: 14px; color: #c9d6ca }
+  #reference a { color: var(--light) }
+  #reference svg { margin: 0 auto; color: #afbfaf; stroke-width: 1.1 }
+  .details { padding: 21px clamp(18px, 2vw, 36px) }
+  dl { display: grid; grid-template-columns: 1.25fr 1fr .75fr .85fr; gap: 14px }
+  dt { color: var(--muted); margin-bottom: 4px }
+  dd { font-size: 15px; overflow-wrap: anywhere }
+  #code, #vial { font: 14px/1.5 var(--mono) }
+  #problem { color: var(--bronze); margin-top: 10px; font-size: 13px }
+  .source { border-top: 1px solid var(--rule); margin-top: 18px; padding-top: 12px; font-size: 12px; line-height: 1.65; overflow-wrap: anywhere }
+  #credit { color: var(--muted) }
+  #doi { font-family: var(--mono) }
+  footer { gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 12px; padding-block: 11px; border-top: 1px solid var(--rule) }
+  footer summary { cursor: pointer; font-weight: 600; color: var(--ink) }
+  footer details[open] { flex-basis: 100%; order: 1 }
+  footer details p { margin-top: 6px; max-width: 105ch }
+  #compare {
+    display: flex; align-items: center; gap: 9px; background: var(--ink); color: var(--paper);
+    font-weight: 600; border-radius: 5px; padding: 10px 15px;
+  }
+  #compare:hover { background: #31534a }
+  body:has(dialog[open]) { overflow: hidden }
+  dialog {
+    color: inherit; background: var(--paper); width: min(96vw, 1600px); height: min(94dvh, 1024px);
+    max-width: none; max-height: none; padding: 0; border: none; border-radius: 8px;
+  }
+  dialog[open] { display: flex; flex-direction: column }
+  dialog::backdrop { background: #071913ca }
+  .compareBar { background: var(--paper); display: flex; align-items: center; gap: 14px; padding: 16px 24px }
+  .compareBar .micro { color: var(--bronze) }
+  #pair { margin-left: auto; flex: 0 1 440px; width: 100%; height: 38px; font-size: 14px }
+  #closePair { display: grid; place-items: center; border-radius: 50%; width: 36px; height: 36px; flex: none }
+  #closePair:hover { background: #dfe8da }
+  .pairView { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #14241f; color: #f6f3ea }
+  .pairIntro { grid-column: 1 / -1; align-self: start; text-align: center; padding: 12px 20px 0 }
+  .pairIntro h2 { margin: 0 0 5px }
+  #scale { color: var(--light); font-size: 14px }
+  .pairView { grid-template-rows: auto 1fr auto }
+  .pairView .stage { min-width: 0; background: radial-gradient(ellipse, #364942, transparent 74%); padding-block: 12px }
+  .pairView .stage + .stage { border-left: 1px solid #ffffff30 }
+  .pairView .object { min-height: 190px }
+  .pairView h3 { margin: 0; font: 24px var(--serif) }
+  .pairView .plate { color: var(--paper) }
+  .pairView .plate span { font: 12px var(--mono); color: #c4d2c2 }
+  .pairView .viewbar { margin-top: 0 }
+  .pairView .viewbar > div:first-child { overflow-wrap: anywhere }
+  .pairView a { color: var(--light) }
+  .pairView .source { grid-column: 1/-1; margin: 0; color: var(--muted); background: var(--paper); text-align: center; padding: 10px 18px; border: 0 }
+  .pairView .source a { color: var(--ink) }
+  @media (max-width: 860px) {
+    #compare { font-size: 13px; padding: 9px 12px }
+    .compareBar { gap: 6px; padding: 6px 10px }
+    .compareBar .micro { display: none }
+    #pair { flex: 1; font-size: 13px }
+    .pairView .stage { padding: 10px 14px }
+    .pairView .viewbar { flex-wrap: wrap; gap: 6px }
+  }
+  @media (max-width: 620px) {
+    header { flex-wrap: wrap; gap: 8px }
+    #compare { padding: 6px 8px; gap: 6px; font-size: 12px }
+    #compare span { display: none }
+    dialog { width: 100vw; height: 100dvh; border-radius: 0 }
+    .pairView { grid-template-columns: minmax(0,1fr); grid-template-rows: auto repeat(2, 1fr) auto }
+    .pairIntro { padding-top: 5px }
+    #scale { font-size: 12px }
+    .pairView .stage + .stage { border: 0; border-top: 1px solid #ffffff30 }
+    .pairView .object { min-height: 140px }
+    .pairView h3 { font-size: 20px }
+    .pairView .source { font-size: 11px; padding: 6px 12px }
+    .pairView .viewbar { flex-wrap: nowrap; font-size: 11px }
+    .pairView .nav { gap: 3px }
+  }
+  @media (max-height: 790px) and (min-width: 861px) {
+    header { padding-block: 10px }
+    h1, h2 { font-size: 32px }
+    .seal { height: 48px }
+    .total strong { font-size: 23px }
+    .stage { padding: 14px 22px; flex-basis: 315px }
+    .details { padding: 14px 22px }
+    .source { margin-top: 11px; padding-top: 9px }
+    .tools { padding-block: 13px 8px }
+    .filters { margin: 8px 0 10px }
+    td { padding-block: 7px }
+    footer { padding-block: 8px }
+  }
+  @media (max-width: 1120px) {
+    main { grid-template-columns: 43% 57% }
+    .filters { gap: 5px }
+    .toggle { padding: 0 6px }
+    dd, #code, #vial { font-size: 13px }
+    dt { letter-spacing: .06em }
+    .total { gap: 20px }
+  }
+  @media (max-width: 860px) {
+    body { height: auto }
+    header { padding-block: 13px }
+    .total { display: none }
+    main { display: flex; flex-direction: column }
+    .catalog { border-right: 0; flex: none; height: clamp(325px, 43dvh, 540px) }
+    .tools { padding-block: 12px 8px }
+    .filters { margin: 8px 0 }
+    .stage { flex-basis: clamp(345px, 55dvh, 560px) }
+    .inspector { overflow: visible }
+    footer { gap: 6px }
+  }
+  @media (max-width: 540px) {
+    .seal { width: 34px; height: 42px }
+    .caption { gap: 10px }
+    h1 { font-size: 27px }
+    .micro, dt, th { font-size: 9px; letter-spacing: .1em }
+    .filters { flex-wrap: wrap }
+    select, .toggle { font-size: 12px; padding-inline: 3px }
+    .toggle svg { display: none }
+    #query { font-size: 16px; height: 37px }
+    tr > :first-child { width: 52% }
+    td i { font-size: 16px }
+    td { font-size: 12px }
+    dl { grid-template-columns: 1fr 1fr }
+    .stage { padding: 14px 16px }
+  }
+</style>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="cube" viewBox="0 0 24 24"><path d="M12 2 22 7.5V17L12 22 2 17V7.5L12 2ZM2 7.5l10 5 10-5M12 12.5V22"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  </defs>
+</svg>
+<header>
+  <div class="caption">
+    <svg class="seal" viewBox="0 0 60 72" aria-hidden="true">
+      <g id="half"><path d="M26 16 15 10 7 2M28 28 15 23 9 14M28 32 12 34 3 27M28 35 17 42 11 58 5 63"/>
+      <path d="M25 14 28 9 30 13" stroke-width="2"/></g>
+      <use href="#half" transform="translate(60 0) scale(-1 1)"/>
+      <g fill="currentColor"><rect x="23" y="13" width="14" height="11" rx="5"/><ellipse cx="30" cy="32" rx="4" ry="7"/>
+      <circle cx="30" cy="42" r="2"/><path d="M30 45C45 45 39 65 30 69 21 65 15 45 30 45Z"/></g>
+      <path d="M23 52q7 4 14 0m-13 6q6 3 12 0" stroke="#f6f3ea" stroke-width="1"/>
+    </svg>
+    <div><div class="micro">Lawn of the Ants</div><h1>Ant specimen atlas</h1></div>
+  </div>
+  <button id="compare" hidden aria-haspopup="dialog" aria-label="Compare specimens">
+    <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M8 5H2v14h6m8-14h6v14h-6"/></svg>
+    Compare<span>specimens</span>
+  </button>
+  <div class="total">
+    <span><strong id="total"></strong><span class="micro">Specimens</span></span>
+    <span><strong id="genera"></strong><span class="micro">Genera</span></span>
+    <span><strong id="previews"></strong><span class="micro">Local 3D previews</span></span>
+  </div>
+</header>
+<main>
+  <section class="catalog" aria-label="Specimen index">
+    <div class="tools">
+      <label class="search">
+        <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="query" type="search" aria-label="Search species, caste, specimen code or vial" placeholder="Species, caste or specimen code" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="filters">
+        <select id="subfamily" aria-label="Subfamily"><option value="">All subfamilies</option></select>
+        <select id="caste" aria-label="Caste"><option value="">All castes</option></select>
+        <button class="toggle" id="local" aria-pressed="false">
+          <svg width="17" height="17" aria-hidden="true"><use href="#cube"/></svg>Local 3D only
+        </button>
+      </div>
+      <div class="count"><span id="matches" role="status"></span><button id="clear">Clear filters</button></div>
+    </div>
+    <div class="results" id="results">
+      <table aria-label="Specimens with local previews listed first">
+        <thead><tr><th scope="col">Species</th><th scope="col">Caste</th><th scope="col">Vial</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="empty" hidden>No specimens match these filters.</p>
+    </div>
+  </section>
+  <section class="inspector" id="inspector" aria-label="Specimen gallery">
+    <div class="stage">
+      <div class="plate">
+        <span class="micro" id="kind"></span>
+        <div class="nav">
+          <button id="prev" title="Previous specimen" aria-label="Previous specimen"><svg width="18" height="18" style="transform:rotate(180deg)"><use href="#arrow"/></svg></button>
+          <button id="next" title="Next specimen" aria-label="Next specimen"><svg width="18" height="18"><use href="#arrow"/></svg></button>
+        </div>
+      </div>
+      <div aria-live="polite"><h2 id="name"></h2><p id="caption"></p></div>
+      <div class="object">
+        <canvas id="specimen" tabindex="0" aria-describedby="hint"></canvas>
+        <p class="noGraphics" role="status">3D display unavailable. Reload the atlas or visit the mesh source below.</p>
+        <div id="reference" hidden>
+          <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path d="M5 2h10l4 4v16H5ZM14 2v5h5M9 12h6M9 16h4"/></svg>
+          <p>This scan has no local mesh.</p>
+          <a id="online" rel="noopener" target="_blank">Look up on Biomedisa ↗</a>
+        </div>
+      </div>
+      <div class="viewbar" id="viewbar">
+        <span id="hint">Drag or use arrow keys to rotate · Scroll or pinch to zoom</span>
+        <div class="nav">
+          <button id="out" aria-label="Zoom out" title="Zoom out (−)">−</button>
+          <button id="in" aria-label="Zoom in" title="Zoom in (+)">+</button>
+          <button id="reset" aria-label="Reset view" title="Reset view (Home)">
+            <svg width="17" height="17" viewBox="0 0 24 24"><path d="M5 4v6h6M5 10a8 8 0 1 1 .7 6"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="details" id="details">
+      <dl>
+        <div><dt>Specimen code</dt><dd id="code"></dd></div>
+        <div><dt>Subfamily</dt><dd id="group"></dd></div>
+        <div><dt>Vial</dt><dd id="vial"></dd></div>
+        <div><dt>Voxel size</dt><dd id="voxel"></dd></div>
+      </dl>
+      <p id="problem"></p>
+      <div class="source">
+        <div id="doiLine">Scan DOI · <a id="doi" target="_blank" rel="noopener"></a></div>
+        <span id="credit"></span> <a id="source" target="_blank" rel="noopener">Mesh source ↗</a>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>
+  <span>Antscan · <a href="https://biomedisa.info/antscan" target="_blank" rel="noopener">Biomedisa database ↗</a></span>
+  <details>
+    <summary>Data credits and adaptations</summary>
+    <p><b>Antscan geometry.</b> /*DATASET_CREDIT*/ See each specimen for its contributor, source and dataset DOI.</p>
+    <p><b>CC BY 4.0.</b> We selected and normalized fields from the
+      <a href="https://www.antscan.info/s/antscan_metadata-b4ne.xlsx" target="_blank" rel="noopener">Antscan workbook ↗</a>
+      and condensed condition notes. We simplified the meshes, aligned and scaled each one separately, and added display shading.</p>
+  </details>
+  <span><a href="https://doi.org/10.1038/s41592-026-03005-0" target="_blank" rel="noopener">Nature Methods · 2026 ↗</a> &nbsp; · &nbsp;
+    <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0 ↗</a></span>
+</footer>
+<dialog id="comparison" aria-label="Compare specimens">
+  <div class="compareBar">
+    <span class="micro">Specimen comparison</span>
+    <select id="pair" aria-label="Choose specimen pair" autofocus></select>
+    <button id="closePair" aria-label="Close comparison" title="Close (Esc)">
+      <svg width="20" height="20" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>
+    </button>
+  </div>
+  <div class="pairView" id="pairView">
+    <div class="pairIntro" aria-live="polite">
+      <h2 id="pairName"></h2>
+      <p id="scale">Scans are scaled independently. Use the views to compare shape only.</p>
+    </div>
+    <div class="source" id="pairHelp">
+      Drag or use arrow keys to rotate each specimen · Scroll or pinch to zoom · Home resets the view<br>
+      Simplified Antscan previews · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0 ↗</a>
+    </div>
+  </div>
+</dialog>
+<template id="side">
+  <section class="stage">
+    <div class="plate"><h3></h3><span></span></div>
+    <div class="object">
+      <canvas tabindex="0" aria-describedby="scale pairHelp"></canvas>
+      <p class="noGraphics" role="status">3D display unavailable. Reload the atlas or visit the source below.</p>
+    </div>
+    <div class="viewbar">
+      <div>
+        <p class="byline"></p>
+        <a class="paper" target="_blank" rel="noopener">Scan DOI ↗</a> ·
+        <a class="mesh" target="_blank" rel="noopener">Mesh source ↗</a>
+      </div>
+      <div class="nav">
+        <button data-tool="out" aria-label="Zoom out">−</button>
+        <button data-tool="in" aria-label="Zoom in">+</button>
+        <button data-tool="reset" aria-label="Reset view">
+          <svg width="17" height="17" viewBox="0 0 24 24"><path d="M5 4v6h6M5 10a8 8 0 1 1 .7 6"/></svg>
+        </button>
+      </div>
+    </div>
+  </section>
+</template>
+<script>
+/*VIEWER*/
+</script>
+<script>
+(() => {
+  'use strict';
+  const scans = /*SCANS*/;
+  const models = /*MODELS*/;
+  // Principal axes have arbitrary signs. Correct the starting view with
+  // rigid rotations only, preserving the original surface and handedness.
+  const turnX = [1,0,0, 0,-1,0, 0,0,-1];
+  const turnZ = [-1,0,0, 0,-1,0, 0,0,1];
+  for (const [scan, orientation] of Object.entries({
+    '11-08': turnX, '10-19': turnZ, '10-20': turnX, 'GAGA-M-1': turnZ,
+    '20-47': [1,0,0, 0,0,1, 0,-1,0],
+    '20-48': [-1,0,0, 0,0,1, 0,1,0]
+  })) {
+    if (models[scan]) models[scan].initialOrbit = orientation;
+  }
+  const el = id => document.getElementById(id);
+  const text = (id, value) => { el(id).textContent = value || '—'; };
+  const format = n => n.toLocaleString('en-US');
+  const title = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const model = r => r && Object.hasOwn(models, r.scan) ? models[r.scan] : null;
+  const species = r => r.name || [r.genus, r.species].filter(Boolean).join(' ') || r.id;
+  const lower = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const compare = new Intl.Collator('en', {numeric:true, sensitivity:'base'}).compare;
+  const index = scans.map(r => ({
+    r, key: lower([species(r), r.genus, r.species, r.id, r.caste, r.detail, r.subfamily, r.scan, r.status].join(' '))
+  })).sort((a, b) => Number(!!model(b.r)) - Number(!!model(a.r)) || compare(species(a.r), species(b.r)) || compare(a.r.id, b.r.id));
+  text('total', format(scans.length));
+  text('genera', format(new Set(scans.map(r => r.genus).filter(Boolean)).size));
+  text('previews', format(index.filter(({r}) => model(r)).length));
+  const fields = ['caste', 'subfamily'];
+  for (const key of fields) {
+    const options = [...new Set(scans.map(r => r[key]).filter(Boolean))].sort(compare);
+    for (const value of options) el(key).add(new Option(title(value), value));
+    el(key).onchange = filter;
+  }
+
+  let selected = null, items = [], localOnly = false, viewer = null, current = -1;
+  const canvas = el('specimen');
+  const add = (parent, tag, value) => {
+    const node = document.createElement(tag);
+    if (value) node.textContent = value;
+    parent.append(node);
+    return node;
+  };
+  function makeRow(r) {
+    const tr = document.createElement('tr');
+    const button = add(add(tr, 'td'), 'button');
+    button.tabIndex = -1;
+    add(button, 'i', species(r));
+    add(button, 'small', r.id);
+    const caste = add(tr, 'td', title(r.caste || '—'));
+    if (r.detail && lower(r.detail) !== lower(r.caste)) add(caste, 'small', r.detail);
+    const vial = add(tr, 'td');
+    if (model(r)) {
+      const icon = el('local').querySelector('svg').cloneNode(true);
+      vial.append(icon);
+      button.setAttribute('aria-label', species(r) + ', ' + r.id + ', local 3D preview');
+    }
+    vial.append(r.scan || '—');
+    return tr;
+  }
+  function filter() {
+    const terms = lower(el('query').value.trim()).split(/\s+/);
+    items = index.filter(({r, key}) =>
+      (!localOnly || model(r)) &&
+      fields.every(k => !el(k).value || r[k] === el(k).value) &&
+      terms.every(t => key.includes(t))
+    );
+    const fragment = document.createDocumentFragment();
+    for (const item of items) {
+      item.row ??= makeRow(item.r);
+      fragment.append(item.row);
+    }
+    el('rows').replaceChildren(fragment);
+    el('results').scrollTop = 0;
+    el('empty').hidden = !!items.length;
+    text('matches', format(items.length) + (items.length === 1 ? ' specimen' : ' specimens'));
+    el('clear').disabled = !(localOnly || terms[0] || fields.some(k => el(k).value));
+    const keep = items.indexOf(selected);
+    choose(keep < 0 && items.length ? 0 : keep);
+  }
+  function choose(i, focus = false) {
+    current = i;
+    const item = items[i] || null;
+    el('prev').disabled = i <= 0;
+    el('next').disabled = i >= items.length - 1;
+    if (item) {
+      item.row.scrollIntoView({block:'nearest', inline:'nearest'});
+      if (focus) item.row.querySelector('button').focus({preventScroll:true});
+    }
+    if (selected && selected === item) return;
+    if (selected) {
+      selected.row.classList.remove('selected');
+      selected.row.querySelector('button').removeAttribute('aria-current');
+      selected.row.querySelector('button').tabIndex = -1;
+    }
+    selected = item;
+    const r = item?.r, mesh = model(r);
+    el('details').hidden = !r;
+    el('viewbar').hidden = canvas.hidden = !mesh;
+    el('reference').hidden = !r || !!mesh;
+    text('kind', !r ? 'Specimen gallery' : mesh ? 'Local 3D preview' : 'Reference record');
+    text('name', r ? species(r) : 'No matching specimens');
+    text('caption', r ? [title(r.caste), r.detail, r.status && (r.status === 'invalid' ? 'Original name ' + r.genus + ' ' + r.species + ' · ' + r.status : 'Original name status — ' + r.status)].filter(Boolean).join(' · ') : 'Clear a filter or try a different name.');
+    if (r) {
+      item.row.classList.add('selected');
+      item.row.querySelector('button').setAttribute('aria-current', 'true');
+      item.row.querySelector('button').tabIndex = 0;
+      canvas.setAttribute('aria-label', '3D specimen of ' + species(r) + ', ' + r.id);
+      text('code', r.id);
+      text('group', r.subfamily);
+      text('vial', r.scan);
+      text('voxel', r.voxel);
+      el('problem').hidden = !r.problem;
+      text('problem', 'Scan note · ' + r.problem);
+      el('online').href = 'https://biomedisa.info/antscan?search=' + encodeURIComponent(r.scan || species(r));
+      el('doiLine').hidden = !r.doi;
+      el('doi').href = r.doi;
+      text('doi', r.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//, ''));
+      el('source').hidden = !mesh?.source;
+      if (mesh?.source) el('source').href = mesh.source;
+      text('credit', mesh ? (mesh.credit || 'Antscan') + ' · Simplified preview · ' : 'Antscan · Specimen metadata');
+    }
+    viewer = showModel(canvas, mesh);
+  }
+  el('rows').onclick = e => {
+    const row = e.target.closest('tr');
+    if (row) choose(row.sectionRowIndex);
+  };
+  el('rows').onkeydown = e => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    const i = e.target.closest('tr').sectionRowIndex;
+    choose(Math.max(0, Math.min(items.length - 1, i + (e.key === 'ArrowUp' ? -1 : 1))), true);
+  };
+  el('query').oninput = filter;
+  el('local').onclick = () => {
+    el('local').setAttribute('aria-pressed', String(localOnly = !localOnly));
+    filter();
+  };
+  el('clear').onclick = () => {
+    for (const key of [...fields, 'query']) el(key).value = '';
+    localOnly = false;
+    el('local').setAttribute('aria-pressed', 'false');
+    selected?.row.classList.remove('selected');
+    selected?.row.querySelector('button').removeAttribute('aria-current');
+    if (selected) selected.row.querySelector('button').tabIndex = -1;
+    selected = null;
+    filter();
+    el('query').focus();
+  };
+  el('prev').onclick = () => choose(current - 1);
+  el('next').onclick = () => choose(current + 1);
+  el('reset').onclick = () => viewer?.reset();
+  el('in').onclick = () => viewer?.zoom(1.2);
+  el('out').onclick = () => viewer?.zoom(1 / 1.2);
+  // Compare available scans of the same named taxon, even if the search
+  // is narrowed to a single caste or specimen. Filters are left intact.
+  const local = index.map(item => item.r).filter(model);
+  const role = r => title([r.detail, r.caste].filter(Boolean).join(' '));
+  const pairs = [];
+  for (const [i, a] of local.entries()) {
+    for (const b of local.slice(i + 1)) {
+      if (!a.name || a.name !== b.name || role(a) === role(b)) continue;
+      pairs.push(b.detail === 'major' ? [b, a] : [a, b]);
+    }
+  }
+  const pairMenu = el('pair'), dialog = el('comparison');
+  pairs.forEach(([a,b], i) => pairMenu.add(new Option(a.name + ' · ' + role(a) + ' / ' + role(b), i)));
+  const sides = [0,1].map(() => {
+    const panel = el('side').content.firstElementChild.cloneNode(true);
+    el('pairHelp').before(panel);
+    return panel;
+  });
+  function renderPair() {
+    const pair = pairs[pairMenu.selectedIndex];
+    text('pairName', pair[0].name);
+    sides.forEach((panel, i) => {
+      const r = pair[i], m = model(r), get = query => panel.querySelector(query);
+      const label = role(r) + ', ' + r.scan;
+      panel.setAttribute('aria-label', label);
+      get('h3').textContent = role(r);
+      get('.plate span').textContent = 'Vial ' + r.scan;
+      get('.byline').textContent = m.credit;
+      get('.paper').href = r.doi;
+      get('.mesh').href = m.source;
+      get('canvas').setAttribute('aria-label', '3D ' + r.name + ' ' + label);
+      const view = showModel(get('canvas'), m);
+      get('[data-tool=in]').onclick = () => view.zoom(1.2);
+      get('[data-tool=out]').onclick = () => view.zoom(1 / 1.2);
+      get('[data-tool=reset]').onclick = () => view.reset();
+    });
+  }
+  el('compare').hidden = !pairs.length;
+  el('compare').onclick = () => {
+    const i = pairs.findIndex(pair => pair.includes(selected?.r));
+    if (i >= 0) pairMenu.selectedIndex = i;
+    dialog.showModal();
+    renderPair();
+  };
+  pairMenu.onchange = renderPair;
+  el('closePair').onclick = () => dialog.close();
+  dialog.onclose = () => sides.forEach(panel => showModel(panel.querySelector('canvas'), null));
+  filter();
+})();
+</script>
+</body>
+</html>
