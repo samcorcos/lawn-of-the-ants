@@ -191,7 +191,6 @@ pub struct PublicSeatMilestone {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PublicCampaignStatus {
-    pub current_tick: Tick,
     pub outcome: FinishOutcome,
     pub milestones: Vec<PublicSeatMilestone>,
 }
@@ -575,8 +574,39 @@ impl SeatSlot {
         self.current_tick_events.push(kind);
         self.current_tick_events.sort_by_key(canonical_event_key);
         let mut next = self.committed.clone();
+        // A closure that starts and ends on the same tick with no prior open closure is
+        // an empty epoch [t, t] and must be harmless in every same-tick permutation
+        // rather than leaving a phantom active closure when End sorts before Start.
+        let ends_on_tick = self
+            .current_tick_events
+            .iter()
+            .filter(|k| matches!(k, MissionEventKind::SeasonalClosureEnded))
+            .count();
+        let starts_on_tick = self
+            .current_tick_events
+            .iter()
+            .filter(|k| matches!(k, MissionEventKind::SeasonalClosureStarted))
+            .count();
+        let consumed_ends_for_prior =
+            usize::from(self.committed.active_closure.is_some() && ends_on_tick > 0);
+        let has_empty_epoch = starts_on_tick > 0 && ends_on_tick > consumed_ends_for_prior;
+
+        let mut handled_prior_end = false;
         for &ev_kind in &self.current_tick_events {
-            next.apply_event(tick, ev_kind);
+            match ev_kind {
+                MissionEventKind::SeasonalClosureEnded => {
+                    if !handled_prior_end && consumed_ends_for_prior == 1 {
+                        handled_prior_end = true;
+                        next.apply_event(tick, ev_kind);
+                    }
+                }
+                MissionEventKind::SeasonalClosureStarted => {
+                    if !has_empty_epoch {
+                        next.apply_event(tick, ev_kind);
+                    }
+                }
+                _ => next.apply_event(tick, ev_kind),
+            }
         }
         self.current = next;
     }
@@ -713,7 +743,7 @@ impl CampaignFinish {
     }
 
     /// Returns cross-seat status without exposing hidden yard IDs, entrance IDs,
-    /// traffic counts, or uncompleted branch progress.
+    /// traffic counts, uncompleted branch progress, or private event timing/counts.
     pub fn public_status(&self) -> PublicCampaignStatus {
         let milestones = self
             .seats
@@ -729,7 +759,6 @@ impl CampaignFinish {
             })
             .collect();
         PublicCampaignStatus {
-            current_tick: self.current_tick,
             outcome: self.outcome(),
             milestones,
         }
@@ -1835,6 +1864,119 @@ mod tests {
     }
 
     #[test]
+    fn public_status_ignores_unequal_private_event_counts_and_ticks() {
+        let setup = [black_seat(S0, Y0), red_seat(S1, Y3)];
+
+        // World A: matched public milestones (both seats settle planters at tick 20),
+        // minimal private rival activity (1 event at tick 10).
+        let world_a = CampaignFinish::reduce(
+            setup,
+            [
+                ev(
+                    10,
+                    S1,
+                    MissionEventKind::BranchSatisfied(SatisfiedBranch::Red(RedBranch::SingleHub)),
+                ),
+                ev(20, S0, MissionEventKind::PlanterSettled { yard: Y1 }),
+                ev(20, S1, MissionEventKind::PlanterSettled { yard: Y4 }),
+            ],
+        )
+        .unwrap();
+
+        // World B: identical public milestones, but rival S1 generates many private events
+        // extending to a much later tick (tick 42).
+        let world_b = CampaignFinish::reduce(
+            setup,
+            [
+                ev(
+                    10,
+                    S1,
+                    MissionEventKind::BranchSatisfied(SatisfiedBranch::Red(
+                        RedBranch::LocalEntrances,
+                    )),
+                ),
+                ev(
+                    11,
+                    S1,
+                    MissionEventKind::EntranceOpened {
+                        yard: Y3,
+                        entrance: E_MAIN,
+                    },
+                ),
+                ev(
+                    12,
+                    S1,
+                    MissionEventKind::EntranceTrafficObserved {
+                        yard: Y3,
+                        entrance: E_MAIN,
+                        worker_trips: 75,
+                    },
+                ),
+                ev(20, S0, MissionEventKind::PlanterSettled { yard: Y1 }),
+                ev(20, S1, MissionEventKind::PlanterSettled { yard: Y4 }),
+                ev(
+                    25,
+                    S1,
+                    MissionEventKind::EntranceLost {
+                        yard: Y3,
+                        entrance: E_MAIN,
+                    },
+                ),
+                ev(
+                    30,
+                    S1,
+                    MissionEventKind::BroodDelivered {
+                        yard: Y3,
+                        units: 10,
+                    },
+                ),
+                ev(
+                    35,
+                    S1,
+                    MissionEventKind::EntranceTrafficObserved {
+                        yard: Y3,
+                        entrance: E_DECOY,
+                        worker_trips: 15,
+                    },
+                ),
+                ev(
+                    42,
+                    S1,
+                    MissionEventKind::BroodDelivered {
+                        yard: Y4,
+                        units: 12,
+                    },
+                ),
+            ],
+        )
+        .unwrap();
+
+        // World C: zero private rival events after matched public milestones, plus a lone
+        // private rival event at tick 99.
+        let world_c = CampaignFinish::reduce(
+            setup,
+            [
+                ev(20, S0, MissionEventKind::PlanterSettled { yard: Y1 }),
+                ev(20, S1, MissionEventKind::PlanterSettled { yard: Y4 }),
+                ev(
+                    99,
+                    S1,
+                    MissionEventKind::StockpileRecorded {
+                        yard: Y3,
+                        units: 500,
+                    },
+                ),
+            ],
+        )
+        .unwrap();
+
+        assert_eq!(world_a.public_status(), world_b.public_status());
+        assert_eq!(world_b.public_status(), world_c.public_status());
+        assert_eq!(world_a.seat_view(S0), world_b.seat_view(S0));
+        assert_eq!(world_b.seat_view(S0), world_c.seat_view(S0));
+    }
+
+    #[test]
     fn red_duplicate_traffic_snapshot_does_not_inflate_decoy_past_busiest() {
         // Exact scenario from review: E_MAIN has 100 trips, E_DECOY reports 60 trips twice.
         let mut events = vec![
@@ -2515,5 +2657,206 @@ mod tests {
             red.seat_view(S0).unwrap().remaining_obstacle,
             RemainingObstacle::RedLoseBusiestOriginalEntrance
         );
+    }
+
+    #[test]
+    fn zero_length_closure_recovery_succeeds_across_both_permutations() {
+        // Exact counterexample from review:
+        // Prerequisites, provision Y2 at 21, zero-length closure (End + Start at 25 in either
+        // order), provision Y3 at 26, start at 30, end at 40, rear in both at 41.
+        for tick25_pair in [
+            [
+                MissionEventKind::SeasonalClosureEnded,
+                MissionEventKind::SeasonalClosureStarted,
+            ],
+            [
+                MissionEventKind::SeasonalClosureStarted,
+                MissionEventKind::SeasonalClosureEnded,
+            ],
+        ] {
+            let mut finish = CampaignFinish::reduce(
+                [black_seat(S0, Y0)],
+                [
+                    ev(
+                        10,
+                        S0,
+                        MissionEventKind::BranchSatisfied(SatisfiedBranch::Black(
+                            BlackBranch::ConcentrateAtChoke,
+                        )),
+                    ),
+                    ev(20, S0, MissionEventKind::PlanterSettled { yard: Y1 }),
+                    ev(21, S0, MissionEventKind::DaughterProvisioned { yard: Y2 }),
+                    ev(25, S0, tick25_pair[0]),
+                    ev(25, S0, tick25_pair[1]),
+                ],
+            )
+            .unwrap();
+
+            assert_eq!(finish.outcome(), FinishOutcome::Pending);
+            let mid_view = finish.seat_view(S0).unwrap();
+            assert!(!mid_view.closure_traversed);
+            assert_eq!(
+                mid_view.remaining_obstacle,
+                RemainingObstacle::BlackProvisionAdditionalYards { remaining: 1 }
+            );
+
+            for event in [
+                ev(26, S0, MissionEventKind::DaughterProvisioned { yard: Y3 }),
+                ev(30, S0, MissionEventKind::SeasonalClosureStarted),
+                ev(40, S0, MissionEventKind::SeasonalClosureEnded),
+                ev(
+                    41,
+                    S0,
+                    MissionEventKind::BroodReared {
+                        yard: Y2,
+                        new_brood: 5,
+                    },
+                ),
+                ev(
+                    41,
+                    S0,
+                    MissionEventKind::BroodReared {
+                        yard: Y3,
+                        new_brood: 5,
+                    },
+                ),
+            ] {
+                finish.apply(event).unwrap();
+            }
+
+            assert_eq!(
+                finish.outcome(),
+                FinishOutcome::Victory {
+                    winner: Winner {
+                        seat: S0,
+                        species: Species::BlackGarden,
+                    },
+                    tick: 41,
+                }
+            );
+            assert_eq!(
+                finish.seat_view(S0).unwrap().remaining_obstacle,
+                RemainingObstacle::Completed
+            );
+        }
+
+        // Empty epoch [25, 25] is also harmless to an already-completed prior closure [15, 20].
+        for tick25_pair in [
+            [
+                MissionEventKind::SeasonalClosureEnded,
+                MissionEventKind::SeasonalClosureStarted,
+            ],
+            [
+                MissionEventKind::SeasonalClosureStarted,
+                MissionEventKind::SeasonalClosureEnded,
+            ],
+        ] {
+            let res = CampaignFinish::reduce(
+                [black_seat(S0, Y0)],
+                [
+                    ev(
+                        10,
+                        S0,
+                        MissionEventKind::BranchSatisfied(SatisfiedBranch::Black(
+                            BlackBranch::SpreadAcrossSmallSources,
+                        )),
+                    ),
+                    ev(12, S0, MissionEventKind::PlanterSettled { yard: Y1 }),
+                    ev(13, S0, MissionEventKind::DaughterProvisioned { yard: Y2 }),
+                    ev(14, S0, MissionEventKind::DaughterProvisioned { yard: Y3 }),
+                    ev(15, S0, MissionEventKind::SeasonalClosureStarted),
+                    ev(20, S0, MissionEventKind::SeasonalClosureEnded),
+                    ev(
+                        22,
+                        S0,
+                        MissionEventKind::BroodReared {
+                            yard: Y2,
+                            new_brood: 4,
+                        },
+                    ),
+                    ev(25, S0, tick25_pair[0]),
+                    ev(25, S0, tick25_pair[1]),
+                    ev(
+                        28,
+                        S0,
+                        MissionEventKind::BroodReared {
+                            yard: Y3,
+                            new_brood: 4,
+                        },
+                    ),
+                ],
+            )
+            .unwrap();
+            assert_eq!(
+                res.outcome(),
+                FinishOutcome::Victory {
+                    winner: Winner {
+                        seat: S0,
+                        species: Species::BlackGarden,
+                    },
+                    tick: 28,
+                }
+            );
+        }
+
+        // Contrast: when a prior closure [15, ...] IS already open, End + Start on tick 25
+        // closes [15, 25] and starts [25, ...] in either same-tick permutation.
+        for tick25_pair in [
+            [
+                MissionEventKind::SeasonalClosureEnded,
+                MissionEventKind::SeasonalClosureStarted,
+            ],
+            [
+                MissionEventKind::SeasonalClosureStarted,
+                MissionEventKind::SeasonalClosureEnded,
+            ],
+        ] {
+            let res = CampaignFinish::reduce(
+                [black_seat(S0, Y0)],
+                [
+                    ev(
+                        10,
+                        S0,
+                        MissionEventKind::BranchSatisfied(SatisfiedBranch::Black(
+                            BlackBranch::ConcentrateAtChoke,
+                        )),
+                    ),
+                    ev(12, S0, MissionEventKind::PlanterSettled { yard: Y1 }),
+                    ev(13, S0, MissionEventKind::DaughterProvisioned { yard: Y2 }),
+                    ev(15, S0, MissionEventKind::SeasonalClosureStarted),
+                    ev(20, S0, MissionEventKind::DaughterProvisioned { yard: Y3 }),
+                    ev(25, S0, tick25_pair[0]),
+                    ev(25, S0, tick25_pair[1]),
+                    ev(30, S0, MissionEventKind::SeasonalClosureEnded),
+                    ev(
+                        31,
+                        S0,
+                        MissionEventKind::BroodReared {
+                            yard: Y2,
+                            new_brood: 5,
+                        },
+                    ),
+                    ev(
+                        31,
+                        S0,
+                        MissionEventKind::BroodReared {
+                            yard: Y3,
+                            new_brood: 5,
+                        },
+                    ),
+                ],
+            )
+            .unwrap();
+            assert_eq!(
+                res.outcome(),
+                FinishOutcome::Victory {
+                    winner: Winner {
+                        seat: S0,
+                        species: Species::BlackGarden,
+                    },
+                    tick: 31,
+                }
+            );
+        }
     }
 }
