@@ -31,6 +31,8 @@ pub struct View {
     pub home: Pixel,
     pub scout: Pixel,
     pub scout_loaded: bool,
+    pub scout_busy: bool,
+    pub scout_returning: bool,
     pub workers: [Pixel; 6],
     pub loaded: [bool; 6],
     pub orders: [Order; 6],
@@ -46,3 +48,14 @@ pub struct View {
     pub nurse: [u8; 3],
     pub enemy: [Option<Pixel>; 7], // visible only. slot 0 scout
 }
+
+#[cfg(skirmish)]
+#[path = "target/layout.rs"]
+pub mod layout;
+#[cfg(skirmish)]
+mod world;
+#[cfg(skirmish)]
+pub use world::World;
+
+#[cfg(skirmish)]
+pub mod policy;
