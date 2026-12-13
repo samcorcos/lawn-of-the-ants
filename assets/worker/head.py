@@ -120,6 +120,24 @@ def _ramp(v):
     return v * v * (3. - 2. * v)
 
 
+def _ridge_paths():
+    """Individual, finite crests in the skin's longitudinal coordinates."""
+    rng = random.Random(1019)
+    paths = []
+    for i in range(-26, 27):
+        a = (i + rng.uniform(-.32,.32)) * .090
+        width = rng.uniform(.025,.055)
+        # Some crests stop and resume along a slightly displaced path.
+        cut = rng.uniform(-.29,.23)
+        for start,stop in ((-.45,cut), (cut+rng.uniform(-.04,.12),.43)):
+            paths.append((start,stop,a+rng.uniform(-.015,.015),width,
+                          rng.uniform(.0021,.0059),rng.uniform(0,TAU)))
+    return tuple(paths)
+
+
+_RIDGES = _ridge_paths()
+
+
 def _rugae(x, angle):
     """Fine, broken relief winding around the eye and antenna socket.
 
@@ -133,16 +151,22 @@ def _rugae(x, angle):
     edge *= _ramp((eye-1.07)*2) * _ramp((socket-.95)*2)
     if not edge:
         return 0.
-    # Divert the crests at both sides of a socket and let them fade
-    # into shallow patches and irregular links behind each eye.
-    u = a - .63*(a-1.20)*math.exp(-.36*eye*eye)
-    u -= .74*(a-.36)*math.exp(-.29*socket*socket)
-    phase = 67.*math.copysign(u, angle) + 2.*math.sin(9*x+4*angle)
-    phase += 1.25*math.sin(21*x-11*angle) + .34*math.sin(59*x+27*angle)
-    crest = (.5+.5*math.cos(phase))**2
-    link = (.5+.5*math.sin(84*x+4*math.sin(10*angle)+28*angle))**4
-    wear = .56 + .24*math.sin(26*x+9*angle) + .20*math.cos(44*x-29*angle)
-    return edge * (.008*wear*crest + .003*link*_ramp((.14-x)*5) - .001)
+    # Deflect the relief around the sockets and eyes. Each short path has
+    # its own width and wander. Gaps preserve smooth patches of cuticle.
+    u = a - .48*(a-1.20)*math.exp(-.36*eye*eye)
+    u -= .57*(a-.36)*math.exp(-.29*socket*socket)
+    u = math.copysign(u,angle) + .048*math.sin(7*x+4*angle)
+    u += .015*math.sin(22*x-9*angle) + .008*math.sin(49*x+19*angle)
+    crest = 0.
+    for start,stop,mid,width,height,phase in _RIDGES:
+        if not start < x < stop or abs(u-mid) > .10:
+            continue
+        d = u-mid + .026*math.sin(13*x+phase) + .009*math.sin(47*x-3*phase)
+        taper = _ramp(min(x-start,stop-x)/.064)
+        crest = max(crest, height * taper * _ramp(1.-abs(d)/width))
+    # Broad, shallow edges along the inside of the antennal sockets.
+    brow = .006*math.exp(-((a-.18-.17*x)/.068)**2-((x-.19)/.157)**2)
+    return edge * (crest + brow - .0007)
 
 
 def _cheek(x, a, red):
@@ -172,8 +196,9 @@ def capsule(root,m,rng,red=False):
             continue
         p = _cheek(x,a,red)
         radial = Vector((0.,math.sin(a),math.cos(a)))
-        end = _cheek(max(-.46,x-rng.uniform(.024,.056)),a+.044*math.sin(a),red)
-        height = rng.uniform(.043,.089) if i%21==0 else rng.uniform(.008,.017)
+        rake = .042*math.sin(a) + .024*math.sin(9*x+4*a) + rng.uniform(-.025,.025)
+        end = _cheek(max(-.46,x-rng.uniform(.024,.056)),a+rake,red)
+        height = rng.uniform(.046,.104) if rng.random()<.054 else rng.uniform(.008,.017)
         hairs.bristle(p-.0017*radial,end-p+height*radial,rng.uniform(.0011,.0022))
     hairs.commit(root,'Crown-setae',m['hair'])
     return hull
@@ -221,7 +246,9 @@ def antenna(root,m,side,tag,rng,red=False):
     axis=Vector((.54+.045*side,.79*side,.337-.068*side)).normalized()
     elbow=start+axis*.93
     def pole(t):
-        return start.lerp(elbow,t)+Vector((.009,0,.043))*math.sin(t*math.pi)
+        # More bend near the base, preserving both pivot points.
+        bow = math.sin(t*math.pi)
+        return start.lerp(elbow,t)+Vector((.009,-.016*side,.043+.044*(.5-t)))*bow
     rod=Surface()
     rod.tube([pole(t) for t in (-.022,0,.026,.059,.145,.32,.60,.84,.95,.982,1.006)],
              [.018,.038,.040,.024,.026,.028,.032,.037,.040,.038,.026],18)
@@ -244,7 +271,10 @@ def antenna(root,m,side,tag,rng,red=False):
     node=elbow
     for i, length in enumerate((.119,.074,.070,.065,.063,.066,.068,.075,.091,.097,.147)):
         t=i/10
-        direction=Vector((1,side*(.18-.43*t+.078*side),.25-.59*t-.05*side)).normalized()
+        # A shallow change in curvature across the short middle segments.
+        bend = math.sin(5*t+.81*side)
+        direction=Vector((1,side*(.18-.43*t+.078*side+.092*bend),
+                          .25-.59*t-.05*side+.061*math.cos(6*t-.42*side))).normalized()
         r=.021+.011*t**1.65
         if red and i >= 7:
             r *= (1.09, 1.30, 1.46, 1.54)[i-7]
@@ -252,8 +282,9 @@ def antenna(root,m,side,tag,rng,red=False):
         # Slightly flared distal cuffs and a tapered sensory tip. Keep the
         # intersegment seam narrow enough to read as a continuous feeler.
         shape = (.78,.94,1.,.91,.70,.39,.08) if i==10 else (.72,.86,.95,.99,1.,.96,.76)
+        flatten = .92 + .05*math.cos(1.8*i)
         core.tube([where(f) for f in (-.045,.086,.32,.66,.87,.96,1.015)],
-                  [r*k for k in shape],16)
+                  [(r*k, r*k*flatten) for k in shape],16)
         for j in range(10):
             a=TAU*(j+rng.random())/10
             radial=Vector((0,math.cos(a),math.sin(a)))

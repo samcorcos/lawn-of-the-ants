@@ -104,13 +104,13 @@ class _Leg:
         lines = [(start.lerp(end, u) + broad * (4 * bow * u * (1 - u)), r) for u, r in profile]
         self.sweep(name, lines, width, slot, sides, depth)
 
-    def setae(self, shaft, name, sides, count, seed, scale=1.):
+    def setae(self, shaft, name, sides, count, seed, scale=1., first=1):
         # Root the bristles on the loft itself. Sample the same face and
         # bilinear coordinates in every pose, including the baked keys.
         rings = self.groups[shaft][1:-1]
         rng = Random(seed)
         for _ in range(count):
-            i = rng.randrange(1, len(rings) // sides - 2)
+            i = rng.randrange(first, len(rings) // sides - 2)
             j = rng.randrange(sides)
             k = i * sides
             adj = (j + 1) % sides
@@ -149,29 +149,43 @@ def _limb(pair, side, phase):
     leg = _Leg()
     chain, forward = pose(pair, side, phase)
     base, coxa, hip, knee, ankle = chain[:5]
-    # Narrow overlaps conceal the joins while leaving the flexible sockets visible.
+    # The three sockets share a small patch of the underside. Broaden the
+    # base against the body and flatten the profile toward the hinge. These
+    # are profile estimates, keeping all joint centres in the original pose.
+    width, taper, bend, depth = (
+        (.104, .62, -.012, .84),
+        (.090, .45, -.021, .80),
+        (.115, .53, -.018, .86),
+    )[pair]
     leg.shaft("Coxa", base, coxa, (
-        (-.13, 0), (-.06, .057), (.04, .080), (.17, .091), (.39, .097),
-        (.60, .092), (.79, .074), (.93, .055), (.96, .044), (1.09, 0)),
-        0, 16, -.018, 1.12)
+        (-.20, 0), (-.11, width * .7), (-.01, width * .92), (.12, width),
+        (.27, width * .99), (.40, width * .92), (.58, width * .76),
+        (.73, width * taper), (.84, .050), (.91, .054), (1., .048), (1.09, 0)),
+        1, 16, bend, depth)
+    # The short trochanter flares at the femur. Its thinner outer lip
+    # catches light where the loaded leg folds back against the body.
     leg.shaft("Trochanter", coxa, hip, (
-        (-.15, 0), (-.02, .042), (.17, .055), (.49, .063), (.72, .054),
-        (.89, .042), (.98, .034), (1.12, 0)), 1, 14, -.018, 1.08)
+        (-.18, 0), (-.04, .033), (.11, .038), (.31, .036), (.52, .043),
+        (.72, .051), (.86, .052), (.97, .039), (1.12, 0)),
+        0, 14, -.010, 1.13)
     leg.shaft("Femur", hip, knee, (
         (-.029, 0), (.003, .034), (.048, .042), (.11, .048), (.20, .059),
         (.29, .067), (.40, .071), (.51, .070), (.62, .065), (.73, .054),
-        (.82, .045), (.90, .039), (.943, .041), (.972, .049), (.994, .046),
+        (.82, .045), (.90, .039), (.943, .038), (.972, .044), (.994, .043),
         (1.021, .031), (1.037, 0)), 0, 16, .051, 1.29)
     leg.shaft("Knee", knee.lerp(hip, .06), knee.lerp(ankle, .07), (
-        (-.15, 0), (.05, .028), (.29, .036), (.56, .039), (.75, .030), (1.06, 0)),
+        (-.15, 0), (.05, .028), (.29, .033), (.56, .030), (.75, .026), (1.06, 0)),
         1, 12)
     leg.shaft("Tibia", knee, ankle, (
-        (-.028, 0), (-.01, .027), (.02, .037), (.053, .034), (.106, .027),
+        (-.028, 0), (-.01, .027), (.02, .034), (.053, .031), (.106, .027),
         (.18, .027), (.30, .029), (.41, .034), (.52, .038), (.63, .045),
         (.72, .049), (.80, .051), (.875, .049), (.93, .046), (.971, .050),
         (1.00, .038), (1.02, 0)), 0, 14, -.035, 1.14)
     # Different coats on the six limbs, stable throughout the walk.
     seed = 30 * (1 + side) + 3 * pair
+    # Keep bristles off the embedded surface of the coxa.
+    leg.setae("Coxa", "Coxal setae", 16, 28, seed + 10, .61, first=5)
+    leg.setae("Trochanter", "Trochanter setae", 14, 12, seed + 11, .47)
     leg.setae("Femur", "Femoral setae", 16, 83, seed)
     leg.setae("Tibia", "Tibial setae", 14, 83, seed + 1)
 

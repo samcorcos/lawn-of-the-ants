@@ -117,7 +117,7 @@ def animate(scene, root, mats, limbs, red):
 def run():
     parser = argparse.ArgumentParser()
     parser.add_argument('species', choices=['rubra', 'niger'])
-    parser.add_argument('job', choices=['preview', 'portrait', 'motion'])
+    parser.add_argument('job', choices=["preview","portrait","motion","rig"])
     parser.add_argument('--metal', action='store_true')
     parser.add_argument('--carry', action='store_true')
     opts = parser.parse_args(sys.argv[sys.argv.index('--')+1:])
@@ -125,7 +125,7 @@ def run():
     name = opts.species + ('-load' if opts.carry else '')
     out = HERE / 'target' / 'pair' / name
     out.mkdir(parents=True, exist_ok=True)
-    moving = opts.job == 'motion'
+    moving = opts.job in ('motion','rig')
     scene, root, mats, limbs = render.setup(pose=0 if moving else .18, red=red, carry=opts.carry)
     scene.name = 'Myrmica rubra' if red else 'Lasius niger'
     root.name = scene.name + ' · worker'
@@ -141,7 +141,8 @@ def run():
     scene.render.filepath = '//frames/' + name + '_'
     scene.render.use_overwrite = False
     bpy.ops.wm.save_as_mainfile(filepath=str(out / (name+'.blend')), compress=True)
-    bpy.ops.render.render(animation=True)
+    if opts.job == 'motion':
+        bpy.ops.render.render(animation=True)
 
 
 if __name__ == '__main__':

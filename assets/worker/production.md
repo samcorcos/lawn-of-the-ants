@@ -1,6 +1,6 @@
 # Lawn of the Ants · model and animation register
 
-**Both worker studies fail the macro realism check. Hold further production.** The first test is whether the two living animals look convincing in the same light, first standing still and then moving. No more species, castes, paid renders or production rigs until Sam has seen both. [Reproduce the pair](README.md). Track field references separately in [the specimen catalogue](https://github.com/samcorcos/lawn-of-the-ants/pull/67).
+**Both worker studies fail the macro realism check. Hold further production.** The first test is whether the two living animals look convincing in the same light, first standing still and then moving. Limit tests to the two existing workers. Keep further species, castes and production rigs on hold. [Reproduce the pair](README.md). Track field references separately in [the specimen catalogue](https://github.com/samcorcos/lawn-of-the-ants/pull/67).
 
 ## Production queue
 
@@ -22,6 +22,18 @@ A dash means no production or validation started. For both workers, turning, rev
 ## Compare the studies with scanned workers
 
 [Head measurements](calipers/README.md) give a concrete mismatch. The two studies have nearly identical width ratios across and behind the eyes, about 1.07. The black specimen measures 0.99 and the red 1.12. Compare the eye and cheek together in the next pass. Verify additional specimens before treating these ratios as species traits. The folded legs in these scans do not establish the live hip pivots. No production model or game mesh changed in this check.
+
+## Third pass · silhouette, joints and the tactical camera
+
+**Keep the revised study. Hold the live material change.** Repeated the old (5fbe064) and new workers at 1920 × 1080 with the same pose, lens, lights, 96-sample ceiling and Blender 5.3 Cycles on an L4 using OptiX. The leg bases now taper into the body and the red facial ridges break up. The black abdomen has finer hair along the plate edges. The hips still repeat, the red waist looks assembled and both workers carry broad polished highlights. A different lens and lighting at 2560 × 1440 help the eye stand out but hide some of the waist. The matched view remains the test.
+
+The anatomical references serve different purposes. Use [Antscan](https://www.antscan.info/overview) for dimensions, [live black worker](https://commons.wikimedia.org/wiki/File:Lasius_Niger.jpg) and [red worker](https://commons.wikimedia.org/wiki/File:Myrmica_rubra_1.jpg) photographs for finish and stance, and [the Florida description](https://ask.ifas.ufl.edu/publication/in746) for the contrast between red sculptured head, two waist nodes and shiny abdomen. The [Tower Five production account](https://www.microids.com/empire-of-the-ants-how-tower-five-studio-created-photorealistic-graphics/) highlights real specimens, scanned surroundings and consistent lighting. These are references only.
+
+Both rigs passed 201 gait samples with 41 collision samples each and all 48 stored frames. Minimum support was three feet. The flat clay excludes loose grit and these checks do not measure live gait quality.
+
+Tested a projection of the high-detail workers onto the live 5412046 WebGL meshes. In one fixed pose per worker, with sun and shade at 1×, 2.25× and diagnostic 8×, opaque silhouette overlap was 100% for all 12 comparisons. At 1× and 2.25× the mean absolute luma contrast against soil changed by less than two levels on a 0–255 scale in every pair. Highlights changed, but the legs still form sharp sticks, the eyes protrude and the cast shadow looks detached in close view. No measured case for a permanent extra texture fetch at current zoom. This was a pose comparison, not a performance or human perception test.
+
+Next test a single close worker with scan-aligned head and waist profiles, articulated feet on granular soil, and cast shadows meeting the planted feet during a turn. Compare the same movement from the tactical and close cameras under one sun. Keep the Rust state, player controls and fog identical. Require convincing motion before expanding the library.
 
 ## Second pass · same workers and camera
 

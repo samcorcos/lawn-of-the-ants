@@ -6,7 +6,8 @@ gaster length, the precise sutures and individual hairs are art estimates.
 The input empty supplies the transform for the whole worker.
 """
 
-from math import cos, sin, tau
+from itertools import product
+from math import cos, floor, sin, tau
 from random import Random
 
 import bpy
@@ -184,13 +185,19 @@ def _loft(root, name, rows, sides, materials, seams=(), *, plated=False):
 def _setae(root, material):
     # A sparse row of upright setae stands above finer, reclining hairs.
     rng = Random(8774)
-    verts, faces, roots = [], [], []
+    verts, faces, roots = [], [], {}
+    spacing = .016
+    neighbors = tuple(product((-1, 0, 1), repeat=3))
 
-    def bristle(rows, index, angle, length, rake, radius):
+    def bristle(rows, index, angle, length, rake, radius, fine=False):
         p = _surface(rows, index, angle)
-        if length < .035 and any((q - p).length_squared < .023**2 for q in roots):
-            return
-        roots.append(p)
+        x, y, z = (floor(c / spacing) for c in p)
+        if fine:
+            for i, j, k in neighbors:
+                for q in roots.get((x+i, y+j, z+k), ()):
+                    if (q - p).length_squared < spacing**2:
+                        return
+        roots.setdefault((x, y, z), []).append(p)
         across = (_surface(rows, index, angle + .01) - _surface(rows, index, angle - .01)).normalized()
         aft = (_surface(rows, index + .01, angle) - _surface(rows, index - .01, angle)).normalized()
         normal = across.cross(aft).normalized()
@@ -201,15 +208,17 @@ def _setae(root, material):
         base = len(verts)
         # Start beneath the triangulated skin. The smooth interpolation
         # above can sit a few microns outside the actual mesh at a lip.
-        for center, r in ((p - .008 * normal, 1.),
-                          (p + length * (.58 * direction + .061 * tangent), .57)):
+        for center, r in ((p - .011 * normal, 1.),
+                          (p + length * (.30 * direction + .016 * tangent), .79),
+                          (p + length * (.72 * direction + .093 * tangent), .36)):
             verts.extend((center + r*u, center + r*v, center - r*u, center - r*v))
         verts.append(p + length * (direction + .18 * tangent))
         faces.append((base+3, base+2, base+1, base))
         for j in range(4):
             a, b = base + j, base + (j + 1) % 4
             faces.append((a, b, b+4, a+4))
-            faces.append((a+4, b+4, base+8))
+            faces.append((a+4, b+4, b+8, a+8))
+            faces.append((a+8, b+8, base+12))
 
     for start, end, count in ((1.8, 4.42, 34), (5.66, 6.82, 30),
                               (7.86, 9.03, 27), (10.07, 10.78, 24), (12.02, 13.57, 25)):
@@ -224,16 +233,25 @@ def _setae(root, material):
     for _ in range(7):
         bristle(_SCALE, rng.uniform(5.8, 7.25), rng.uniform(0, tau),
                 rng.uniform(.045, .093), rng.uniform(.6, 1.25), .0017)
+    # Longer guard hairs follow the trailing edges of the dorsal plates.
+    margins = (5.04, 7.35, 9.56, 11.46)
+    for fold, count in zip(margins, (39, 34, 28, 20)):
+        for i in range(count):
+            angle = 3.8 * ((i + rng.random()) / count - .5)
+            bristle(_GASTER, fold - rng.uniform(.18, .50), angle, rng.uniform(.051, .096),
+                    rng.uniform(.67, 1.80), rng.uniform(.0016, .0027), fine=True)
     for rows, count, start, end, folds in (
-        (_GASTER, 2200, 1.6, 12.9, (5.04, 7.35, 9.56, 11.46)),
+        (_GASTER, 5400, 1.6, 12.9, margins),
         (_THORAX, 660, 2.4, 14.4, (7.12, 11.)),
     ):
         for _ in range(count):
             station = rng.uniform(start, end)
-            if any(-.43 < station - fold < .27 for fold in folds):
+            exclusion = .18 if rows is _GASTER else .43
+            if any(-exclusion < station - fold < .27 for fold in folds):
                 continue
             bristle(rows, station, rng.uniform(-2.04, 2.04),
-                    rng.uniform(.022, .034), rng.uniform(2., 3.4), rng.uniform(.0011, .0019))
+                    rng.uniform(.026, .049), rng.uniform(1.55, 3.4),
+                    rng.uniform(.0014, .0023), fine=True)
     _mesh(root, 'Worker-trunk-setae', verts, faces, [material])
 
 

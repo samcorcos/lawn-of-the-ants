@@ -33,17 +33,20 @@ _MESOSOMA = (
 # The stalk expands into a blunt angular node with a steep anterior face.
 _PETIOLE = (
     (-.512, .000, .812, .812), (-.556, .085, .891, .747),
-    (-.644, .071, .868, .714), (-.718, .078, .901, .737),
-    (-.775, .093, .984, .759), (-.820, .121, 1.084, .767),
-    (-.862, .139, 1.122, .774), (-.921, .145, 1.128, .786),
-    (-.988, .129, 1.086, .804), (-1.025, .095, .994, .820),
+    (-.632, .065, .864, .739), (-.702, .062, .883, .750),
+    (-.763, .077, .921, .764), (-.790, .097, .965, .749),
+    (-.816, .117, 1.080, .756), (-.839, .133, 1.119, .770),
+    (-.884, .144, 1.128, .787), (-.948, .143, 1.119, .805),
+    (-.983, .128, 1.098, .821), (-1.012, .099, 1.031, .842),
+    (-1.034, .074, .975, .848),
     (-1.063, .076, .969, .836), (-1.086, .000, .903, .903),
 )
 _POSTPETIOLE = (
     (-1.016, .000, .913, .913), (-1.053, .078, .989, .836),
-    (-1.101, .121, 1.050, .806), (-1.184, .175, 1.116, .765),
-    (-1.255, .194, 1.138, .752), (-1.325, .178, 1.113, .758),
-    (-1.371, .125, 1.051, .788), (-1.398, .091, .998, .812),
+    (-1.097, .097, 1.009, .831), (-1.151, .138, 1.081, .817),
+    (-1.225, .182, 1.142, .792), (-1.276, .199, 1.159, .770),
+    (-1.315, .194, 1.150, .770), (-1.349, .167, 1.116, .794),
+    (-1.376, .115, 1.034, .829), (-1.398, .091, .998, .833),
     (-1.434, .000, .909, .909),
 )
 _GASTER = (
@@ -131,8 +134,16 @@ def build(root, m):
     _spines(root, ridge)
     waist = body._loft(root, 'Rubra-petiole', _PETIOLE, 80, joints)
     second = body._loft(root, 'Rubra-postpetiole', _POSTPETIOLE, 80, joints)
-    _sculpt(waist.data, 80, .006, 13)
-    _sculpt(second.data, 80, .004, 12)
+    # Flatten the dorsal table of the first node, leaving the second
+    # more arched. Pinch each ventral keel below its lateral shoulders.
+    for node, strength in ((waist, .17), (second, .10)):
+        for v in node.data.vertices:
+            a = tau * ((v.index - 1) % 80) / 80
+            v.co.z += strength * abs(v.co.y) * abs(sin(a)) * max(0., cos(a))
+            v.co.y *= 1. - strength * max(0., -cos(a))
+        node.data.update()
+    _sculpt(waist.data, 80, .008, 13)
+    _sculpt(second.data, 80, .006, 12)
     # One broad anterior tergite and progressively shorter trailing plates.
     abdomen = body._loft(root, 'Rubra-gaster', _GASTER, 80,
                          [m.get('gaster', shell), m['joint'], m['band']],

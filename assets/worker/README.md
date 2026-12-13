@@ -71,3 +71,18 @@ blender --background --factory-startup --disable-autoexec -t 8 --python-exit-cod
 ```
 
 The gait checks sample support and mesh intersections. They do not simulate carrying forces, turning, wet clay contact or uneven terrain. Before real-time use, test simpler meshes, baked material maps and a smaller gait representation at the actual game camera distances.
+
+## Third pass and overhead material test
+
+Run from here in a separate Blender 5.3 process. Choose METAL on a Mac or OPTIX on a supported NVIDIA GPU. The script refuses CPU fallback if it cannot select the specified device. It never provisions a machine. Run the small preview first. Each job writes both species under its own target directory. Use a fresh checkout or save previous results elsewhere before repeating a job.
+
+```sh
+for job in 'preview 976 12' 'matched 1920 96' 'field 2560 144' 'dorsal 256 96'; do
+  set -- $job
+  blender -b --factory-startup --disable-autoexec --python-exit-code 2 -P field.py -- OPTIX "$@"
+done
+```
+
+Use a POSIX shell for this loop. For a matched baseline run the same field.py with the worker modules from 5fbe064 in a separate directory. The field portrait changes camera and lights too. Use the matched pair to judge anatomy. The dorsal output is data. In each 256 × 64 straight-alpha PNG, RG encodes signed XY normal components mapped into 0–1, B is roughness and A is coverage. Use linear sampling with mipmaps, no sRGB conversion. The overhead coordinates are ((x + 3.5) / 6, 0.5 − y / 1.5) in the worker's local millimeters. Rotate sampled normals with the worker before lighting. Use only for static upper shell surfaces. A projection cannot describe the underside or moving legs.
+
+The rig job in pair.py saves the same animated scene as motion without rendering the frames. Use it before check_motion.py to validate a revision cheaply.
