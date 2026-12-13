@@ -21,7 +21,7 @@ html = (root / "game.html").read_text()
 for token, asset in [("WASM_BYTES", wasm), ("GRASS_BYTES", root / "habitat.png")]:
     html = html.replace(token, base64.b64encode(asset.read_bytes()).decode("ascii"))
 # One shared system preference for every yard renderer, including offline builds.
-scripts = ["../motion/motion", "surface", "skirmish", "skirmish_steer", "skirmish_contact", "skirmish_marks", "terrain", "objects", "trails", "ants", "mist", "minimap", "planter", "sound", "client"]
+scripts = ["../motion/motion", "surface", "skirmish", "skirmish_steer", "skirmish_contact", "skirmish_marks", "terrain", "objects", "trails", "ants", "mist", "minimap", "planter", "sound", "waypoints", "formation", "shadow", "client"]
 code = "\n;\n".join((root / f"{name}.js").read_text() for name in scripts)
 # The hidden command strip opens only inside a hosted campaign.
 html = html.replace('<div id="screen">', (root / "skirmish.html").read_text().replace(
@@ -64,12 +64,8 @@ if swarm is not None:
     tactical = standard.replace("/*GAME*/", controls + "\n;\n" + code)
     (out / "yard-tactical.html").write_text(tactical)
     print(out / "yard-tactical.html")
-path_orders = (root / "waypoints.js").read_text()
 decisions = (root / "decisions.js").read_text()
-# Add box selection only to the skirmish. Recorded campaigns still use FieldOrders.
-match_scripts = [*scripts[:-1], "formation", "shadow", "client"]
-match_code = "\n;\n".join((root / f"{name}.js").read_text() for name in match_scripts)
-game = source.replace("/*GAME*/", "\n;\n".join([controls, path_orders, decisions, match_code]))
+game = source.replace("/*GAME*/", "\n;\n".join([controls, decisions, code]))
 (out / "skirmish.html").write_text(game)
 print(out / "skirmish.html")
 for i in (1, 2, 3, 4):

@@ -8,6 +8,22 @@ class ScoutPath {
     this.points = [];
     this.inFlight = false;
   }
+  save() {
+    // The active destination is already in the Rust input history.
+    return { points: this.points.map((p) => p.slice()), inFlight: this.inFlight };
+  }
+  restore(s, d) {
+    this.reset();
+    if (s[2] || !Array.isArray(d?.points) || d.points.length > 8 ||
+        typeof d.inFlight !== 'boolean') return;
+    // Reject the whole route rather than silently skipping a bad turn.
+    for (const p of d.points) {
+      if (!Array.isArray(p) || p.length !== 2 || !Number.isInteger(p[0]) || !Number.isInteger(p[1]) ||
+          p[0] < 8 || p[0] > 3592 || p[1] < 8 || p[1] > 2392) return;
+    }
+    this.points = d.points.map((p) => p.slice());
+    this.inFlight = d.inFlight && (s[301] === 1 || s[301] === 2);
+  }
   get length() {
     return this.points.length;
   }

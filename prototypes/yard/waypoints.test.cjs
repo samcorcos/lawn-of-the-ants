@@ -131,3 +131,56 @@ yardTest('WASM a click into fog remains a ground order and manual steering clear
   assert.equal(s[301], 0);
   assert.deepEqual([s[296], s[297]], [650, 1700]);
 });
+
+test('restored points are separate, bounded and never resurrect a walk on an idle scout', () => {
+  const s = new Float32Array(6848);
+  const path = new ScoutPath(), restored = new ScoutPath();
+  path.append(300, 400);
+  path.append(500, 900);
+  const d = path.save();
+  path.next(s)[0] = 999;
+  restored.restore(s, d);
+  d.points[0][1] = 999;
+  assert.deepEqual(restored.next(s), [300, 400]);
+  assert.deepEqual(restored.next(s), [500, 900]);
+  restored.restore(s, restored.save());
+  assert.equal(restored.inFlight, false);
+  assert.equal(restored.next(s), null);
+  for (const malformed of [undefined, null, {}, { points: [[55, 100]], inFlight: 1 },
+    { points: Array(9).fill([88, 123]), inFlight: false },
+    ...[null, 5, [5, 20], [999, 2400], [3593, 99], [200, 7], [23], [33.2, 44], [22, 77, 1],
+      ['4', 80], [NaN, 42]].map((p) => ({ points: [[98, 432], p], inFlight: false }))]) {
+    restored.append(505, 750);
+    restored.restore(s, malformed);
+    assert.equal(restored.length, 0);
+    assert.equal(restored.inFlight, false);
+    assert.equal(restored.next(s), null);
+  }
+});
+
+yardTest('WASM reload after every tick never reissues the walk, pickup or return', (s, step) => {
+  let path = new ScoutPath();
+  path.append(1020, 1710);
+  path.append(1095, 2070);
+  path.append(1180, 1710);
+  const sent = [];
+  let sawReturn = false;
+  for (let i = 0; i < 600; i++) {
+    const d = JSON.parse(JSON.stringify(path.save()));
+    path = new ScoutPath();
+    path.restore(s, d);
+    assert.equal(path.inFlight, s[301] === 1 || s[301] === 2);
+    if (s[301] === 2) sawReturn = true;
+    const order = path.next(s);
+    if (order) {
+      assert.equal(s[301], 0);
+      sent.push(order);
+    }
+    s = step(order ?? undefined);
+    if (sent.length === 3 && s[301] === 0) break;
+  }
+  assert.equal(sawReturn, true);
+  assert.deepEqual(sent, [[1020, 1710], [1095, 2070], [1180, 1710]]);
+  assert.deepEqual([s[296], s[297]], [1180, 1710]);
+  assert.equal(path.next(s), null);
+});

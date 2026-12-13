@@ -19,7 +19,7 @@ For articulated workers, supply a local copy of [swarm.js from Grass #18](https:
 python3 build.py --swarm ../../crates/grass/tactical/swarm.js
 ```
 
-Both builds write the same file. With the [campaign build](https://github.com/samcorcos/lawn-of-the-ants/pull/26) the same race opens directly from **Backyard skirmish**. Press **M** for the live map and **Menu → Back to campaign** to leave without overwriting a mission. The default uses Canvas. The optional build draws live WebGL 2 workers over a 2D field and falls back to Canvas if necessary. Append `?canvas=1` to compare. Terrain, shadows and footing do not simulate a fully 3D world.
+Both builds write the same file. With the [campaign build](https://github.com/samcorcos/lawn-of-the-ants/pull/26) the same race opens directly from **Backyard skirmish**. Press **M** for the live map and **Menu → Back to campaign** to leave without overwriting a mission. In the updated campaign **Save & leave** also lets you resume one numbered yard. The four practice decisions never overwrite it. The default uses Canvas. The optional build draws live WebGL 2 workers over a 2D field and falls back to Canvas if necessary. Append `?canvas=1` to compare. Terrain, shadows and footing do not simulate a fully 3D world.
 
 ## Take over a race
 

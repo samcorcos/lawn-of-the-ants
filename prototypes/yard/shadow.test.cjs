@@ -120,6 +120,7 @@ test('unconfirmed slots, hidden cargo, destinations and hidden food are never re
   });
   const c = new CarrierWatch();
   assert.ok(c.start(s));
+  assert.ok(c.restore(s, c.save(s)));
   assert.deepEqual(c.next(s), [606, 690]);
 });
 
@@ -157,12 +158,70 @@ test('skirt the clover, escape a collection click safely and abandon a blocked s
   assert.equal(c.reason, 'Path blocked');
 });
 
+test('resume restores the exact observed worker even after repacking and a nearer sighting', () => {
+  const c = new CarrierWatch(), resumed = new CarrierWatch();
+  assert.ok(c.start(red(view(20), 15, 800, 690)));
+  const s = red(red(view(21), 15, 804, 690), 2, 530, 690);
+  assert.ok(c.observe(s));
+  const d = JSON.parse(JSON.stringify(c.save(s)));
+  const replay = red(red(view(21), 1, 804, 690), 15, 530, 690);
+  assert.ok(resumed.restore(replay, d));
+  d.x = 530;
+  assert.equal(resumed.x, 804);
+  assert.deepEqual(resumed.next(replay), c.next(s));
+  assert.deepEqual(resumed.save(replay), c.save(s));
+});
+
+test('old, ambiguous, stale and fogged observations never start or save a replacement', () => {
+  const c = new CarrierWatch(), resumed = new CarrierWatch();
+  const s = red(red(view(40), 1, 800, 690), 2, 805, 690);
+  assert.equal(c.save(s), null);
+  assert.ok(c.start(s));
+  const d = c.save(s);
+  for (const invalid of [null, undefined, false, {}, { ...d, tick: '40' }, { ...d, scout: 0 }]) {
+    assert.ok(resumed.start(s));
+    assert.equal(resumed.restore(s, invalid), false);
+    assert.equal(resumed.next(s), null);
+  }
+  for (const change of [
+    a => { a[30]++; }, a => { a[21] = 1; }, a => { a[301] = 2; }, a => { a[2] = 1; },
+    a => { a[432]++; }, a => { a[435] = 4; }, a => { a[437] = 3; }, a => { a[438] = 0; },
+    a => { a[cell(800, 690)] = 1; }, a => { red(a, 8, 800, 690); },
+    a => { a.set([850, 690], 31); a[cell(850, 690)] = 2; },
+    a => { a[438] = 0; red(a, 0, 800, 690); },
+  ]) {
+    const stale = s.slice();
+    change(stale);
+    assert.equal(c.save(stale), null);
+    assert.equal(resumed.restore(stale, d), false);
+    assert.equal(resumed.active, false);
+    assert.equal(resumed.x, undefined);
+    assert.equal(resumed.next(s), null);
+  }
+  assert.deepEqual(c.save(s), d);
+});
+
+test('rebuilding the visible crowd also preserves a stop on the first ambiguous tick', () => {
+  const c = new CarrierWatch(), resumed = new CarrierWatch();
+  const s = red(red(view(10), 1, 800, 690), 5, 806, 690);
+  assert.ok(c.start(s));
+  assert.ok(resumed.restore(s, JSON.parse(JSON.stringify(c.save(s)))));
+  const merged = red(view(11), 3, 803, 690);
+  assert.equal(c.next(merged), null);
+  assert.equal(resumed.next(merged), null);
+  assert.equal(resumed.reason, 'Carriers crossed');
+});
+
 const path = join(__dirname, 'target', 'skirmish.wasm');
 test('live skirmish follows a visible load to the entrance without issuing a collection order', {
   skip: !existsSync(path) && 'Build target/skirmish.wasm first',
 }, () => {
-  const wasm = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(path))).exports;
-  const read = () => new Float32Array(wasm.memory.buffer, wasm.snapshot(), 6848).slice();
+  const build = new WebAssembly.Module(readFileSync(path));
+  const wasm = new WebAssembly.Instance(build).exports;
+  const read = (world = wasm) => {
+    const at = world.snapshot();
+    return new Float32Array(world.memory.buffer, at, 6848).slice();
+  };
   wasm.reset_skirmish(1);
   const c = new CarrierWatch();
   wasm.step_skirmish(1800, 1200, 0);
@@ -173,9 +232,27 @@ test('live skirmish follows a visible load to the entrance without issuing a col
   }
   assert.ok(c.start(s));
   assert.equal(s[31], -1);
-  const start = s[30];
+  const start = s[30], commands = [];
+  const resumed = new CarrierWatch();
+  let replay = null;
   while (c.active && s[30] - start < 900) {
+    if (s[30] === start + 30) {
+      const d = JSON.parse(JSON.stringify(c.save(s)));
+      replay = new WebAssembly.Instance(build).exports;
+      replay.reset_skirmish(1);
+      replay.step_skirmish(1800, 1200, 0);
+      for (let t = 1; t < start; t++) replay.step_skirmish(-1, -1, 0);
+      for (const [x, y] of commands) replay.step_skirmish(x, y, 0);
+      assert.deepEqual(read(replay), s);
+      assert.ok(resumed.restore(read(replay), d));
+    }
     const [x, y] = c.next(s);
+    if (replay) {
+      const order = resumed.next(read(replay));
+      assert.deepEqual(order, [x, y]);
+      replay.step_skirmish(...order, 0);
+      resumed.observe(read(replay));
+    } else commands.push([x, y]);
     assert.equal(s[cell(c.x, c.y)], 2);
     assert.ok(x === -1 || Math.hypot(x - s[296], y - s[297]) <= 6.1);
     wasm.step_skirmish(x, y, 0);
@@ -185,6 +262,8 @@ test('live skirmish follows a visible load to the entrance without issuing a col
     c.observe(s);
   }
   assert.equal(c.reason, 'Red nest in sight');
+  assert.equal(resumed.reason, c.reason);
+  assert.deepEqual(read(replay), s);
   assert.equal(s[cell(s[31], s[32])], 2);
   assert.equal(c.next(s), null);
 });

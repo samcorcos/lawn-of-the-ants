@@ -74,10 +74,10 @@ const yardMotion = LawnMotion.createMotionPreference();
     document.body.classList.add('campaignOrders');
     $('command').hidden = false;
   }
-  const watch = skirmish ? new CarrierWatch() : null;
-  const route = skirmish ? new ScoutPath() : null;
-  const Orders = skirmish ? TrailSelection : FieldOrders;
-  const tactics = skirmish || run ? new Orders({
+  const fieldControls = skirmish || !!run;
+  const watch = fieldControls ? new CarrierWatch() : null;
+  const route = fieldControls ? new ScoutPath() : null;
+  const tactics = fieldControls ? new TrailSelection({
     name, known: () => known, wake: awaken,
     cue(...args) {
       dirty = true;
@@ -243,6 +243,7 @@ const yardMotion = LawnMotion.createMotionPreference();
     if (skirmish) {
       if (match) match.seed = seed;
       wasm.reset_skirmish(seed);
+      if (!drill) match?.begin?.(seed);
     } else if (planter) wasm.reset_planter(seed);
     else wasm.reset(seed);
     s = read();
@@ -305,7 +306,10 @@ const yardMotion = LawnMotion.createMotionPreference();
   // second half of an automatic transfer still belong to the next tick.
   function saveView() {
     if (!run || !running) return;
-    run.view({
+    run.view(viewDetails());
+  }
+  function viewDetails() {
+    return {
       speed,
       paused,
       muted,
@@ -321,10 +325,12 @@ const yardMotion = LawnMotion.createMotionPreference();
       move: move && move.slice(),
       acc,
       fieldOrders: tactics.save(s),
+      scoutPath: route.save(),
+      carrierWatch: watch.save(s),
       clean,
       nextTransfer,
       transfer: transfer && { ...transfer },
-    });
+    };
   }
   function ownWorker(id) {
     return Number.isInteger(id) && id >= 0 && id < 16 && id < s[9] && s[302 + 8 * id] === 1;
@@ -383,13 +389,8 @@ const yardMotion = LawnMotion.createMotionPreference();
     };
     $('new').before(button);
   }
-  function mount() {
-    start(run.seed);
-    const d = run.details ?? {};
-    const resume = run.tick > 0;
+  function restoreView(d, resume, rate) {
     if (resume) {
-      run.replay(wasm);
-      s = read();
       waiting = false;
       paused = true;
       // Keep discovery numbering, but only show sites in this seat's view.
@@ -402,7 +403,8 @@ const yardMotion = LawnMotion.createMotionPreference();
         transfer = { from: d.transfer.from, to: d.transfer.to };
       log('Expedition restored · Press Space to resume.');
     }
-    if (resume) tactics.restore(s, d.fieldOrders);
+    tactics.restore(s, d.fieldOrders);
+    route.restore(s, d.scoutPath);
     if (d.clean === true) $('cleanView').click();
     if (known.includes(d.selected)) selected = d.selected;
     if (known.includes(d.fallback)) $('fallback').value = String(d.fallback);
@@ -419,8 +421,9 @@ const yardMotion = LawnMotion.createMotionPreference();
       move = d.move.some((n) => n < 0)
         ? [-1, -1]
         : [Math.min(d.move[0], 3600), Math.min(d.move[1], 2400)];
+    if (!move && !route.length && !route.inFlight) watch.restore(s, d.carrierWatch);
     if (!resume && d.paused === true) paused = true;
-    if (!resume && (move || orders.length)) {
+    if (!resume && (d.waiting === false || move || orders.length || route.length || tactics.batch || watch.active)) {
       waiting = false;
       paused = true;
     }
@@ -428,11 +431,19 @@ const yardMotion = LawnMotion.createMotionPreference();
     if (levels.includes(c?.z) && Number.isFinite(c.x) && Number.isFinite(c.y)) viewport(c.x, c.y, c.z);
     following = d.following === true;
     if (following && ownWorker(d.worker)) worker = d.worker;
-    speed = [0.5, 1, 2].includes(run.speed) ? run.speed : 1;
+    speed = [0.5, 1, 2].includes(rate) ? rate : 1;
     txt('speed', speed + '×');
     soundscape.pause(paused);
-    window.addEventListener('pointerdown', soundscape.start, { once: true });
-    window.addEventListener('keydown', soundscape.start, { once: true });
+    update();
+    if (following) followWorker();
+  }
+  function mount() {
+    start(run.seed);
+    if (run.tick) {
+      run.replay(wasm);
+      s = read();
+    }
+    restoreView(run.details ?? {}, run.tick > 0, run.speed);
     txt('new', 'Colony');
     $('new').onclick = () => {
       saveView();
@@ -444,8 +455,6 @@ const yardMotion = LawnMotion.createMotionPreference();
       running = false;
       run.retry();
     };
-    update();
-    if (following) followWorker();
     mountLens();
     window.focus();
     run.ready(s);
@@ -507,11 +516,11 @@ const yardMotion = LawnMotion.createMotionPreference();
       'Field guide   /   Exploration',
       (tactics
         ? '<p><b>Win the yard.</b> Raise three broods and stock ' + s[5] + ' sugar and ' + s[6] + ' protein before red. WASD skirts known food. Click a patch to collect it. Your scout carries a load home before accepting the next trip.</p>' +
-          (route ? '<p><b>Plan a search.</b> Shift-click open ground to queue up to eight stops. The scout finishes its trip first. Shift-click food sends a worker instead. Take over with WASD or click a new destination. Esc cancels a crew order first, then clears waiting stops.</p>' : '') +
-          (skirmish ? '<p><b>Track a carrier.</b> While a loaded red is visible, press L to send your scout after it. You give up scouting elsewhere. The scout stops if it loses the trail. Steer, click a destination or press L again to take over.</p>' : '') +
-          (skirmish ? '<p><b>Select several trails.</b> Drag a box around workers or press Shift+Q for all working trails on screen. Each ringed crew includes the whole trail. Click or right-click food to redirect the group. Middle-drag or hold Alt while dragging to pan.</p>' : '') +
+          '<p><b>Plan a search.</b> Shift-click open ground to queue up to eight stops. The scout finishes its trip first. Shift-click food sends a worker instead. Take over with WASD or click a new destination. Esc cancels a crew order first, then clears waiting stops.</p>' +
+          '<p><b>Track a carrier.</b> While a loaded red is visible, press L to send your scout after it. You give up scouting elsewhere. The scout stops if it loses the trail. Steer, click a destination or press L again to take over.</p>' +
+          '<p><b>Select several trails.</b> Drag a box around workers or press Shift+Q for all working trails on screen. Each ringed crew includes the whole trail. Click or right-click food to redirect the group. Middle-drag or hold Alt while dragging to pan.</p>' +
           '<p><b>Move a crew.</b> Click a working ant or press Q to cycle staffed trails. Click a different food source or its name. X recalls the selected crew. Escape cancels remaining changes. Workers finish their trips. One assignment moves every half second. With no selection, right-click food to add one worker.</p>' +
-          (skirmish ? '<details><summary>Field note · Can ants read a rival’s trail?</summary><p class="note">A scent trail can give away a food source. In a lab test, black garden ants followed a mix of six species’ trail scents farther than their own scent alone. In this yard you follow a visible carrier. Lose sight of it and your scout stops. Try the same sighting twice. What did you miss while following?</p></details>' : '') +
+          '<details><summary>Field note · Can ants read a rival’s trail?</summary><p class="note">A scent trail can give away a food source. In a lab test, black garden ants followed a mix of six species’ trail scents farther than their own scent alone. In this yard you follow a visible carrier. Lose sight of it and your scout stops. Try the same sighting twice. What did you miss while following?</p></details>' +
           '<p><b>Watch red.</b> Chevrons show facing. A double mark means a rival is near stocked food on a trail you are using. Press R to inspect a sighting for up to 15 seconds. Trail a carrier to an entrance. Counts at the red nest cover only nearby ants in sight.</p>' +
           '<p><b>Clean view.</b> Press V to hide routes, labels and chevrons. A pale ring marks your destination. Press V again to restore the overlays.</p>'
         : '') +
@@ -545,7 +554,11 @@ const yardMotion = LawnMotion.createMotionPreference();
     if (run) return run.finish(rawSnapshot());
     if (match) match.closeMap();
     const won = s[2] === 1;
-    if (won && !drill) {
+    if (won && !drill && (!match?.recordWin || match.recordWin())) {
+      try {
+        // A second tab may have completed a different race since launch.
+        highest = Math.max(highest, Number(localStorage.getItem(victoryKey)) || 0);
+      } catch {}
       highest++;
       try {
         localStorage.setItem(victoryKey, String(highest));
@@ -777,8 +790,10 @@ const yardMotion = LawnMotion.createMotionPreference();
     const automatic = plan && !orders.length ? plan.next(s, known) : 0;
     const assigned = automatic ? plan.target((automatic - 1) % 16) : null;
     const a = plan ? orders.shift() ?? automatic : next();
-    if (skirmish) wasm.step_skirmish(x, y, a);
-    else wasm.step(x, y, a);
+    if (skirmish) {
+      wasm.step_skirmish(x, y, a);
+      if (!drill) match?.step?.(x, y, a);
+    } else wasm.step(x, y, a);
     if (run) run.step(x, y, a);
     s = read();
     if (watch?.active && !watch.observe(s)) cue(watch.reason, 'mark');
@@ -1187,13 +1202,13 @@ const yardMotion = LawnMotion.createMotionPreference();
     dirty = true;
   }
   board.onpointerdown = (e) => {
-    if (drag || (e.button !== 0 && !(skirmish && e.button === 1))) return;
+    if (drag || (e.button !== 0 && !(fieldControls && e.button === 1))) return;
     if (e.button === 1) e.preventDefault();
     board.setPointerCapture(e.pointerId);
     drag = {
       id: e.pointerId,
-      panOnly: e.button === 1 || (skirmish && e.altKey),
-      box: skirmish && e.button === 0 && !e.altKey,
+      panOnly: e.button === 1 || (fieldControls && e.altKey),
+      box: fieldControls && e.button === 0 && !e.altKey,
       x: e.clientX,
       y: e.clientY,
       cx: cam.x + cam.w / 2,
@@ -1271,7 +1286,7 @@ const yardMotion = LawnMotion.createMotionPreference();
       const x = cam.x + u * cam.w, y = cam.y + v * cam.h;
       let i = clean ? -1 : labelHit(x, y, cam);
       if (i < 0) i = known.find((j) => Math.hypot(x - s[sites[j]], y - s[sites[j] + 1]) <= 72) ?? -1;
-      if (i >= 0 && skirmish && tactics.order(s, i)) return;
+      if (i >= 0 && tactics.order(s, i)) return;
       if (i >= 0) $('plus' + i).click();
     };
   }
@@ -1371,13 +1386,27 @@ const yardMotion = LawnMotion.createMotionPreference();
   };
   $('guide').onclick = () => guide();
   $('reset').onclick = () => start(seed, drill);
+  function saveMatch() {
+    const error = match.save(viewDetails(), s);
+    if (!error) return;
+    const notice = document.createElement('p');
+    notice.setAttribute('role', 'alert');
+    notice.textContent = error;
+    $('copy').prepend(notice);
+    $('saveMatch').disabled = true;
+    $('actions').firstElementChild.focus();
+  }
   $('new').onclick = () => {
+    const canSave = match?.save && !drill;
     show(
       match ? 'Leave this skirmish?' : 'Start a fresh yard?',
       skirmish ? 'Yard ' + (seed + 1) : 'New expedition',
-      '<p>The current race will end. Food and landmarks on your field map will be forgotten.</p>',
+      canSave
+        ? '<p>Save this race separately from the campaign. A new save replaces the previous skirmish. Other exits discard the current run.</p>'
+        : '<p>The current race will end. Food and landmarks on your field map will be forgotten.</p>',
       [
         ['Keep exploring', close],
+        ...(canSave ? [['Save & leave', saveMatch, 'saveMatch']] : []),
         newYard('New yard'),
         ...backToCampaign,
       ],
@@ -1421,7 +1450,7 @@ const yardMotion = LawnMotion.createMotionPreference();
       }
     } else if (!e.repeat) {
       if (drag?.box && key === 'escape') clearInput();
-      else if (skirmish && e.shiftKey && key === 'q')
+      else if (fieldControls && e.shiftKey && key === 'q')
         selectBox([cam.x, cam.y, cam.x + cam.w, cam.y + cam.h]);
       else if (watch && key === 'l') $('shadow').click();
       else if (tactics && key === 'v') $('cleanView').click();
@@ -1457,7 +1486,7 @@ const yardMotion = LawnMotion.createMotionPreference();
   field.onload = () => (dirty = true);
   if (liveWorkers === drawAnts) window.tacticalMode = () => 'canvas';
   if (typeof nestTile !== 'undefined') nestTile.onload = () => (dirty = true);
-  if (skirmish) {
+  if (fieldControls) {
     const shadow = document.createElement('button');
     shadow.id = 'shadow';
     shadow.title = 'Send your free scout after a visible red carrier. Stops when contact is lost.';
@@ -1494,6 +1523,15 @@ const yardMotion = LawnMotion.createMotionPreference();
     if (choice && /^[1-9]$/.test(choice) && drills[Number(choice) - 1]) {
       const scene = drills[Number(choice) - 1];
       start(scene.yard - 1, scene);
+    } else if (match?.resume) {
+      const { seed: savedSeed, tick, details } = match.resume;
+      start(savedSeed);
+      if (!match.replay(wasm, read)) return;
+      s = read();
+      restoreView(details, tick > 0, details.speed);
+      paused = true;
+      soundscape.pause(true);
+      dirty = true;
     } else brief();
     if (match) {
       txt('new', 'Menu');

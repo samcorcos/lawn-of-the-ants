@@ -167,7 +167,7 @@ async function race(browser, { canvas = false, snapshot, capture } = {}) {
   });
 }
 
-module.exports = { race };
+module.exports = { race, plan, patch };
 
 if (require.main === module)
   (async () => {

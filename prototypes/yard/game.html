@@ -735,12 +735,13 @@
       color: var(--mint);
     }
     .campaignOrders #command button {padding: 5px 9px; white-space: nowrap}
-    .campaignOrders #cleanView {margin-left: auto}
-    .campaignOrders #pickCrew[aria-pressed=true] {background: var(--gold); color: #132d24}
+    .campaignOrders #orderNote {flex: 1; line-height: 1.25}
+    .campaignOrders #shadow {margin-left: auto}
+    .campaignOrders :is(#pickCrew, #shadow)[aria-pressed=true] {background: var(--gold); color: #132d24}
     .campaignOrders.clean :is(#area, #toast) {visibility: hidden}
     @media (max-width: 960px) {
       .campaignOrders #command {flex-wrap: wrap; gap: 4px}
-      .campaignOrders #orderNote {order: 1; width: 100%}
+      .campaignOrders #orderNote {order: 1; flex: 0 0 100%}
       .campaignOrders #command button {font-size: 12px; padding: 5px}
     }
   </style>

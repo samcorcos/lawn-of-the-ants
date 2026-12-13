@@ -207,3 +207,98 @@ test('WASM Yard 27 transfers two crews with four ordinary pairs, retaining trips
   assert.equal(f.batch, null);
   assert.equal(f.multiActive(), false);
 });
+
+test('a saved selection is independent of the live trails, and older single orders still resume', () => {
+  const s = yard(), f = group(s), loaded = new TrailSelection(config);
+  const d = f.save(s);
+  f.group.reverse();
+  loaded.restore(s, d);
+  d.group.reverse();
+  assert.deepEqual(loaded.sources(s), [2, 0]);
+  assert.equal(loaded.source, 2);
+  assert.ok(loaded.multiActive());
+
+  const legacy = new FieldOrders(config);
+  legacy.pick(s, 0);
+  loaded.restore(s, legacy.save(s));
+  assert.deepEqual(loaded.sources(s), [0]);
+  assert.equal(loaded.multiActive(), false);
+  legacy.order(s, 1);
+  assert.equal(legacy.next(s), 17);
+  s[45]--;
+  s[24]++;
+  s[30]++;
+  loaded.restore(s, legacy.save(s));
+  assert.equal(loaded.next(s), 2);
+  assert.equal(loaded.next(s), 0);
+});
+
+test('invalid group and pending transfers do not restore any partial selection or order', () => {
+  const s = yard(), f = group(s), d = f.save(s);
+  const restored = group(s);
+  function invalid(input) {
+    restored.restore(s, input);
+    assert.deepEqual(restored.sources(s), []);
+    assert.equal(restored.source, -1);
+    assert.equal(restored.batch, null);
+    assert.equal(restored.next(s), 0);
+    assert.equal(restored.multiActive(), false);
+  }
+  for (const ids of [[], [2, 2], [0, 2], [2, 1], [2, 4], [2, '0'], '2', null, Array(16).fill(2)])
+    invalid({ ...d, group: ids });
+  f.order(s, 1);
+  assert.equal(f.next(s), 19);
+  s[77]--;
+  s[24]++;
+  s[30]++;
+  const saved = f.save(s);
+  invalid({ ...saved, group: [2, 0] });
+  invalid({ ...saved, source: 2 });
+  for (const pending of [null, 1, [null], [{ from: 0, left: 1 }, { from: 0, left: 1 }],
+    [{ from: 2, left: 1 }], [{ from: 1, left: 1 }], [{ from: 15, left: 1 }],
+    [{ from: 0, left: 0 }], [{ from: 0, left: 1.25 }], [{ from: 0, left: 14 }]])
+    invalid({ ...saved, batch: { ...saved.batch, pending } });
+
+  // No aliasing of the active dispatcher or a caller's saved object.
+  f.batch.pending[0].left = 99;
+  restored.restore(s, saved);
+  saved.batch.pending.length = 0;
+  assert.equal(restored.next(s), 2);
+  assert.deepEqual(restored.batch.pending, [{ from: 0, left: 1 }]);
+  assert.equal(restored.due, 15);
+});
+
+test('WASM reload between each command preserves the exact transfer sequence and outcome', {
+  skip: !existsSync(wasmPath) && 'Build target/skirmish.wasm first',
+}, () => {
+  const wasm = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(wasmPath))).exports;
+  const options = { ...config, known: () => [3, 12, 7] };
+  function play(reload, destination) {
+    wasm.reset_skirmish(26);
+    function read() {
+      const ptr = wasm.snapshot();
+      return new Float32Array(wasm.memory.buffer, ptr, 6848).slice();
+    }
+    for (let i = 0; i < 210; i++)
+      wasm.step_skirmish(i ? -1 : 1700, i ? -1 : 1710, i === 1 ? 4 : i === 85 ? 13 : 0);
+    let s = read(), f = new TrailSelection(options);
+    assert.ok(f.box(s, 550, 1450, 1000, 2000));
+    f.order(s, destination);
+    const commands = [];
+    while (s[30] < 300) {
+      if (reload) {
+        const d = JSON.parse(JSON.stringify(f.save(s)));
+        f = new TrailSelection(options);
+        f.restore(s, d);
+      }
+      const cmd = f.next(s);
+      commands.push(cmd);
+      wasm.step_skirmish(-1, -1, cmd);
+      s = read();
+    }
+    assert.equal(f.batch, null);
+    assert.equal(commands.filter(Boolean).length, destination === -1 ? 4 : 8);
+    return { s, commands };
+  }
+  for (const target of [7, -1]) assert.deepEqual(play(true, target), play(false, target));
+});

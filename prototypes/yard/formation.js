@@ -1,10 +1,55 @@
-// Skirmish only. The rectangle selects staffed TRAILS. The orders still
+// The rectangle selects staffed trails. The orders still
 // change assignments at home, never a particular ant already on a trip.
 const TrailBase = typeof module === 'undefined' ? FieldOrders : require('./skirmish.js').FieldOrders;
 class TrailSelection extends TrailBase {
   reset() {
     super.reset();
     this.group = [];
+  }
+  save(s) {
+    const d = super.save(s);
+    if (this.group.length) {
+      const group = this.sources(s);
+      d.source = group[0] ?? -1;
+      if (group.length) d.group = group;
+    }
+    if (d.batch?.pending) d.batch.pending = d.batch.pending.map(({ from, left }) => ({ from, left }));
+    return d;
+  }
+  restore(s, d) {
+    // The base class restores the frozen sighting, cooldown and any single
+    // release awaiting its send. Legacy saves have no group or pending list.
+    super.restore(s, d);
+    const known = this.known();
+    if (d?.group !== undefined) {
+      this.source = -1;
+      this.batch = null;
+      const ids = d.group;
+      if (d.batch != null || !Array.isArray(ids) || !ids.length || ids.length > 15 ||
+          ids[0] !== d.source || new Set(ids).size !== ids.length) return;
+      for (const id of ids) if (!known.includes(id) || !s[45 + id * 16]) return;
+      this.group = ids.slice();
+      this.source = ids[0];
+    } else if (d?.batch?.pending !== undefined) {
+      // Restore all or nothing. Never run just the first transfer of a
+      // malformed group. A route can lose staff en route, so check counts
+      // against the colony limit and let next() handle current staffing.
+      const b = this.batch, tail = d.batch.pending;
+      this.source = -1;
+      this.batch = null;
+      if (!b || d.source !== -1 || !Array.isArray(tail) || tail.length > 14) return;
+      const used = new Set([b.from, b.to]);
+      const pending = [];
+      let total = b.left + Number(b.released);
+      for (const p of tail) {
+        if (!known.includes(p?.from) || used.has(p.from) ||
+            !Number.isInteger(p.left) || p.left < 1) return;
+        total += p.left;
+        used.add(p.from);
+        pending.push({ from: p.from, left: p.left });
+      }
+      if (total <= 15) this.batch = { ...b, pending };
+    }
   }
   multiActive() {
     return this.group.length > 0 || !!this.batch?.pending;

@@ -1,4 +1,4 @@
-// Skirmish only. The caller applies each order to the normal scout input
+// The caller applies each order to the normal scout input
 // and resets on manual movement. No waypoint survives a lost sighting.
 class CarrierWatch {
   constructor() {
@@ -14,6 +14,7 @@ class CarrierWatch {
     this.target = null;
     this.previous = [];
     this.nest = false;
+    this.seat = this.tick = null;
   }
 
   stop(reason) {
@@ -46,13 +47,41 @@ class CarrierWatch {
     this.reset();
     if (!this.available(s)) return false;
     const d2 = a => (a.x - s[296]) ** 2 + (a.y - s[297]) ** 2;
-    this.previous = this.carriers(s);
-    this.previous.sort((a, b) => d2(a) - d2(b) || a.x - b.x || a.y - b.y);
-    this.target = this.previous[0];
+    const visible = this.carriers(s);
+    visible.sort((a, b) => d2(a) - d2(b) || a.x - b.x || a.y - b.y);
+    return this.track(s, visible, visible[0]);
+  }
+
+  track(s, visible, target) {
+    this.previous = visible;
+    this.target = target;
+    this.seat = s[21];
     this.tick = s[30];
     this.nest = this.live(s, s[31], s[32]);
     this.active = true;
     return true;
+  }
+
+  // A replay must reconstruct the exact observation before the watch can
+  // resume. Never persist packed slots, prior crowds or a steering order.
+  savedContact(s, d) {
+    if (!d || d.seat !== s[21] || d.tick !== s[30] || !Number.isInteger(d.tick) ||
+        d.nest !== this.live(s, s[31], s[32]) || s[2] || s[301] >= 2 || s[299]) return null;
+    const visible = this.carriers(s);
+    const matches = visible.filter(a => this.matches(a, d, 0));
+    return matches.length === 1 ? { visible, target: matches[0] } : null;
+  }
+
+  save(s) {
+    if (!this.active) return null;
+    const d = { seat: this.seat, tick: this.tick, nest: this.nest, ...this.target };
+    return this.savedContact(s, d) ? d : null;
+  }
+
+  restore(s, d) {
+    this.reset();
+    const contact = this.savedContact(s, d);
+    return contact ? this.track(s, contact.visible, contact.target) : false;
   }
 
   // Test continuity in both directions. Even one remaining carrier can
@@ -70,11 +99,10 @@ class CarrierWatch {
   // next() also checks, so pausing or drawing twice needs no special case.
   observe(s) {
     if (!this.active) return false;
-    if (s[2]) return this.stop('Watch ended');
+    if (s[2] || s[21] !== this.seat) return this.stop('Watch ended');
     if (s[301] >= 2 || s[299]) return this.stop('Scout returning');
     const nest = this.live(s, s[31], s[32]);
     if (nest && !this.nest) return this.stop('Red nest in sight');
-    this.nest = nest;
     const elapsed = s[30] - this.tick;
     if (elapsed !== 0 && elapsed !== 1) return this.stop('Carrier lost');
     const visible = this.carriers(s);
@@ -84,10 +112,7 @@ class CarrierWatch {
         this.previous.some(a => a !== this.target && this.matches(a, possible[0], elapsed))) {
       return this.stop('Carriers crossed');
     }
-    this.previous = visible;
-    this.target = possible[0];
-    this.tick = s[30];
-    return true;
+    return this.track(s, visible, possible[0]);
   }
 
   next(s) {

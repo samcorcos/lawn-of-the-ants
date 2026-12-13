@@ -115,7 +115,7 @@ function createYardRenderer(redraw) {
         const { width, height } = g.canvas;
         if (layer.width !== width) layer.width = width;
         if (layer.height !== height) layer.height = height;
-        swarm.draw(poses, cam.x / size, cam.y / size, cam.z * size);
+        swarm.draw(poses, cam.x / size, cam.y / size, cam.z * size, size / (4 / 3));
         if (swarm.ready) {
           scoutRing(g, s, t, cam.z);
           g.drawImage(layer, cam.x, cam.y, cam.w, cam.h);
