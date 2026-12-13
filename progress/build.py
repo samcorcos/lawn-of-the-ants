@@ -15,8 +15,8 @@ for frame in ledger:
         raise ValueError(f'Invalid metadata for {sha}')
 
 html = (folder / 'index.html').read_text()
-html = html.replace('/*STYLE*/', (folder / 'style.css').read_text())
-html = html.replace('/*SCRIPT*/', (folder / 'tracker.js').read_text())
+html = html.replace('/*STYLE*/', (folder / 'style.css').read_text() + '\n' + (folder / 'lanes.css').read_text())
+html = html.replace('/*SCRIPT*/', (folder / 'tracker.js').read_text() + '\n;' + (folder / 'lanes.js').read_text())
 html = html.replace('DATA_HERE', json.dumps(ledger).replace('<', r'\u003c'))
 out = folder / 'target'
 out.mkdir(exist_ok=True)

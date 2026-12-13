@@ -4,6 +4,8 @@ The [public dashboard](https://samcorcos.github.io/lawn-of-the-ants/) tracks the
 
 The replay menu filters the timeline without discarding earlier evidence. Use `?show=changes` for changes in check status, totals or assessments, and `?show=visual` for art and graphics. The original frame anchors both views. Select All commits to return to the full history. The ruler groups dense ticks for readability, while the slider still visits every frame in the selected view. Open Concept studies for direct links to the original art.
 
+The [parallel work section](https://samcorcos.github.io/lawn-of-the-ants/#lanes) shows current assignments independently of the selected frame. It reads the first 100 open issues and pull requests combined when online. A claim records ownership only. Open a lane to check activity on GitHub or [see the dependencies](https://github.com/samcorcos/lawn-of-the-ants/issues/1#issuecomment-7676370238).
+
 ## Keep it current
 
 When implementation, validation or a visual assessment changes, record the exact public revision and its evidence in [history.json](history.json). Include a short description of the observed result and any limitation. Keep detailed research and reproduction instructions alongside the work. This file contains no player data or credentials.
@@ -23,6 +25,7 @@ From the repository root with Python 3 and a local installation of Playwright an
 ```sh
 python3 progress/build.py
 node progress/test.cjs
+node progress/lanes.test.cjs
 ```
 
 Open `progress/target/index.html`. The standalone page has embedded evidence and no runtime dependencies. Tests block external traffic and exercise controls at three viewport sizes. On the web, the page also reads up to 100 recent master commits and 100 open pull requests via anonymous GitHub API requests. Recent unassessed commits leave checks unchanged. Keep permanent milestones in the ledger even after they leave the recent window. Network failures retain the embedded timeline and recorded list. The live PR list is independent of the selected frame.
