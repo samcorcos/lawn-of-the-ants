@@ -7,6 +7,8 @@
 // The shipping rival chooses its own cadence inside decide_for().
 #[allow(dead_code)]
 mod engine;
+#[cfg(test)]
+mod layout_study;
 mod rival;
 use engine::World;
 type Input = (i32, i32, u32);

@@ -153,17 +153,17 @@ impl Colony {
     fn possible(&self) -> bool {
         self.nursing == 0 && self.n + 2 <= 32 && self.food[0] >= COST[0] && self.food[1] >= COST[1]
     }
-    fn orders(&mut self, (x, y, act): Move) {
+    fn orders(&mut self, (x, y, act): Move, sites: &[Point; 4]) {
         let a = &mut self.ants[0];
         if x >= 0 && y >= 0 && a.state < 2 {
             a.state = 1;
             a.goal = Point::px(x.clamp(8, 1192), y.clamp(8, 792));
-            a.route = SITES
+            a.route = sites
                 .iter()
                 .position(|p| p.distance(a.goal) <= 80 * SCALE)
                 .unwrap_or(4);
             if a.route < 4 {
-                a.goal = SITES[a.route];
+                a.goal = sites[a.route];
             }
         }
         match act {
@@ -192,7 +192,7 @@ impl Colony {
         }
         counts
     }
-    fn step(&mut self, tick: u32, stock: &mut [u32; 4], open: &mut [u32; 4]) {
+    fn step(&mut self, tick: u32, sites: &[Point; 4], stock: &mut [u32; 4], open: &mut [u32; 4]) {
         for s in &mut self.scent {
             *s = s.saturating_sub(1);
         }
@@ -224,7 +224,7 @@ impl Colony {
             ) {
                 a.state = 1;
                 a.route = i;
-                a.goal = SITES[i];
+                a.goal = sites[i];
                 a.pos = self.nest;
             }
         }
@@ -290,6 +290,7 @@ impl Colony {
     }
 }
 pub struct World {
+    sites: [Point; 4],
     sides: [Colony; 2],
     stock: [u32; 4],
     cap: [u32; 4],
@@ -328,6 +329,7 @@ impl World {
             (50 + shift, 3, 2),
         ];
         Self {
+            sites: SITES,
             sides: NESTS.map(|p| Colony::new(p, bonus)),
             stock: cap,
             cap,
@@ -340,6 +342,13 @@ impl World {
             goal,
             events,
         }
+    }
+    // Used only by the native mirrored-seat layout experiment.
+    #[cfg(test)]
+    pub(super) fn with_sites(mut self, sites: [(i32, i32); 4]) -> Self {
+        assert_eq!(self.tick, 0);
+        self.sites = sites.map(|(x, y)| Point::px(x, y));
+        self
     }
     pub fn step(&mut self, x: i32, y: i32, action: u32) {
         let other = if self.tick.is_multiple_of(15) && self.sides[0].end == 0 {
@@ -355,8 +364,8 @@ impl World {
         if self.sides[0].end != 0 {
             return;
         }
-        self.sides[0].orders(left);
-        self.sides[1].orders(right);
+        self.sides[0].orders(left, &self.sites);
+        self.sides[1].orders(right, &self.sites);
         self.tick += 1;
         if self.tick.is_multiple_of(HZ) {
             self.stock[0] = (self.stock[0] + 1).min(self.cap[0]);
@@ -368,7 +377,7 @@ impl World {
         }
         let first = ((self.tick ^ self.seed) & 1) as usize;
         for i in [first, 1 - first] {
-            self.sides[i].step(self.tick, &mut self.stock, &mut self.open);
+            self.sides[i].step(self.tick, &self.sites, &mut self.stock, &mut self.open);
         }
         let dusk = self.tick >= self.duration * HZ;
         let [a, b] = self.sides.each_ref().map(|s| {
@@ -468,8 +477,8 @@ impl World {
                 })
                 .map_or((-1., 0.), |&(t, _, k)| (t as f32 - seconds, k as f32));
             v[off..off + 13].copy_from_slice(&[
-                SITES[i].0 as f32 / SCALE as f32,
-                SITES[i].1 as f32 / SCALE as f32,
+                self.sites[i].0 as f32 / SCALE as f32,
+                self.sites[i].1 as f32 / SCALE as f32,
                 self.stock[i] as f32,
                 self.cap[i] as f32,
                 s.discovery[i] as u8 as f32,
@@ -507,6 +516,14 @@ impl World {
 mod tests {
     use super::*;
     const WAIT: Move = (-1, -1, 0);
+    #[test]
+    #[should_panic]
+    fn an_in_progress_game_cannot_be_relocated() {
+        let mut w = World::new(1, 0, 0);
+        w.step_pair(WAIT, WAIT);
+        w.with_sites([(7, 7); 4]);
+    }
+
     #[test]
     fn inaction_never_wins_and_the_end_is_stable() {
         for level in 1..=3 {
