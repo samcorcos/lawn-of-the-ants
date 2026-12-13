@@ -1,0 +1,44 @@
+# Into the backyard
+
+[Exploration and automation plan](foraging.md) · [Measured strategy comparisons](findings.md) · [Experiment #19](https://github.com/samcorcos/lawn-of-the-ants/issues/19)
+
+Your nest knows one source of sugar. The richest areas lie in contested ground. Put your scout on a supply run, or send workers directly and keep exploring. The reds have to find food too. Look for their traffic, then decide whether to rush their patch or leave them waiting in a queue while you exploit a quieter route.
+
+## Play offline
+
+With stable Rust, rustup and Python 3, run from this directory.
+
+```sh
+rustup target add wasm32-unknown-unknown
+python3 build.py
+```
+
+Open `target/yard.html` in a desktop browser. **Explore** starts Yard 8. **Learn at ½×** starts Yard 44 at half speed with the same rival rules. The clock waits for your first order. The map changes with New yard. Retry repeats the layout. Only the aggregate number of wins is stored locally, if available.
+
+- **Move.** Click or steer with WASD. Drag, use arrows or click the field map to pan. The wheel changes scale. F follows your scout and H returns the camera home. Space pauses for planning.
+- **Discover.** Dark ground is unknown. Faded patches and hollow map marks show your last observation. Inspect a site again to see if the reds have emptied it. A gold circle marks sugar. A pink diamond marks protein. Click a food name to locate it. Click the red alert to jump to a sighting.
+- **Recruit.** Click a patch or use ↗ to send the scout. Shift-click a patch or use + to assign a worker while the scout continues exploring. First delivery recruits up to two more. Use − to recall a worker. With none free, + takes one from the largest other party. In-flight trips still finish.
+- **Delegate.** Choose an already discovered fallback for empty fruit and insect trails. The shortcut reassigns a worker each second while the last observation indicates food. A stale destination can waste a round trip. Renewing clover never triggers automatic withdrawal.
+- **Grow.** Press B to invest 8 sugar, 6 protein and a nurse for 12 seconds. Each brood adds two workers. Each adult costs a sugar every 30 seconds. Twenty seconds at zero sugar ends the colony. Keep growing while you forage. At three broods you still need 40 sugar and 8 protein before your rival. Both sides have four minutes of game time.
+
+## Rules and evidence
+
+Backyard v1 is a standalone experiment alongside the patio and grass tests. It does not change the shared route benchmark or carry campaign saves forward. Both controllers use seat-specific observations of the same 30 Hz Rust world. Rust updates live vision around the nest, scout and workers. The camera never grants vision. In a solo WebAssembly build the world runs locally. Hiding information from the interface and rival does not provide online anti-cheat protection.
+
+The 3,600 × 2,400 yard contains 16 seeded sites with opposed starting layouts. One load can leave a patch every 0.7 seconds across both nests. Clover renews by one every three seconds. Plum, fly and caterpillar are finite. Control comes from occupying pickup opportunities, collecting first and forcing empty trips. There is no territory flag or combat system. A separate garden experiment will test whether tending aphids earns its extra complexity. The [four planned experiments](foraging.md) explain how to decide.
+
+Run the following after building. The final three commands use separately installed Playwright and Chromium. The two campaign replays try different openings through actual browser controls with a controlled frame clock. They check playability on one map. The [balance study](findings.md) uses many layouts and has different goals.
+
+```sh
+rustc --edition=2024 --test -O bridge.rs -o target/tests
+./target/tests
+rustc --edition=2024 -O balance.rs -o target/balance
+./target/balance 128
+node test.cjs
+node campaign.cjs
+CLOVER_FIRST=1 node campaign.cjs
+```
+
+## Provenance
+
+The original field backdrop `habitat.png` was generated for the grass experiment using OpenAI ImageGen. Canvas recomposes it into the larger field at runtime with procedural landmarks, worker motion, fog and labels. Web Audio synthesizes the sounds. There is no third-party game media. See [code terms](../../LICENSE) and [art terms](../../LICENSE-ART). This 2D prototype is a test of discovery, camera control and rival pressure. The production 3D quality check remains open.

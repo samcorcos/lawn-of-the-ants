@@ -1,0 +1,29 @@
+//! Browser host for the same state transition used by native playtests.
+#[cfg(test)]
+mod checks;
+mod engine;
+mod fog;
+mod layout;
+mod rival;
+
+use engine::World;
+use std::cell::RefCell;
+thread_local! {
+    static GAME: RefCell<(World,Vec<f32>)> = RefCell::new((World::new(7), Vec::new()));
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn reset(seed: u32) {
+    GAME.with_borrow_mut(|(w, _)| *w = World::new(seed));
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn step(x: i32, y: i32, action: u32) {
+    GAME.with_borrow_mut(|(w, _)| w.step(x, y, action));
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn snapshot() -> *const f32 {
+    GAME.with_borrow_mut(|(w, v)| {
+        *v = w.view(0);
+        assert_eq!(v.len(), 6848);
+        v.as_ptr()
+    })
+}

@@ -1,0 +1,666 @@
+(() => {
+  const $ = (id) => document.getElementById(id),
+    txt = (id, v) => {
+      if ($(id).textContent !== String(v)) $(id).textContent = v;
+    };
+  const board = $('board'),
+    g = board.getContext('2d'),
+    mini = $('mini'),
+    m = mini.getContext('2d'),
+    dlg = $('dialog');
+  const clamp = (n, l, h) => Math.min(h, Math.max(l, n)),
+    fmt = (n) => Math.floor(Math.ceil(n) / 60) + ':' + String(Math.ceil(n) % 60).padStart(2, '0');
+  const sites = Array.from({ length: 16 }, (_, i) => 40 + 16 * i),
+    names = ['Clover', 'Split plum', 'Fly', 'Caterpillar'];
+  const read = () => {
+    const p = wasm.snapshot();
+    return new Float32Array(wasm.memory.buffer, p, 6848).slice();
+  };
+  let s = read(),
+    seed = 7,
+    known = [],
+    keys = new Set(),
+    orders = [],
+    move = null,
+    selected = -1,
+    firstContact = null;
+  let waiting = true,
+    paused = false,
+    running = false,
+    speed = 1,
+    muted = false,
+    following = false,
+    dirty = true;
+  let last = performance.now(),
+    acc = 0,
+    tip = '',
+    until = 0,
+    transfer = null,
+    nextTransfer = 0,
+    highest = 0;
+  let cam = { x: 0, y: 800, w: 1200, h: 800, z: 1 },
+    drag = null;
+  const levels = [1 / 3, 0.65, 1, 1.45, 2];
+  window.state = () => s.slice();
+  window.camera = () => ({ ...cam });
+  try {
+    highest = Number(localStorage.getItem('yard-wins-1')) || 0;
+  } catch {}
+  function center(x, y, z = cam.z) {
+    const w = 1200 / z,
+      h = 800 / z;
+    cam = { x: clamp(x - w / 2, 0, 3600 - w), y: clamp(y - h / 2, 0, 2400 - h), w, h, z };
+    dirty = true;
+  }
+  function pan(x, y) {
+    following = false;
+    center(x, y);
+  }
+  function zoom(dir, u = 0.5, v = 0.5) {
+    const z = levels[clamp(levels.indexOf(cam.z) + dir, 0, levels.length - 1)];
+    if (following) center(s[296], s[297], z);
+    else
+      center(cam.x + cam.w * u + ((0.5 - u) * 1200) / z, cam.y + cam.h * v + ((0.5 - v) * 800) / z, z);
+  }
+  function log(msg) {
+    txt('log', fmt(Math.floor(s[0])) + ' · ' + msg);
+  }
+  function cue(msg, sound = 'found', duration = 3) {
+    log(msg);
+    tip = msg;
+    until = s[0] + duration;
+    soundscape.cue(sound);
+  }
+  function show(title, sub, html, buttons) {
+    keys.clear();
+    txt('title', title);
+    txt('eyebrow', sub);
+    $('copy').innerHTML = html;
+    $('actions').replaceChildren();
+    for (const [label, fn, id] of buttons) {
+      const b = document.createElement('button');
+      if (id) b.id = id;
+      b.textContent = label;
+      if (!$('actions').childElementCount) b.className = 'main';
+      b.onclick = fn;
+      $('actions').append(b);
+    }
+    if (!dlg.open) dlg.showModal();
+  }
+  function close() {
+    last = performance.now();
+    dlg.close();
+    dirty = true;
+  }
+  function reset(n) {
+    seed = n;
+    wasm.reset(seed);
+    s = read();
+    selected = -1;
+    firstContact = null;
+    known = [];
+    orders = [];
+    move = null;
+    transfer = null;
+    nextTransfer = 0;
+    $('scroll').replaceChildren();
+    $('fallback').innerHTML = '<option value="-1">Keep workers</option>';
+    tip = '';
+    until = 0;
+    paused = false;
+    following = false;
+    running = false;
+    waiting = true;
+    acc = 0;
+    keys.clear();
+    drag = null;
+    center(s[27], s[28], 1);
+    discover();
+    log('Your first order starts both colonies.');
+    update();
+  }
+  function start(n) {
+    reset(n);
+    close();
+    running = true;
+    soundscape.start();
+    soundscape.pause(false);
+    soundscape.cue('mark');
+  }
+  function brief(n = seed) {
+    reset(n);
+    show(
+      'Into the backyard',
+      'Expedition   /   Yard ' + (seed + 1) + '   ·   ' + fmt(s[1]),
+      '<p>Your colony knows one clover patch. Somewhere beyond it, the reds are hunting for the same food. <b>Both nests start on your first order.</b></p>' +
+        '<p>Click the clover to lead your first trail. Then push into the dark with <b>WASD</b> or a click. Your scout can find richer food toward the middle. Press <b>Space</b> to pause and plan.</p>' +
+        '<p>Be first to raise <b>' +
+        s[8] +
+        ' broods</b> and still have <span class="gold">' +
+        s[5] +
+        ' sugar</span> and <span class="pink">' +
+        s[6] +
+        ' protein</span>. Your home patch alone cannot feed that many.</p>' +
+        '<p class="note">Click the field map to look around. Press F to follow your scout. A remembered patch may already be empty. Learn at ½× opens a gentler map, Yard 44.' +
+        (highest ? ' · ' + highest + ' wins' : '') +
+        '</p>',
+      [
+        ['Explore →', () => start(n), 'begin'],
+        [
+          'Learn at ½×',
+          () => {
+            speed = 0.5;
+            txt('speed', '½×');
+            start(43);
+          },
+          'learn',
+        ],
+        ['New yard', () => brief(n + 1)],
+        ['Guide', () => guide(() => brief(n))],
+      ],
+    );
+  }
+  function guide(back = close) {
+    show(
+      'Out on the lawn',
+      'Field guide   /   Exploration',
+      '<p><b>Explore.</b> Click open ground or steer with WASD. Drag or use arrow keys to pan. The wheel changes scale. F follows the scout. Click the field map to look ahead without revealing new ground.</p>' +
+        '<p><b>Read the map.</b> Gold circles mean sugar. Pink diamonds mean protein. Hollow marks are memories. Only your ants reveal current stock and passing reds. Click a food name in the list to locate it.</p>' +
+        '<p><b>Recruit.</b> Click food or ↗ to lead a trip. A first delivery calls up to two workers. Shift-click a food source or use + to send a worker directly. Use − to recall one. If all are assigned, + borrows from the largest other party. Trips finish before reassignment.</p>' +
+        '<p><b>Delegate.</b> Choose a known fallback under Empty trails to move crews from depleted fruit and insects, one worker per second. Clover grows back slowly. Other sources can be picked clean by either colony.</p>' +
+        '<p><b>Grow.</b> B spends ' +
+        s[15] +
+        ' sugar and ' +
+        s[16] +
+        ' protein. A nurse stays home for ' +
+        s[14] +
+        ' seconds. Two new workers help forage but increase upkeep. Twenty seconds at zero sugar ends a colony.</p>',
+      [['Back', back]],
+    );
+  }
+  function finish() {
+    running = false;
+    const won = s[2] === 1;
+    if (won) {
+      highest++;
+      try {
+        localStorage.setItem('yard-wins-1', String(highest));
+      } catch {}
+    }
+    const spent = known
+      .filter((i) => s[sites[i] + 12] > 0)
+      .sort((i, j) => s[sites[j] + 12] - s[sites[i] + 12]);
+    const best = spent[0];
+    const why = won
+      ? s[7] >= s[8] && s[3] >= s[5] && s[4] >= s[6]
+        ? 'You finished the nursery and stocked the nest first.'
+        : 'The reds ran out of sugar.'
+      : [
+          '',
+          '',
+          'Dusk fell before either colony was ready.',
+          'Your colony spent twenty seconds without sugar.',
+          'The reds finished their nursery and gathered the reserves first.',
+          'Both colonies reached the goal together.',
+        ][s[2]];
+    const hint =
+      s[7] < s[8]
+        ? 'Search for pink food near the middle. Assign workers with + while your scout keeps exploring.'
+        : 'Look for plum. A long trail to rich fruit can pay more than waiting at the clover.';
+    show(
+      won
+        ? 'The yard is yours.'
+        : s[2] === 5
+          ? 'A dead heat.'
+          : s[2] === 4
+            ? 'The reds win.'
+            : 'A lean season.',
+      'Yard ' + (seed + 1) + '   /   ' + fmt(s[0]) + ' elapsed',
+      '<p>' +
+        why +
+        '</p><p><b>' +
+        s[7] +
+        ' broods</b> · ' +
+        s[3] +
+        ' sugar · ' +
+        s[4] +
+        ' protein</p>' +
+        '<p>You charted ' +
+        Math.round(100 * s[29]) +
+        '% of the backyard, found ' +
+        known.length +
+        ' food patches and supplied the nest from ' +
+        spent.length +
+        '. ' +
+        (firstContact === null
+          ? 'You never saw the reds.'
+          : 'First contact came at ' + fmt(firstContact) + '.') +
+        '</p>' +
+        (best !== undefined
+          ? '<p class="note">Your busiest trail was ' +
+            name(best) +
+            ' with ' +
+            s[sites[best] + 12] +
+            ' delivered.</p>'
+          : '') +
+        '<p>' +
+        (won ? 'Try a fresh yard or replay this one with a different opening.' : hint) +
+        '</p>',
+      [
+        ['Replay this yard', () => start(seed)],
+        ['New yard →', () => brief(seed + 1)],
+      ],
+    );
+  }
+  function name(i) {
+    return names[s[sites[i] + 10]] + ' ' + (known.indexOf(i) + 1);
+  }
+  function discover() {
+    for (const [i, r] of sites.entries()) {
+      if (!s[r + 4] || known.includes(i)) continue;
+      known.push(i);
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML =
+        '<button class="site" id="site' +
+        i +
+        '">' +
+        name(i) +
+        '<span id="data' +
+        i +
+        '"></span></button>' +
+        '<button class="send" id="send' +
+        i +
+        '" aria-label="Scout ' +
+        name(i) +
+        '">↗</button>' +
+        '<button id="minus' +
+        i +
+        '" aria-label="Recall from ' +
+        name(i) +
+        '">−</button>' +
+        '<span class="n" id="num' +
+        i +
+        '"></span><button id="plus' +
+        i +
+        '" aria-label="Send worker to ' +
+        name(i) +
+        '">+</button>';
+      $('scroll').prepend(row);
+      $('site' + i).onclick = () => {
+        selected = i;
+        pan(s[r], s[r + 1]);
+      };
+      $('send' + i).onclick = () => steer(s[r], s[r + 1], i);
+      $('minus' + i).onclick = () => action(17 + i);
+      $('plus' + i).onclick = () => action(1 + i);
+      $('fallback').add(new Option('→ ' + name(i), i));
+      if (s[0] > 0) {
+        cue('Found ' + name(i) + ' · ' + s[r + 2] + (s[r + 10] < 2 ? ' sugar' : ' protein'));
+        $('scroll').scrollTop = 0;
+      }
+    }
+  }
+  function awaken() {
+    if (waiting) {
+      waiting = false;
+      last = performance.now();
+    }
+  }
+  function steer(x, y, i = -1) {
+    if (!running) return;
+    awaken();
+    selected = i;
+    move = [Math.round(x), Math.round(y)];
+    dirty = true;
+    if (s[301] === 2) cue('Next trip queued · Scout returning', 'mark', 1.6);
+    else soundscape.cue('mark');
+  }
+  function action(a) {
+    if (!running || orders.length >= 40 || (a === 33 && orders.includes(33))) return;
+    awaken();
+    orders.push(a);
+    dirty = true;
+    soundscape.cue('mark');
+  }
+  function next() {
+    if (transfer !== null) {
+      const { from, to } = transfer;
+      transfer = null;
+      if (s[24] && s[sites[to] + 2]) {
+        log(name(from) + ' empty → one worker to ' + name(to));
+        return to + 1;
+      }
+      return s[24] ? from + 1 : 0;
+    }
+    if (orders.length) return orders.shift();
+    const to = Number($('fallback').value);
+    if (to < 0 || !s[sites[to] + 2] || s[30] < nextTransfer) return 0;
+    const from = known.find((i) => i !== to && s[sites[i] + 10] && s[sites[i] + 5] && !s[sites[i] + 2]);
+    if (from === undefined) return 0;
+    transfer = { from, to };
+    nextTransfer = s[30] + 30;
+    return from + 17;
+  }
+  const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b));
+  function tick() {
+    const old = s;
+    let [x, y] = [-1, -1];
+    if (s[301] < 2) {
+      const dx = axis('d', 'a'),
+        dy = axis('s', 'w');
+      if (dx || dy) {
+        x = clamp(s[296] + dx * 105, 8, 3592);
+        y = clamp(s[297] + dy * 105, 8, 2392);
+        move = null;
+      } else if (move) {
+        [x, y] = move;
+        move = null;
+      }
+    }
+    wasm.step(x, y, next());
+    s = read();
+    discover();
+    for (const i of known) {
+      const r = sites[i];
+      if (s[r + 14] && !old[r + 14]) cue(name(i) + ' · First delivery home', 'found', 2);
+      if (!s[r + 2] && old[r + 2] && s[r + 10] && s[r + 5])
+        cue(name(i) + ' picked clean · Redirect workers', 'warning', 2);
+    }
+    if (firstContact === null && s[33]) {
+      firstContact = s[0];
+      cue('Red ants in sight · Watch their route', 'rival');
+    }
+    if (old[31] < 0 && s[31] >= 0) cue('Red nest located', 'rival');
+    if (!old[12] && s[12]) cue('A nurse leaves the trails', 'brood');
+    if (s[7] > old[7]) cue('Two new workers · Choose their trail', 'hatch');
+    if (old[3] && !s[3]) soundscape.cue('warning');
+    if (s[2]) finish();
+    dirty = true;
+  }
+  function update() {
+    txt('clock', fmt(s[1] - s[0]));
+    txt('pause', paused ? 'Resume' : 'Pause');
+    txt('yard', 'Yard ' + (seed + 1) + ' · ' + Math.round(cam.z * 100) + '%');
+    txt('terrain', following ? 'Scout view' : cam.z === levels[0] ? 'Whole yard' : 'The backyard');
+    $('follow').classList.toggle('active', following);
+    $('zoomIn').disabled = cam.z === 2;
+    $('zoomOut').disabled = cam.z === levels[0];
+    txt('explored', Math.round(s[29] * 100) + '% charted');
+    for (const [id, k, goal, goalId] of [
+      ['sugar', 3, 5, 'sGoal'],
+      ['protein', 4, 6, 'pGoal'],
+      ['broods', 7, 8, 'bGoal'],
+    ]) {
+      txt(id, s[k]);
+      txt(goalId, ' / ' + s[goal]);
+      $(id).style.color = s[k] >= s[goal] ? 'var(--mint)' : '';
+    }
+    txt('goal', 'Beat the reds to all three goals. Upkeep ' + s[23] + ' sugar/min.');
+    txt(
+      'found',
+      known.length + ' found' + ($('scroll').scrollHeight > $('scroll').clientHeight ? ' · Scroll' : ''),
+    );
+    txt('free', s[24] + ' free · ' + s[9] + ' adults');
+    txt(
+      'brood',
+      s[7] >= s[8]
+        ? 'Nursery complete'
+        : s[12] === 2
+          ? 'Hatching in ' + Math.ceil(s[13]) + 's'
+          : s[12]
+            ? 'Waiting for a nurse'
+            : 'Raise brood · ' + s[15] + ' sugar + ' + s[16] + ' protein',
+    );
+    $('brood').disabled = !s[17] || orders.includes(33);
+    for (const i of known) {
+      const r = sites[i];
+      txt(
+        'data' + i,
+        s[r + 2] +
+          ' ' +
+          (s[r + 10] < 2 ? 'sugar' : 'protein') +
+          (s[r + 11]
+            ? s[r + 13]
+              ? ' · ' + s[r + 13] + ' red'
+              : ' · in sight'
+            : ' · ' + Math.ceil(s[0] - s[r + 9]) + 's ago'),
+      );
+      $('site' + i).classList.toggle('active', selected === i);
+      txt('num' + i, s[r + 5]);
+      $('minus' + i).disabled = !s[r + 5];
+      $('plus' + i).disabled = (!s[r + 2] && s[r + 10] !== 0) || s[r + 5] >= s[9] - 1 - Number(!!s[12]);
+    }
+    const contest = known.find((i) => s[sites[i] + 13] > 0 && s[sites[i] + 6] > 0);
+    txt(
+      'alert',
+      s[33]
+        ? (contest !== undefined
+            ? 'Reds at ' + name(contest)
+            : s[33] + ' red ant' + (s[33] === 1 ? '' : 's') + ' in sight') + ' · Locate →'
+        : '',
+    );
+    txt(
+      'tip',
+      known.length === 1
+        ? 'Click clover to recruit. Scout into the dark to find protein.'
+        : 'Click a name to locate. Shift-click food or use + to send a worker. ↗ sends your scout.',
+    );
+    let hint = waiting
+      ? 'Click clover or explore the dark to begin'
+      : !s[3]
+        ? 'Starving · Get sugar home within ' + Math.ceil(s[11]) + 's'
+        : s[0] < until
+          ? tip
+          : s[17]
+            ? 'Brood available · Press B to invest'
+            : !known.some((i) => s[sites[i] + 10] >= 2)
+              ? 'Scout for protein · Try the center of the yard'
+              : s[24]
+                ? 'Assign free workers with +'
+                : s[301] === 2
+                  ? 'Scout returning · Click to queue its next trip'
+                  : 'Explore new ground or contest the red trails';
+    if (paused) hint = 'Paused · Give orders, then press Space';
+    txt('toast', hint);
+  }
+  function draw() {
+    const w = Math.round(board.clientWidth * Math.min(devicePixelRatio, 2)),
+      h = Math.round((w * 2) / 3);
+    if (w !== board.width) {
+      board.width = w;
+      board.height = h;
+    }
+    const { x, y } = cam;
+    g.setTransform(w / cam.w, 0, 0, h / cam.h, (-x * w) / cam.w, (-y * h) / cam.h);
+    if (field.naturalWidth) {
+      for (const f of [drawTerrain, drawRoutes, drawObjects, drawAnts, drawFog, drawLabels]) {
+        g.save();
+        f(g, s, s[0], cam, selected);
+        g.restore();
+      }
+    }
+    drawMini(m, s, cam);
+  }
+  function frame(now) {
+    const dt = clamp((now - last) / 1000, 0, 0.5);
+    last = now;
+    if (running && !dlg.open) {
+      if (!paused && !waiting) {
+        acc += dt * 30 * speed;
+        while (running && acc >= 1) {
+          tick();
+          acc--;
+        }
+      }
+      const dx = axis('arrowright', 'arrowleft'),
+        dy = axis('arrowdown', 'arrowup');
+      if (dx || dy) pan(cam.x + cam.w * (0.5 + dt * dx), cam.y + cam.h * (0.5 + dt * dy));
+      if (following && dirty) center(s[296], s[297]);
+    }
+    if (dirty) {
+      draw();
+      update();
+      dirty = false;
+    }
+    requestAnimationFrame(frame);
+  }
+  function relative(e, canvas) {
+    const b = canvas.getBoundingClientRect();
+    return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height];
+  }
+  board.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    board.setPointerCapture(e.pointerId);
+    drag = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      cx: cam.x + cam.w / 2,
+      cy: cam.y + cam.h / 2,
+      panned: false,
+    };
+  };
+  board.onpointermove = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const dx = e.clientX - drag.x,
+      dy = e.clientY - drag.y;
+    if (Math.hypot(dx, dy) > 5) drag.panned = true;
+    if (drag.panned)
+      pan(drag.cx - (dx * cam.w) / board.clientWidth, drag.cy - (dy * cam.h) / board.clientHeight);
+  };
+  board.onpointerup = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const click = !drag.panned;
+    drag = null;
+    if (!click) return;
+    const [u, v] = relative(e, board),
+      x = cam.x + u * cam.w,
+      y = cam.y + v * cam.h;
+    let i = labelHit(x, y, cam);
+    if (i < 0) i = known.find((j) => Math.hypot(x - s[sites[j]], y - s[sites[j] + 1]) <= 72) ?? -1;
+    if (i >= 0 && e.shiftKey) {
+      if (!$('plus' + i).disabled) {
+        action(i + 1);
+        selected = i;
+        cue('Sending a worker to ' + name(i), 'mark', 1.2);
+      }
+    } else if (i >= 0) steer(s[sites[i]], s[sites[i] + 1], i);
+    else steer(x, y);
+  };
+  board.onpointercancel = () => (drag = null);
+  board.onwheel = (e) => {
+    e.preventDefault();
+    zoom(e.deltaY < 0 ? 1 : -1, ...relative(e, board));
+  };
+  function look(e) {
+    const [u, v] = relative(e, mini);
+    pan(u * 3600, v * 2400);
+  }
+  mini.onpointerdown = (e) => {
+    mini.setPointerCapture(e.pointerId);
+    look(e);
+  };
+  mini.onpointermove = (e) => {
+    if (mini.hasPointerCapture(e.pointerId)) look(e);
+  };
+  $('zoomIn').onclick = () => zoom(1);
+  $('zoomOut').onclick = () => zoom(-1);
+  $('follow').onclick = () => {
+    following = !following;
+    if (following) center(s[296], s[297], Math.max(1, cam.z));
+    dirty = true;
+  };
+  $('home').onclick = () => {
+    following = false;
+    center(s[27], s[28], 1);
+  };
+  $('brood').onclick = () => action(33);
+  $('alert').onclick = () => {
+    const site = known.find((i) => s[sites[i] + 13] > 0 && s[sites[i] + 6] > 0);
+    if (site !== undefined) {
+      pan(s[sites[site]], s[sites[site] + 1]);
+      return;
+    }
+    for (let r = 424; r < 552; r += 8)
+      if (s[r + 6]) {
+        pan(s[r], s[r + 1]);
+        return;
+      }
+  };
+  $('fallback').onchange = () =>
+    log(
+      $('fallback').value === '-1'
+        ? 'Workers keep their assignments.'
+        : 'Depleted trails will switch to ' + name(Number($('fallback').value)) + '.',
+    );
+  $('pause').onclick = () => {
+    paused = !paused;
+    last = performance.now();
+    soundscape.pause(paused);
+    dirty = true;
+  };
+  $('speed').onclick = () => {
+    speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1;
+    txt('speed', speed + '×');
+  };
+  $('guide').onclick = () => guide();
+  $('reset').onclick = () => start(seed);
+  $('new').onclick = () =>
+    show(
+      'Start a fresh yard?',
+      'New expedition',
+      '<p>The current race will end. Food and landmarks on your field map will be forgotten.</p>',
+      [
+        ['Keep exploring', close],
+        ['New yard', () => brief(seed + 1)],
+      ],
+    );
+  $('sound').onclick = () => {
+    muted = !muted;
+    soundscape.mute(muted);
+    txt('sound', muted ? 'Unmute' : 'Mute');
+  };
+  dlg.oncancel = (e) => {
+    e.preventDefault();
+    if (running) close();
+  };
+  window.addEventListener('keydown', (e) => {
+    if (
+      !running ||
+      dlg.open ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey ||
+      (e.target.tagName === 'SELECT' && e.key.startsWith('Arrow'))
+    )
+      return;
+    const key = e.key.toLowerCase();
+    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+      keys.add(key);
+      if (key.length === 1) {
+        following = true;
+        awaken();
+        selected = -1;
+        dirty = true;
+      }
+    } else if (!e.repeat) {
+      if (key === 'b') $('brood').click();
+      else if (key === 'f') $('follow').click();
+      else if (key === 'h') $('home').click();
+      else if (key === ' ' || key === 'escape') $('pause').click();
+      else if (key === '-' || key === '=') zoom(key === '-' ? -1 : 1);
+      else return;
+    }
+    e.preventDefault();
+  });
+  window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+  window.addEventListener('resize', () => (dirty = true));
+  window.addEventListener('blur', () => keys.clear());
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && running && !paused && !dlg.open) $('pause').click();
+  });
+  field.onload = () => (dirty = true);
+  brief();
+  requestAnimationFrame(frame);
+})();

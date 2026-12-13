@@ -1,0 +1,20 @@
+"""Compile one offline HTML file with Rust's wasm32-unknown-unknown target."""
+from pathlib import Path
+import base64
+import subprocess
+
+root = Path(__file__).resolve().parent
+out = root / "target"
+out.mkdir(exist_ok=True)
+wasm = out / "yard.wasm"
+subprocess.run([
+    "rustc", "--edition=2024", "-O", "-C", "strip=debuginfo", "--crate-type=cdylib",
+    "--target=wasm32-unknown-unknown", "bridge.rs", "-o", str(wasm)
+], cwd=root, check=True)
+html = (root / "game.html").read_text()
+for token, asset in [("WASM_BYTES", wasm), ("GRASS_BYTES", root / "habitat.png")]:
+    html = html.replace(token, base64.b64encode(asset.read_bytes()).decode("ascii"))
+scripts = ["terrain", "objects", "trails", "ants", "mist", "minimap", "sound", "client"]
+code = "\n;\n".join((root / f"{name}.js").read_text() for name in scripts)
+(out / "yard.html").write_text(html.replace("/*GAME*/", code))
+print(out / "yard.html")
