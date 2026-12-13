@@ -1,54 +1,101 @@
-# Defending a paid shelter
+# Split defense on Frontier tuning maps
 
-This tuning experiment asks whether a player who already deployed workers can use a fresh sighting to decide where to reinforce. Both sides use existing orders, with one opportunity every 60 ticks. No simulation or desktop rules change.
+Reading the split at first contact can help a player choose where to send four workers. An opponent that always splits this way is vulnerable to a simpler plan. Two workers per shelter won 719 of 768 games without enemy reports. Only 456 wins reached two hatches. The other 263 came at dusk. Keep the opening as a teaching exercise until scouting proves more useful against stronger opponents.
 
-## Reproduce
-
-From the Frontier directory with the usual pinned layout and roaming sources in `target/`, run
+From `prototypes/frontier`, run the following with Python 3.11 or later and stable Rust.
 
 ```sh
-rustc --edition=2024 -O --cfg skirmish --crate-name frontier --crate-type lib lib.rs -o target/libfrontier.rlib
-rustc --edition=2024 -O --test -D warnings split/arrival.rs --extern frontier=target/libfrontier.rlib -o target/arrival-test
-target/arrival-test
+sh build.sh
+rustc --edition=2024 -O -D warnings split/study.rs --extern frontier=target/libfrontier.rlib -o target/split-study
+target/split-study > target/split.csv
+python3 split/report.py < target/split.csv
 ```
 
-## What the two sides know
+The simulator and controllers run natively in Rust. Python 3.11+ only aggregates
+the CSV. There is no input for extra maps. This is descriptive tuning evidence
+across 32 maps × 3 spacings × 2 seats × 2 reflections × 2 rival plans. The
+paired starts share map, spacing, seat and reflection. They are correlated.
 
-- Red opens with a plan targeting North with five workers. Before play, choose which of North or Center receives two workers at tick 240. The other receives four. This opening is precommitted.
-- With the response enabled, Red checks its own paid shelters before its first hatch. On the first order slot with at least two workers present and a visible opposing worker within 145 pixels, it switches to a plan targeting that shelter with four workers and the other with two. This replaces its plan once. It can reaffirm an existing assignment. Red checks its preselected priority first.
-- Blue uses the provisioned South opening, then assigns a pair to each site at 720, prioritizing South, Center, North. At 1200, if at least three enemy workers are visibly standing on the Center marker, keep two South and assign four North. Otherwise keep two South and assign four Center. The count excludes the scout and hidden nurses. Passing workers away from the exact marker do not count. Zero contacts can also mean no coverage.
-- These are automated policies. They handle food, travel, funding and regrouping when a brood hatches. Switching plans resets the scout’s destination and visit history and can change funding priority. A trigger marks a policy change. Issuing the orders can take several slots. The comparison cannot isolate a single redeployment. Both decisions read the world before either side's command is applied. Red sees positions. Blue’s pending orders and command history are hidden. It can react to a worker sent much earlier. No recent human input is required.
-- Live uses normal contact reports. NoScout removes contacts seen only by the scout. Blind suppresses all enemy reports. All three retain the same food, terrain, chart history and own worker observations. The masks do not immobilize the scout. Except for the explicit decisions above, the controllers receive Blind views.
+Both sides use their actual practice openings, with absolute North, Center,
+South labels through reflection. At tick 240 the rival switches to 2 North
+and 4 Center or vice versa (plans 6 and 7). These are orders, not guarantees
+about arrivals. Every tick through 720 inclusive the two complete blinded
+Views must match. The player's sole choice at 720 uses the latest report per
+marker at 540, 600, 660 and 720. A report is a visible marker or a sighting
+within 145 pixels, counting visible workers only. Pick the lower count, North
+on ties. If only North has a report and shows at least three, choose Center.
+Otherwise default to North when one report is absent. Presence caps counts at
+one. NoScout and Blind filter contacts, preserving food, survey and movement.
 
-## The matched case
+No further rival sightings are used. Each branch is simulated once, then the
+report selects the matching continuation. The 67 blind alternatives are
 
-On map 12, gap 360, seat 0, unreflected, the two opening variants have identical Blue Blind views at every tick through 1200. The earlier split is visible at 1200, before Red's first reaction at 1560 on the winning paths.
+- Three exact practice scripts, with illegal commands skipped and no follow-up.
+  North/Center send four to that site and two South. Both splits 3+3 Center and
+  North. Map 5, 360, left, unreflected is checked against the known outcomes.
+- All 60 fixed plans started afresh at tick 720.
+- Four more early plans assigning 4+2. The auto comparison sends four to the
+  chosen side, two South. Both and equal in the controller comparison send
+  4+2 and 3+3 respectively to the chosen side then the other of North/Center.
 
-| Visible Center workers at 1200 | North plan | Center plan |
-| --- | --- | --- |
-| Four | Win at 2700 | Draw at 9000 |
-| Two | Draw at 9000 | Win at 2700 |
+Freeze is the Frontier 1–1 no clock movement in the last 1,800 steps, even if
+the final tiebreak awards a win. Score counts a draw as half. Best is one
+fixed plan across the indicated block, selected after observing the results.
+Any single plan is hindsight per pair. Neither is an exhaustive search.
 
-Each win finishes two broods. Both draws freeze with one brood each. Worker or home coverage suffices in both variants. If Blue issues no orders from 720 onward, Red never triggers the response and Blue loses at dusk in both. That control removes the entire deployment, so it cannot separate the effect of one recent command from earlier movement.
+## Which wins feel decisive?
 
-## Across the tuning set
+Count a win with two successful broods separately (`hatchW`). A win on the five-minute deadline can still feel like a long standstill. The 1–1 freeze test misses a player leading 1–0 for a whole minute or both sides making tiny amounts of progress.
 
-The 768 games cover 32 maps, three spacings, two seats, both reflections and both splits. The same openings are reused across policies. A freeze requires one hatch each at dusk and unchanged clocks over the final 1,800 ticks.
+| Response at tick 720 | Wins | Draws | Wins with two hatches | Frozen finishes |
+| --- | ---: | ---: | ---: | ---: |
+| Two at each, South first | 719 | 0 | 456 | 0 |
+| Three Center then three North | 713 | 14 | 610 | 139 |
+| Three each, use the lighter defense first | 710 | 12 | 626 | 127 |
+| Four toward the lighter defense, two South | 486 | 28 | 463 | 191 |
 
-| Red response | Blue decision | Wins / draws / losses | Wins with two hatches | Freezes |
-| --- | --- | --- | --- | --- |
-| Off | Keep the pairs plan | 719 / 0 / 49 | 456 | 0 |
-| On | Keep the pairs plan | 610 / 8 / 150 | 417 | 10 |
-| On | Four North at 1200 | 684 / 43 / 41 | 476 | 291 |
-| On | Four Center at 1200 | 679 / 72 / 17 | 484 | 284 |
-| On | Count at 720, decide at 1200 | 723 / 30 / 15 | 600 | 168 |
-| On | Count at 1200 | 747 / 8 / 13 | 683 | 85 |
-| On | Count at 1200 without scout reports | 747 / 8 / 13 | 683 | 85 |
-| Off | Count at 1200 | 757 / 0 / 11 | 728 | 40 |
+Only the first two responses ignore all rival sightings. Counting the workers can improve the number of decisive wins without raising the overall score. Measure both in the next opponent test.
 
-Blue's complete Blind histories match through 1200 in 376 of 384 pairs. Of those, 214 require opposite plans to finish two broods within the two tested branches. The count rule finishes both broods in both games of 191 such pairs. Using official wins instead of second hatches, 36 pairs require opposite plans and the cue wins both games in 26.
+## What survived the comparison
 
-**The timing is fragile.** Delaying one order slot to 1260 changes the score from 751 to 669.5, counting draws as half. Always choosing Center at 1260 scores 716. The threshold and timing were selected retrospectively on correlated tuning cases. No holdout or human play is represented. The count also helps against the precommitted rival, and removing scout-only reports preserves the aggregate result at 1200. This supports reading local positions. It does not establish that active scouting, reacting to a recent player command or this rival policy is necessary for good play.
+Across the 768 starts, with a 4+2 controller paying and reallocating for
+itself, counting scored 65.10% (486 wins, 28 draws, 191 freezes). NoScout
+scored 59.90%, blind 58.46%, presence 59.24%. But swapping the blind default
+to Center scored 65.17%. At 360 alone counts scored 69.53% vs 55.86% for
+always Center. The count strategy exploited 42 of 100 strict opposite 4+2
+wins there and zero of 69 at the wider spacings. Timing matters. The exact
+practice script skipped a command on 556 of 768 live starts.
+
+Sending three workers to Center then three to North scored highest among blind plans. Its 713 wins and 14 draws scored 93.75%, with 139 freezes. An even split across all three, South then Center then North,
+won more games outright (719), drew none and froze none. The report names this plan `222-210-early`.
+The 67 plans included a blind way to win both matchups on 372 of 384 pairs.
+Only two remaining pairs fell to the live 4+2 rule, both orientations of
+the same map 27 position at 360. A post-hoc test then beat both pairs with
+one blind policy, using only one's own first hatch for the final regroup.
+
+```sh
+rustc --edition=2024 --test -O -D warnings split/counter.rs --extern frontier=target/libfrontier.rlib -o target/split-counter
+target/split-counter --nocapture
+```
+
+Those wins finish at ticks 2260 and 2020. They use orders 15 Center at 720,
+49 North at 780, pay Center at 1200, pay North at 1260, then transfer the
+finished crew to the remaining marker. Numeric groups are worker bitmasks.
+Use the compact split as a teaching drill. Test rival reactions to even
+coverage before claiming that winning requires scouting. Compare both blind
+baselines and player response time in the next iteration.
+
+The six-second memory and the broader comparison followed an exploratory
+snapshot-only pilot on these same maps. No generalization claim is supported.
+
+## Counter to even coverage
+
+On map 5, keep one red worker gathering and send the other five in a 3+2 split instead. Submit this change at tick 240 regardless of the player's orders. Both variations beat the even split. The same five orders beat both variants in turn. Send workers 1 and 3 south at tick 720, the rest to Center at 780, pay South at 1020 and Center at 1260, then send the first two to Center at 1380. The wins at ticks 1734 and 1776 both reached two broods. A different precommitted rival can punish a specific opening without making scouting essential.
+
+```sh
+rustc --edition=2024 --test -O -D warnings split/forager.rs --extern frontier=target/libfrontier.rlib -o target/forager
+target/forager
+```
 
 ## A rival that responds to arrivals
 
