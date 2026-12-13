@@ -23,21 +23,40 @@ Open `target/yard.html` in a desktop browser. **Explore** starts Yard 8. **Learn
 
 ## Rules and evidence
 
-Backyard v1 is a standalone experiment alongside the patio and grass tests. It does not change the shared route benchmark or carry campaign saves forward. Both controllers use seat-specific observations of the same 30 Hz Rust world. Rust updates live vision around the nest, scout and workers. The camera never grants vision. In a solo WebAssembly build the world runs locally. Hiding information from the interface and rival does not provide online anti-cheat protection.
+Backyard v1 can run alone or as a mission in the offline campaign. The shared route benchmark remains unchanged. Both controllers use seat-specific observations of the same 30 Hz Rust world. Rust updates live vision around the nest, scout and workers. The camera never grants vision. In a solo WebAssembly build the world runs locally. Hiding information from the interface and rival does not provide online anti-cheat protection.
 
 The 3,600 × 2,400 yard contains 16 seeded sites with opposed starting layouts. One load can leave a patch every 0.7 seconds across both nests. Clover renews by one every three seconds. Plum, fly and caterpillar are finite. Control comes from occupying pickup opportunities, collecting first and forcing empty trips. There is no territory flag or combat system. A separate garden experiment will test whether tending aphids earns its extra complexity. The [four planned experiments](foraging.md) explain how to decide.
 
-Run the following after building. The final three commands use separately installed Playwright and Chromium. The two campaign replays try different openings through actual browser controls with a controlled frame clock. They check playability on one map. The [balance study](findings.md) uses many layouts and has different goals.
+## Independent checks
+
+- **Visibility.** The bridge tests include `parity.rs`. They compare every observation field and the rival’s chosen action when unseen stock and orders change. Other cases test first contact and whether one visible worker exposes its hidden nestmates or destination.
+- **Two seats.** `session.rs` is an in-memory experiment with a trusted caller. Each seat can schedule one order per tick up to six ticks ahead. The host handles late, repeated, lost and reordered inputs, validates known sites, filters reconnect data and replays committed orders by tick and seat. This harness has no network transport, authentication or durable server. The browser runs the solo game.
+- **Order frequency.** The [cadence comparison](cadence.md) tests the same strategies at half-second and two-second intervals. A clover fallback cuts time assigned to depleted sources. The faster scripts still win much more often.
+- **Old sightings.** The [revisit comparison](revisit.md) changes one scout order. Checking a remembered patch can turn a loss into a win or cost a victory. The detour also changes timing, so the test leaves open which visible clues help players make that choice.
+
+From this directory after building, run the Rust tests and [balance sweep](findings.md). The final three commands need Node.js, Playwright and Chromium. The two scripted wins use different openings on one map through browser controls with a controlled frame clock.
 
 ```sh
-rustc --edition=2024 --test -O bridge.rs -o target/tests
-./target/tests
+(
+set -e
+rustfmt --edition 2024 --check *.rs
+for unit in bridge session cadence revisit
+do
+  clippy-driver --edition 2024 --test -D warnings --emit=metadata "$unit.rs" -o "target/$unit.rmeta"
+  rustc --edition 2024 -O --test "$unit.rs" -o "target/$unit-tests"
+  "./target/$unit-tests" --test-threads=1
+done
 rustc --edition=2024 -O balance.rs -o target/balance
 ./target/balance 128
 node test.cjs
 node campaign.cjs
 CLOVER_FIRST=1 node campaign.cjs
+)
 ```
+
+## Optional campaign host
+
+When the [offline campaign](https://github.com/samcorcos/lawn-of-the-ants/issues/23) sets `window.expedition`, the client starts the host’s yard seed. `step` records inputs after each 30 Hz Rust tick. `view` sends camera, discovery order, fallback and pending commands separately. On resume, `replay` rebuilds the world. The client checks saved sites against the current seat’s observation and pauses the race. Press Space to continue. **Colony** saves and returns to the host. Retry and results also go to the host. The journal spans missions while each new map starts with fresh supplies. Opening `target/yard.html` directly uses the standalone controls and separate win count.
 
 ## Provenance
 

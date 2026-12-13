@@ -642,3 +642,7 @@ mod tests {
         assert_eq!((s.broods, s.n, s.free()), (1, 9, 8));
     }
 }
+
+#[cfg(test)]
+#[path = "parity.rs"]
+mod parity;

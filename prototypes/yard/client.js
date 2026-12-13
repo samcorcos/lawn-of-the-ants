@@ -1,4 +1,5 @@
 (() => {
+  const run = window.expedition;
   const $ = (id) => document.getElementById(id),
     txt = (id, v) => {
       if ($(id).textContent !== String(v)) $(id).textContent = v;
@@ -44,13 +45,16 @@
   window.state = () => s.slice();
   window.camera = () => ({ ...cam });
   try {
-    highest = Number(localStorage.getItem('yard-wins-1')) || 0;
+    if (!run) highest = Number(localStorage.getItem('yard-wins-1')) || 0;
   } catch {}
-  function center(x, y, z = cam.z) {
+  function viewport(x, y, z) {
     const w = 1200 / z,
       h = 800 / z;
-    cam = { x: clamp(x - w / 2, 0, 3600 - w), y: clamp(y - h / 2, 0, 2400 - h), w, h, z };
+    cam = { x: clamp(x, 0, 3600 - w), y: clamp(y, 0, 2400 - h), w, h, z };
     dirty = true;
+  }
+  function center(x, y, z = cam.z) {
+    viewport(x - 600 / z, y - 400 / z, z);
   }
   function pan(x, y) {
     following = false;
@@ -123,9 +127,85 @@
     reset(n);
     close();
     running = true;
+    if (run) return;
     soundscape.start();
     soundscape.pause(false);
     soundscape.cue('mark');
+  }
+  // Only the Rust input stream advances the world. Pending commands and the
+  // second half of an automatic transfer still belong to the next tick.
+  function saveView() {
+    if (!run || !running) return;
+    run.view({
+      speed,
+      paused,
+      muted,
+      waiting,
+      cam: { ...cam },
+      following,
+      selected,
+      known: known.slice(),
+      firstContact,
+      fallback: Number($('fallback').value),
+      orders: orders.slice(),
+      move: move && move.slice(),
+      acc,
+      nextTransfer,
+      transfer: transfer && { ...transfer },
+    });
+  }
+  function mount() {
+    start(run.seed);
+    const d = run.details ?? {};
+    const resume = run.tick > 0;
+    if (resume) {
+      run.replay(wasm);
+      s = read();
+      waiting = false;
+      paused = true;
+      // Keep discovery numbering, but only show sites in this seat's view.
+      const order = Array.isArray(d.known) ? d.known.slice(0, sites.length) : [];
+      discover(order.filter((i) => Number.isInteger(i) && i >= 0 && i < sites.length));
+      if (Number.isFinite(d.firstContact)) firstContact = clamp(d.firstContact, 0, s[0]);
+      if (Number.isFinite(d.acc) && d.acc >= 0 && d.acc < 1) acc = d.acc;
+      if (Number.isInteger(d.nextTransfer)) nextTransfer = clamp(d.nextTransfer, 0, s[30] + 30);
+      if (known.includes(d.transfer?.from) && known.includes(d.transfer?.to))
+        transfer = { from: d.transfer.from, to: d.transfer.to };
+      log('Expedition restored · Press Space to resume.');
+    }
+    if (known.includes(d.selected)) selected = d.selected;
+    if (known.includes(d.fallback)) $('fallback').value = String(d.fallback);
+    if (Array.isArray(d.orders))
+      orders = d.orders
+        .slice(0, 40)
+        .filter((a) => a === 33 || (Number.isInteger(a) && a >= 1 && a <= 32 && known.includes((a - 1) % 16)));
+    if (Array.isArray(d.move) && d.move.length === 2 && d.move.every(Number.isInteger))
+      move = d.move.some((n) => n < 0) ? [-1, -1] : [Math.min(d.move[0], 3600), Math.min(d.move[1], 2400)];
+    if (!resume && (move || orders.length)) {
+      waiting = false;
+      paused = true;
+    }
+    const c = d.cam;
+    if (levels.includes(c?.z) && Number.isFinite(c.x) && Number.isFinite(c.y)) viewport(c.x, c.y, c.z);
+    following = d.following === true;
+    speed = [0.5, 1, 2].includes(run.speed) ? run.speed : 1;
+    txt('speed', speed + '×');
+    muted = d.muted === true;
+    soundscape.mute(muted);
+    soundscape.pause(paused);
+    txt('sound', muted ? 'Unmute' : 'Mute');
+    window.addEventListener('pointerdown', soundscape.start, { once: true });
+    window.addEventListener('keydown', soundscape.start, { once: true });
+    txt('new', 'Colony');
+    $('new').onclick = () => {
+      saveView();
+      run.exit();
+    };
+    $('reset').onclick = () => run.retry();
+    update();
+    window.focus();
+    run.ready(s);
+    saveView();
   }
   function brief(n = seed) {
     reset(n);
@@ -180,6 +260,7 @@
   }
   function finish() {
     running = false;
+    if (run) return run.finish(s);
     const won = s[2] === 1;
     if (won) {
       highest++;
@@ -255,8 +336,9 @@
   function name(i) {
     return names[s[sites[i] + 10]] + ' ' + (known.indexOf(i) + 1);
   }
-  function discover() {
-    for (const [i, r] of sites.entries()) {
+  function discover(order = null) {
+    for (const i of order ? [...order, ...sites.keys()] : sites.keys()) {
+      const r = sites[i];
       if (!s[r + 4] || known.includes(i)) continue;
       known.push(i);
       const row = document.createElement('div');
@@ -295,7 +377,7 @@
       $('minus' + i).onclick = () => action(17 + i);
       $('plus' + i).onclick = () => action(1 + i);
       $('fallback').add(new Option('→ ' + name(i), i));
-      if (s[0] > 0) {
+      if (s[0] > 0 && !order) {
         cue('Found ' + name(i) + ' · ' + s[r + 2] + (s[r + 10] < 2 ? ' sugar' : ' protein'));
         $('scroll').scrollTop = 0;
       }
@@ -358,7 +440,12 @@
         move = null;
       }
     }
-    wasm.step(x, y, next());
+    // WebAssembly coerces coordinates to i32. Log exactly those integers.
+    x = Math.trunc(x);
+    y = Math.trunc(y);
+    const a = next();
+    wasm.step(x, y, a);
+    if (run) run.step(x, y, a);
     s = read();
     discover();
     for (const i of known) {
@@ -502,6 +589,7 @@
       draw();
       update();
       dirty = false;
+      saveView();
     }
     requestAnimationFrame(frame);
   }
@@ -588,12 +676,14 @@
         return;
       }
   };
-  $('fallback').onchange = () =>
+  $('fallback').onchange = () => {
+    dirty = true;
     log(
       $('fallback').value === '-1'
         ? 'Workers keep their assignments.'
         : 'Depleted trails will switch to ' + name(Number($('fallback').value)) + '.',
     );
+  };
   $('pause').onclick = () => {
     paused = !paused;
     last = performance.now();
@@ -603,6 +693,7 @@
   $('speed').onclick = () => {
     speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1;
     txt('speed', speed + '×');
+    dirty = true;
   };
   $('guide').onclick = () => guide();
   $('reset').onclick = () => start(seed);
@@ -620,6 +711,7 @@
     muted = !muted;
     soundscape.mute(muted);
     txt('sound', muted ? 'Unmute' : 'Mute');
+    dirty = true;
   };
   dlg.oncancel = (e) => {
     e.preventDefault();
@@ -659,8 +751,10 @@
   window.addEventListener('blur', () => keys.clear());
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && running && !paused && !dlg.open) $('pause').click();
+    if (document.hidden) saveView();
   });
   field.onload = () => (dirty = true);
-  brief();
+  if (run) mount();
+  else brief();
   requestAnimationFrame(frame);
 })();
