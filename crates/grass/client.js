@@ -1,4 +1,5 @@
 (() => {
+  const run = window.expedition;
   const $ = (id) => document.getElementById(id);
   const c = $('board'),
     g = c.getContext('2d'),
@@ -45,12 +46,14 @@
     bests = {},
     lastMission = 1;
   const storeKey = 'lawn-grass-v1';
-  try {
-    const save = JSON.parse(localStorage.getItem(storeKey) || '{}');
-    complete = clamp(Number(save.complete) || 0, 0, 3);
-    bests = save.bests || {};
-    lastMission = clamp(complete + 1, 1, 3);
-  } catch {}
+  if (!run) {
+    try {
+      const save = JSON.parse(localStorage.getItem(storeKey) || '{}');
+      complete = clamp(Number(save.complete) || 0, 0, 3);
+      bests = save.bests || {};
+      lastMission = clamp(complete + 1, 1, 3);
+    } catch {}
+  }
   window.state = () => s.slice();
   function flash(message, cue = 'mark', seconds = 2.3) {
     msg = message;
@@ -223,6 +226,11 @@
   }
   function finish() {
     running = false;
+    if (run) {
+      soundscape.pause(true);
+      run.finish(s);
+      return;
+    }
     const won = s[2] === 1,
       draw = s[2] === 5;
     if (won) {
@@ -590,7 +598,9 @@
     const old = s;
     const [x, y] = order && s[109] < 2 ? order : [-1, -1];
     if (x !== -1) order = null;
-    wasm.step(x, y, nextAction());
+    const action = nextAction();
+    wasm.step(x, y, action);
+    if (run) run.step(x, y, action);
     s = read();
     for (const [i, r] of sites.entries()) {
       if (!old[r + 4] && s[r + 4]) {
@@ -671,6 +681,7 @@
       update();
       dirty = false;
     }
+    if (run && running) saveView();
     requestAnimationFrame(frame);
   }
   c.onpointerdown = (e) => {
@@ -689,10 +700,10 @@
     update();
   };
   $('speed').onclick = () => {
-    speed = speed === 1 ? 2 : speed === 2 ? 4 : speed === 4 ? 0.5 : 1;
+    speed = speed === 1 ? 2 : speed === 2 && !run ? 4 : speed >= 2 ? 0.5 : 1;
     txt('speed', speed + '×');
   };
-  $('reset').onclick = () => start(level, bonus, seed);
+  $('reset').onclick = () => (run ? run.retry() : start(level, bonus, seed));
   $('zoom').onclick = () => {
     view = view === 1 ? 2.25 : 1;
     update();
@@ -733,6 +744,87 @@
     if (document.hidden && running && !paused && !dialog.open) $('pause').click();
   });
   field.onload = () => (dirty = true);
-  brief();
+  // The host persists the Rust order tape separately. Copy pending orders because
+  // the local queue is consumed in place and the host may save asynchronously.
+  function saveView() {
+    run.view({
+      speed,
+      paused,
+      muted,
+      zoom,
+      view,
+      selected,
+      fallback: Number($('fallback').value),
+      order: order && [...order],
+      queued: [...queued],
+      nextTransfer,
+      transfer: transfer && { ...transfer },
+      acc,
+      waiting,
+    });
+  }
+  function resume(details) {
+    const d = details || {};
+    const site = (n) => Number.isInteger(n) && n >= 0 && n < sites.length;
+    const open = (n) => site(n) && !!s[sites[n] + 4];
+    // Grass has four fixed rows. Their discovery flags and the follow-camera
+    // anchor come from the replayed world, never from saved UI strings.
+    waiting = false;
+    paused = true;
+    speed = [0.5, 1, 2].includes(d.speed) ? d.speed : speed;
+    muted = d.muted === true;
+    view = d.view === 2.25 ? 2.25 : 1;
+    zoom = Number.isFinite(d.zoom) ? clamp(d.zoom, 1, 2.25) : view;
+    selected = site(d.selected) ? d.selected : -1;
+    if (open(d.fallback)) $('fallback').value = String(d.fallback);
+    if (Array.isArray(d.order) && d.order.length === 2 && d.order.every(Number.isInteger)) {
+      const [x, y] = d.order;
+      if (x >= 0 && x <= 1200 && y >= 0 && y <= 800) order = [x, y];
+    }
+    if (Array.isArray(d.queued)) {
+      queued = d.queued.slice(0, 32).filter((n) => Number.isInteger(n) && n >= 1 && n <= 9);
+    }
+    if (Number.isFinite(d.nextTransfer)) nextTransfer = clamp(d.nextTransfer, 0, s[0] + 1);
+    if (d.transfer && open(d.transfer.from) && open(d.transfer.to)) {
+      transfer = { from: d.transfer.from, to: d.transfer.to };
+    }
+    if (Number.isFinite(d.acc) && d.acc >= 0 && d.acc < 1) acc = d.acc;
+    soundscape.mute(muted);
+    soundscape.pause(true);
+    record('Race restored · Press Space to resume.');
+  }
+  if (run) {
+    speed = [0.5, 1, 2].includes(run.speed) ? run.speed : 1;
+    running = true;
+    load(run.level, run.bonus, run.seed);
+    if (run.tick > 0) {
+      run.replay(wasm);
+      s = read();
+      resume(run.details);
+    } else {
+      record('Both nests start on your first move. Press Space to pause.');
+    }
+    txt('map', 'Colony');
+    txt('audio', muted ? 'Unmute' : 'Mute');
+    txt('speed', speed + '×');
+    $('map').onclick = () => {
+      saveView();
+      run.exit();
+    };
+    const enableAudio = (e) => {
+      if (!e.isTrusted) return;
+      soundscape.start();
+      window.removeEventListener('pointerdown', enableAudio, true);
+      window.removeEventListener('keydown', enableAudio, true);
+    };
+    window.addEventListener('pointerdown', enableAudio, true);
+    window.addEventListener('keydown', enableAudio, true);
+    update();
+    window.focus();
+    run.ready(s);
+    if (s[2]) finish();
+  } else {
+    brief();
+  }
   requestAnimationFrame(frame);
 })();

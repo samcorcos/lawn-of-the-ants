@@ -11,7 +11,7 @@ def encode(path):
 with tempfile.TemporaryDirectory() as scratch:
     wasm = Path(scratch) / "grass.wasm"
     subprocess.run(["rustc","--edition=2024","-O","-C","strip=debuginfo","--crate-type=cdylib",
-                    "--target=wasm32-unknown-unknown",str(root/"bridge.rs"),"-o",str(wasm)],check=True)
+                    "--target=wasm32-unknown-unknown","bridge.rs","-o",str(wasm)],cwd=root,check=True)
     payload=encode(wasm)
 
 html=(root/"game.html").read_text().replace("WASM_BYTES",payload).replace("GRASS_BYTES",encode(root/"habitat.png"))
