@@ -246,6 +246,7 @@ const make = (tag, text, cls) => {
   return el;
 };
 const commit = (sha) => github + '/commit/' + sha;
+const utc = (time) => new Date(time * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 const pad = (n) => String(n).padStart(2, '0');
 const concepts = {
   concept1: 'flowerpot/flowerpot-macro-worker',
@@ -379,7 +380,7 @@ function render(n, write = true) {
   $('message').textContent = $('message').title = f.title;
   $('revision').title = f.files == null ? 'Unassessed commit' : f.files + ' changed files';
   $('channel').textContent = f.pr ? 'Draft #' + f.pr : 'Master';
-  $('when').textContent = new Date(f.time * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  $('when').textContent = utc(f.time);
   $('counter').textContent = pad(cursor + 1) + ' / ' + pad(frames.length);
   $('scrub').setAttribute('aria-valuetext', $('counter').textContent + ' · ' + f.title);
   [...$('ticks').children].forEach((tick) =>
@@ -498,6 +499,57 @@ tickets(
   [...snapshot.values()].reverse(),
   'Recorded drafts at the last checkpoint. Live GitHub data unavailable.',
 );
+// GitHub's PR list has head SHAs but no commit timestamps. Only exact SHA
+// matches in the ledger or recent commits can be dated without polling each PR.
+// Never use PR creation, update or branch push times as commit dates.
+function revisions(master, pulls) {
+  const bySha = new Map(allFrames.map((f) => [f.sha, f]));
+  const recorded = (draft) => allFrames.findLast((f) => !!f.pr === draft);
+  function cell(label, frame, pr, state) {
+    const box = make('div');
+    box.append(make('strong', label));
+    if (pr) {
+      const link = make('a', state + ' #' + pr);
+      link.href = github + '/pull/' + pr;
+      box.append(' · ', link);
+    }
+    if (frame) {
+      const link = make('a', frame.sha.slice(0, 7));
+      link.href = commit(frame.sha);
+      const time = make('time', utc(frame.time));
+      time.dateTime = new Date(frame.time * 1000).toISOString();
+      box.append(make('br'), link, ' ', time);
+    }
+    return box;
+  }
+  const tip = bySha.get(master);
+  const main = cell(tip ? 'Last master commit' : 'Recorded master commit', tip || recorded(false));
+  const heads = (pulls || []).filter((p) => bySha.has(p.head?.sha));
+  heads.sort((a, b) => bySha.get(b.head.sha).time - bySha.get(a.head.sha).time);
+  const newest = heads[0];
+  const limited = pulls?.length === 100;
+  const partial = pulls && heads.length < pulls.length;
+  const draft = recorded(true);
+  const head = newest
+    ? cell(
+        limited || partial ? 'Newest dated PR head' : 'Newest open PR head',
+        bySha.get(newest.head.sha),
+        newest.number,
+        newest.draft ? 'Draft' : 'Ready',
+      )
+    : pulls?.length === 0
+      ? cell('No open PRs')
+      : cell('Last recorded draft', draft, draft?.pr, 'PR');
+  const counts = cell(limited ? 'First 100 open PRs' : 'Open PRs');
+  if (partial) counts.append(' · ' + heads.length + '/' + pulls.length + ' heads dated');
+  const drafts = pulls?.filter((p) => p.draft).length;
+  counts.append(
+    make('br'),
+    pulls ? drafts + ' draft · ' + (pulls.length - drafts) + ' ready for review' : 'Live counts unavailable',
+  );
+  $('revisions').replaceChildren(main, head, counts);
+}
+revisions();
 async function refresh() {
   const request = async (path) => {
     const response = await fetch(api + path, { credentials: 'omit', signal: AbortSignal.timeout(6500) });
@@ -508,7 +560,16 @@ async function refresh() {
     request('/pulls?state=open&per_page=100'),
     request('/commits?sha=master&per_page=100'),
   ]);
-  const recent = commits.status === 'fulfilled' && Array.isArray(commits.value) ? commits.value : [];
+  const validCommit = (c) =>
+    /^[0-9a-f]{40}$/.test(c?.sha) &&
+    Number.isFinite(Date.parse(c.commit?.committer?.date)) &&
+    typeof c.commit?.message === 'string';
+  const validPull = (p) =>
+    Number.isSafeInteger(p?.number) && p.number > 0 && typeof p.draft === 'boolean';
+  const recent = Array.isArray(commits.value) && commits.value.every(validCommit) ? commits.value : [];
+  const open = Array.isArray(pulls.value) && pulls.value.every(validPull)
+    ? pulls.value.filter((p) => p.state !== 'closed')
+    : null;
   const base = embedded.filter((f) => !f.pr).at(-1);
   // A newer master may carry new assessments. Only parse data from the
   // public repository, never load scripts from branches or PRs.
@@ -540,7 +601,7 @@ async function refresh() {
     .filter((c) => !assessments.has(c.sha))
     .map((c) => ({
       sha: c.sha,
-      time: Date.parse(c.commit.committer.date) / 1000,
+      time: Math.floor(Date.parse(c.commit.committer.date) / 1000),
       title: c.commit.message.split('\n')[0].slice(0, 140),
       pr: 0,
     }));
@@ -551,8 +612,9 @@ async function refresh() {
     setup(selected);
   }
 
-  if (pulls.status === 'fulfilled' && Array.isArray(pulls.value)) {
-    const list = pulls.value.map((p) => [p.number, p.title, p.draft ? 'Draft' : 'Open']);
+  revisions(recent[0]?.sha, open);
+  if (open) {
+    const list = open.map((p) => [p.number, p.title, p.draft ? 'Draft' : 'Open']);
     let note = list.length
       ? 'GitHub · Open pull requests, newest first.'
       : 'GitHub · No open pull requests.';

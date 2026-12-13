@@ -113,6 +113,7 @@
           <a href="https://github.com/samcorcos/lawn-of-the-ants/issues/1#issuecomment-7676370238">Dependencies ↗</a>
           <a href="https://github.com/samcorcos/lawn-of-the-ants/issues">All issues ↗</a>
         </div>
+        <div id="revisions" role="status" aria-label="Commit times and open pull requests"></div>
         <p id="laneState" role="status">Open GitHub for current issues and claims.</p>
         <div id="laneGroups"></div>
       </section>
@@ -139,7 +140,9 @@
           Each replay starts with the initial state. Taller ticks indicate more changed files. Dense
           histories group nearby ticks by the largest change. Recent master commits without an assessment
           use short ticks. Each frame carries prior results forward until new evidence changes them. The
-          live pull request list stays separate from playback.
+          live pull request list stays separate from playback. Parallel work dates a pull request
+          only when its current head commit matches a revision in the tracker or recent master
+          history. Unmatched heads may be newer. Ready means ready for review.
           <a id="permalink">Link to this frame ↗</a>
         </p>
       </section>

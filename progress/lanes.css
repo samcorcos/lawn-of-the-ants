@@ -1,3 +1,33 @@
+#revisions {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 1fr;
+  border-bottom: 1px solid var(--gray);
+  font: 12px/1.55 var(--mono);
+}
+#revisions > div {
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+#revisions > div + div {
+  border-left: 1px solid var(--gray);
+  padding-left: 14px;
+}
+#revisions time {
+  display: inline-block;
+}
+#revisions a {
+  color: var(--blue);
+}
+@media (max-width: 790px) {
+  #revisions {
+    grid-template-columns: 1fr;
+  }
+  #revisions > div + div {
+    padding-left: 0;
+    border-left: 0;
+    border-top: 1px solid var(--gray);
+  }
+}
 #laneState {
   font: 12px/1.5 var(--mono);
   padding: 8px 0;

@@ -412,6 +412,20 @@
     "files": 1
   },
   {
+    "sha": "a86276f44ad45f9823534f40920c19e5a8f9e6d8",
+    "time": 1797186832,
+    "title": "Compare worker forms across ten 3D specimen scans. These are reference meshes.",
+    "pr": 67,
+    "files": 14
+  },
+  {
+    "sha": "19bea69817b4ce1b78042f57211073aaa295421b",
+    "time": 1797187023,
+    "title": "Two fixed orders still beat the fork. Keep it out of the campaign.",
+    "pr": 70,
+    "files": 5
+  },
+  {
     "sha": "b6ce1f8016b76fae66dc9ba38835a352f0d56172",
     "time": 1797190675,
     "title": "Both tactical workers gain shaped leg joints.",
@@ -466,6 +480,13 @@
     "title": "Track the scouting evidence and the failed food queue proposal.",
     "pr": 24,
     "files": 1
+  },
+  {
+    "sha": "857a3031d6723e10a7c205b86fd0292bc10e4d2d",
+    "time": 1797192603,
+    "title": "Gemini connected the binary replay format to an isolated two-seat yard session.",
+    "pr": 74,
+    "files": 2
   },
   {
     "sha": "fd4c6727af176f39785fd946da2382929a662752",
@@ -537,6 +558,13 @@
     "files": 1
   },
   {
+    "sha": "882647b8983c5f19cc85fd0f6e44426faa5b3e64",
+    "time": 1797196111,
+    "title": "Gemini tested whether a fixed opening can exploit the yard rival. Timing and visibility still need review.",
+    "pr": 79,
+    "files": 2
+  },
+  {
     "sha": "5412046f5d9c137173448da51900196f9ee06ef0",
     "time": 1797196193,
     "title": "Let grass shade the workers and smooth their departures from home.",
@@ -595,6 +623,57 @@
     "sha": "3c8cb8b07224838bbde63de5e2ceca21abaf7bd4",
     "time": 1797198248,
     "title": "Separate playable trail orders from the two experiments still on hold.",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "e20ac53667bc11803a4940d96a437466bf44c5f0",
+    "time": 1797198852,
+    "title": "Split a grass crew and preview both trails. Planted feet now cast small shadows.",
+    "pr": 18,
+    "files": 9,
+    "graphics": "At normal zoom, contact shadows changed 248 of 252 planted foot samples and none at peak lift. The surface is flat and the workers still turn abruptly."
+  },
+  {
+    "sha": "e27bae841e6de94b6c57f4cf71a7279e3610253e",
+    "time": 1797199085,
+    "title": "Following a specific carrier can reveal the nest at the cost of a plum delivery.",
+    "pr": 20,
+    "files": 10
+  },
+  {
+    "sha": "a86dbba94fb58f568cc046a2ddd940eb3801f6a6",
+    "time": 1797199091,
+    "title": "Gemini proposed a reserve arrival estimate. Check loaded travel and the last possible hatch.",
+    "pr": 86,
+    "files": 2
+  },
+  {
+    "sha": "46ebbb2a6198dd2936dac93424e0368fbae5cc63",
+    "time": 1797199252,
+    "title": "Choose from six practice starts. Saved skirmishes keep the selected carrier in sight until contact breaks.",
+    "pr": 26,
+    "files": 6
+  },
+  {
+    "sha": "c0d84ff87a579b08a28522ef92d8ec0e400138a3",
+    "time": 1797199304,
+    "title": "The focused opening scored 93.75% with and without rival reports. Scouting still needs a stronger test.",
+    "pr": 83,
+    "files": 4,
+    "games": 2304
+  },
+  {
+    "sha": "d84ed731c6c7cb548ce6bd97f634a498670b8c82",
+    "time": 1797199342,
+    "title": "The analysis now requires a declared rival set, 32 tuning maps and 128 test maps.",
+    "pr": 84,
+    "files": 3
+  },
+  {
+    "sha": "4fc4dd4e1f39e67d3ec07a19e93d95e117e4f1b7",
+    "time": 1797199345,
+    "title": "The checklist now separates the cost of scouting from the value of a discovery.",
     "pr": 24,
     "files": 1
   }

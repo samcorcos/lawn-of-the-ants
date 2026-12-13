@@ -9,6 +9,10 @@ const file = path.resolve(process.argv[2] || path.join(__dirname, 'target/index.
 const project = 'samcorcos/lawn-of-the-ants';
 const pageURL = 'https://tracker.test/';
 const endpoint = 'https://api.github.com/repos/' + project + '/issues?state=open&per_page=100';
+const api = 'https://api.github.com/repos/' + project;
+const commitsURL = api + '/commits?sha=master&per_page=100';
+const pullsURL = api + '/pulls?state=open&per_page=100';
+const ledgerURL = 'https://raw.githubusercontent.com/' + project + '/master/progress/history.json';
 const issue = (number, ...labels) => ({
   number,
   state: 'open',
@@ -53,12 +57,20 @@ const sample = [
     page.setDefaultTimeout(3000);
     page.on('pageerror', (e) => errors.push(e.message));
     let requests = 0,
-      result = sample;
+      result = sample,
+      pulls,
+      commits,
+      ledger;
+    const calls = [];
     await page.route('**/*', (route) => {
       const url = route.request().url();
       if (url === pageURL)
         return route.fulfill({ contentType: 'text/html', body: fs.readFileSync(file) });
       if (url.startsWith('file:')) return route.continue();
+      if (url.startsWith(api)) calls.push(url);
+      if (url === commitsURL && commits) return route.fulfill({ json: commits });
+      if (url === pullsURL && pulls) return route.fulfill({ json: pulls });
+      if (url === ledgerURL && ledger) return route.fulfill({ json: ledger });
       if (url !== endpoint) return route.abort();
       requests++;
       return result == null ? route.abort() : route.fulfill({ json: result });
@@ -179,9 +191,63 @@ const sample = [
       await page.getByRole('link', { name: 'Dependencies ↗' }).getAttribute('href'),
       'https://github.com/' + project + '/issues/1#issuecomment-7676370238',
     );
+    // File loads use only historical evidence. The summary stays independent
+    // of playback even with issue labels offline and a newer online ledger.
+    const summary = page.locator('#revisions');
+    assert.match(await summary.innerText(), /Recorded master commit.*Last recorded draft.*Live counts unavailable/s);
+    const embedded = await page.locator('#data').evaluate((el) => JSON.parse(el.textContent));
+    const older = embedded.findLast((f) => f.pr);
+    const latest = { pr: 1234, sha: 'b'.repeat(40), title: 'New evidence', time: older.time + 900 };
+    const master = 'c'.repeat(40);
+    const date = '2031-07-09T12:35:12Z';
+    ledger = [...embedded, latest];
+    commits = [{ sha: master, commit: { committer: { date }, message: 'Master tip' } }];
+    const head = (f, draft) => ({
+      state: 'open', number: f.pr, title: f.title, draft, head: { sha: f.sha },
+      updated_at: '2099-01-01T00:00:00Z',
+    });
+    pulls = [head(older, true), head(latest, false)];
+    const load = async (pattern) => {
+      calls.length = 0;
+      await page.goto(pageURL);
+      await page.getByText(pattern).first().waitFor();
+      assert.deepEqual(calls.sort(), [endpoint, commitsURL, pullsURL].sort(), 'Unexpected GitHub API requests');
+    };
+    await load(/Newest open PR head/);
+    const live = await summary.innerText();
+    assert.match(live, /Last master commit.*2031-07-09 12:35 UTC.*Ready #1234.*1 draft · 1 ready for review/s);
+    assert.doesNotMatch(live, /2099/);
+    const links = await summary.locator('a').evaluateAll((items) => items.map((el) => el.href));
+    assert.deepEqual(links, ['/commit/' + master, '/pull/1234', '/commit/' + latest.sha]
+      .map((path) => 'https://github.com/' + project + path));
+    assert.equal(await summary.locator('time').last().getAttribute('datetime'), new Date(latest.time * 1000).toISOString());
+    await page.locator('#previous').click();
+    assert.equal(await summary.innerText(), live);
+
+    // A force-pushed PR with the same number must not reuse the old date.
+    pulls[1].head.sha = 'd'.repeat(40);
+    await load(/1\/2 heads dated/);
+    assert.match(await summary.innerText(), /Newest dated PR head.*Draft #/s);
+    assert.doesNotMatch(await summary.innerText(), /Newest open PR head|2099/);
+    pulls = [pulls[1]];
+    await load(/0\/1 heads dated/);
+    assert.match(await summary.innerText(), /Last recorded draft/);
+    assert.doesNotMatch(await summary.innerText(), /Ready #1234|2099/);
+    pulls = Array.from({ length: 100 }, (_, i) => head({ ...older, pr: i + 2 }, true));
+    commits = null;
+    await load(/First 100 open PRs/);
+    assert.match(await summary.innerText(), /Recorded master commit.*100 draft · 0 ready for review/s);
+    assert.doesNotMatch(await summary.innerText(), /Newest open PR head/);
+    pulls = [];
+    await load(/^No open PRs$/);
+    assert.match(await summary.innerText(), /0 draft · 0 ready for review/);
+    pulls = null;
+    commits = [{ sha: master, commit: { committer: { date }, message: 'Master tip' } }];
+    await load(/Last master commit/);
+    assert.match(await summary.innerText(), /Last recorded draft.*Live counts unavailable/s);
     assert.deepEqual(errors, []);
     console.log(
-      'PASS issue grouping, overlaps, claims, code queue, returned handoffs, draft links, mobile layouts, collapse, empty and offline',
+      'PASS issue grouping, claims, handoffs, master and PR dates, coverage, mobile layouts, empty and offline',
     );
   } finally {
     await browser.close();
