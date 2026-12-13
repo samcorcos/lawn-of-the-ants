@@ -1,8 +1,13 @@
 //! Backyard exploration at 30 Hz. Only the filtered observation crosses the display boundary.
+#[path = "founding.rs"]
+mod founding;
+#[path = "mix.rs"]
+mod mix;
 use crate::{
     fog::Fog,
     layout::{self, Site},
 };
+use founding::Frontier;
 pub type Cmd = (i32, i32, u32);
 pub const WAIT: Cmd = (-1, -1, 0);
 const SLOTS: usize = 16;
@@ -42,6 +47,7 @@ struct Ant {
     state: u8,
     route: usize,
     cargo: u32,
+    forward: bool,
 }
 impl Ant {
     fn resting(id: usize, nest: Point) -> Self {
@@ -79,6 +85,7 @@ impl Ant {
             state: 0,
             route: NONE,
             cargo: 0,
+            forward: false,
         }
     }
     fn walk(&mut self, speed: i32) -> bool {
@@ -105,6 +112,7 @@ const COST: [u32; 2] = [8, 6];
 const UPKEEP: u32 = 30 * HZ;
 
 struct Colony {
+    frontier: Option<Frontier>,
     nest: Point,
     ants: [Ant; 16],
     fog: Fog,
@@ -130,6 +138,7 @@ impl Colony {
     fn new(nest: Point) -> Self {
         Self {
             nest,
+            frontier: None,
             ants: std::array::from_fn(|i| Ant::resting(i, nest)),
             n: 7,
             fog: Fog::new(),
@@ -152,7 +161,11 @@ impl Colony {
         }
     }
     fn free(&self) -> usize {
-        self.n - 1 - usize::from(self.nursing > 0) - self.target.iter().sum::<usize>()
+        self.n
+            - 1
+            - usize::from(self.nursing > 0)
+            - self.frontier.as_ref().map_or(0, Frontier::reserved)
+            - self.target.iter().sum::<usize>()
     }
     fn steal(&mut self, skip: usize) {
         if let Some(i) = (0..SLOTS)
@@ -204,6 +217,7 @@ impl Colony {
                 let t = &mut self.target[(act - 17) as usize];
                 *t = t.saturating_sub(1);
             }
+            34 | 35 => self.dispatch((act - 34) as usize),
             33 if self.possible() => {
                 self.food[0] -= COST[0];
                 self.food[1] -= COST[1];
@@ -234,6 +248,8 @@ impl Colony {
         for s in &mut self.scent {
             *s = s.saturating_sub(1);
         }
+        let hub = self.frontier.as_ref().and_then(Frontier::hub);
+        let gathering = self.gather();
         if self.nursing == 12 * HZ + 1 {
             if let Some(a) = self.ants[1..self.n].iter_mut().find(|a| a.state == 0) {
                 a.state = 3;
@@ -242,33 +258,44 @@ impl Colony {
         } else if self.nursing > 0 {
             self.nursing -= 1;
             if self.nursing == 0 {
-                self.ants[1..self.n]
+                let nurse = self.ants[1..self.n]
                     .iter_mut()
                     .find(|a| a.state == 3)
-                    .unwrap()
-                    .state = 0;
+                    .unwrap();
+                nurse.state = 0;
+                if nurse.forward {
+                    for i in self.n..self.n + 2 {
+                        self.ants[i] = Ant::resting(i, hub.unwrap());
+                        self.ants[i].forward = true;
+                    }
+                }
                 self.broods += 1;
                 self.n += 2;
             }
         }
-        if tick.is_multiple_of(14) && self.nursing <= 12 * HZ {
+        if !gathering && tick.is_multiple_of(14) && self.nursing <= 12 * HZ {
             let counts = self.away();
             let route = (0..SLOTS)
                 .filter(|&i| self.stock[i] > 0 && self.target[i] > counts[i])
                 .max_by_key(|&i| (self.target[i] - counts[i], self.order[i]));
-            if let (Some(i), Some(a)) = (
-                route,
-                self.ants[1..self.n].iter_mut().find(|a| a.state == 0),
-            ) {
-                a.state = 1;
-                a.route = i;
-                a.goal = site_point(&sites[i]);
-                a.pos = self.nest;
+            if let Some(i) = route {
+                let goal = site_point(&sites[i]);
+                let origin = |a: &Ant| if a.forward { hub.unwrap() } else { self.nest };
+                if let Some(a) = self.ants[1..self.n]
+                    .iter_mut()
+                    .filter(|a| a.state == 0)
+                    .min_by_key(|a| origin(a).distance(goal))
+                {
+                    a.state = 1;
+                    a.route = i;
+                    a.goal = goal;
+                    a.pos = origin(a);
+                }
             }
         }
         for id in 0..self.n {
             let a = &mut self.ants[id];
-            if a.state == 0 || a.state == 3 {
+            if !matches!(a.state, 1 | 2) {
                 continue;
             }
             let r = a.route;
@@ -298,10 +325,16 @@ impl Colony {
                     open[r] = tick + 21;
                 }
                 a.state = 2;
-                a.goal = self.nest;
+                a.forward = hub.is_some_and(|h| h.distance(a.pos) < self.nest.distance(a.pos));
+                a.goal = if a.forward { hub.unwrap() } else { self.nest };
             } else {
                 let delivered = a.cargo;
-                *a = Ant::resting(id, self.nest);
+                let forward = a.forward;
+                *a = Ant::resting(id, a.goal);
+                a.forward = forward;
+                if a.forward {
+                    self.frontier.as_mut().unwrap().delivered += delivered;
+                }
                 if delivered > 0 {
                     self.deliveries[r] += delivered;
                     self.food[sites[r].kind as usize / 2] += delivered;
@@ -362,6 +395,13 @@ impl World {
                 let (x, y) = pixels(a.pos);
                 s.fog.reveal(x, y, if id == 0 { 410 } else { 155 });
             }
+        }
+        // Finish both visibility masks before sampling stock or occupation.
+        // A daughter nest can illuminate food beyond the scout's sight.
+        if self.sides[0].frontier.is_some() {
+            self.survey()
+        }
+        for (seat, s) in self.sides.iter_mut().enumerate() {
             let (rx, ry) = layout::NESTS[1 - seat];
             s.seen_nest |= s.fog.visible(rx, ry);
             for (i, site) in self.sites.iter().enumerate() {
@@ -402,13 +442,17 @@ impl World {
         for i in [first, 1 - first] {
             self.sides[i].step(self.tick, &self.sites, &mut self.stock, &mut self.open);
         }
+        if self.sides[0].frontier.is_some() {
+            self.advance_convoys()
+        }
         self.observe();
+        let (goal, duration) = self.objective();
         let [a, b] = self.sides.each_ref().map(|s| {
             if s.hungry >= 20 * HZ {
                 3
-            } else if s.broods >= GOAL[2] && s.food[0] >= GOAL[0] && s.food[1] >= GOAL[1] {
+            } else if s.broods >= goal[2] && s.food[0] >= goal[0] && s.food[1] >= goal[1] {
                 1
-            } else if self.tick >= DURATION * HZ {
+            } else if self.tick >= duration * HZ {
                 2
             } else {
                 0
@@ -425,7 +469,15 @@ impl World {
         self.sides[0].end = a;
         self.sides[1].end = b;
     }
+    fn objective(&self) -> ([u32; 3], u32) {
+        if self.sides[0].frontier.is_some() {
+            (founding::TARGET, founding::SUNSET)
+        } else {
+            (GOAL, DURATION)
+        }
+    }
     pub fn view(&self, seat: usize) -> Vec<f32> {
+        let (goal, duration) = self.objective();
         let s = &self.sides[seat];
         let enemy = &self.sides[1 - seat];
         let mut v = vec![0.; 6848];
@@ -442,14 +494,14 @@ impl World {
         };
         v[..33].copy_from_slice(&[
             self.tick as f32 / HZ as f32,
-            DURATION as f32,
+            duration as f32,
             s.end as f32,
             s.food[0] as f32,
             s.food[1] as f32,
-            GOAL[0] as f32,
-            GOAL[1] as f32,
+            goal[0] as f32,
+            goal[1] as f32,
             s.broods as f32,
-            GOAL[2] as f32,
+            goal[2] as f32,
             s.n as f32,
             (UPKEEP - s.debt) as f32 / s.n as f32 / HZ as f32,
             20. - s.hungry as f32 / HZ as f32,
@@ -467,7 +519,7 @@ impl World {
             s.possible() as u8 as f32,
             x as f32,
             y as f32,
-            4.,
+            if s.frontier.is_some() { 5. } else { 4. },
             seat as f32,
             0.,
             s.n as f32 * 2.,
@@ -529,6 +581,9 @@ impl World {
                     id
                 };
                 let off = 296 + 128 * side + 8 * slot;
+                if side == 0 && a.forward {
+                    v[off + 7] = 1.;
+                }
                 v[off..off + 7].copy_from_slice(&[
                     x as f32,
                     y as f32,
@@ -543,6 +598,9 @@ impl World {
                     1.,
                 ]);
             }
+        }
+        if let Some(f) = &s.frontier {
+            f.write(s, &mut v)
         }
         s.fog.write(&mut v[704..]);
         v

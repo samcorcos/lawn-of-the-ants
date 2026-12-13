@@ -78,7 +78,8 @@ const drawMini = (() => {
         y = s[i + 1] / 8;
       if (s[i + 5]) {
         ctx.beginPath();
-        ctx.moveTo(s[27] / 8, s[28] / 8);
+        const home = s[552] ? yardMarkers.returnNest(s, i) : 27;
+        ctx.moveTo(s[home] / 8, s[home + 1] / 8);
         ctx.lineTo(x, y);
         ctx.strokeStyle = '#95ffcf90';
         ctx.lineWidth = 1.7;

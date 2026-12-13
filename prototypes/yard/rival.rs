@@ -1,5 +1,7 @@
 //! One half-second decision, one command, filtered observations only.
 //! Never rely on the arrangement of the food slots, even to break ties.
+#[path = "planter_ai.rs"]
+mod planter_ai;
 type Command = (i32, i32, u32);
 const WAIT: Command = (-1, -1, 0);
 type Point = (i32, i32);
@@ -59,7 +61,9 @@ pub fn decide(s: &[f32], tick: u32) -> Command {
     }
     let home = (s[27] as i32, s[28] as i32);
     let dir = if home.0 < 1800 { 1 } else { -1 };
+    let planter = s[552] != 0.;
     let sites = s[40..296].as_chunks::<16>().0;
+    let costs = (planter && s[553] == 3.).then(|| planter_ai::costs(s, home, sites));
     let mut supply = [s[3] as i32, s[4] as i32];
     for a in s[296..424].as_chunks::<8>().0 {
         if a[3] > 0. && a[4] >= 0. {
@@ -72,13 +76,16 @@ pub fn decide(s: &[f32], tick: u32) -> Command {
     let broods = (s[8] as i32 - s[7] as i32 - i32::from(s[12] != 0.)).max(0);
     let reserve = (s[23] as i32 / 6).max(3);
     let critical = supply[0] < reserve;
-    if broods > 0 && s[17] != 0. && supply[0] >= s[15] as i32 + reserve {
-        return (-1, -1, 33);
-    }
     let mut need = [
         s[5] as i32 + broods * s[15] as i32 + reserve - supply[0],
         s[6] as i32 + broods * s[16] as i32 - supply[1],
     ];
+    if planter && let Some(command) = planter_ai::founding(s, home, dir, need) {
+        return command;
+    }
+    if broods > 0 && s[17] != 0. && supply[0] >= s[15] as i32 + reserve {
+        return (-1, -1, 33);
+    }
     let mut desired = [0; 16];
     let mut assigned = [0; 16];
     let mut keys = [(0, 0); 16];
@@ -100,7 +107,9 @@ pub fn decide(s: &[f32], tick: u32) -> Command {
             if stock <= 0 || (food == 1 && need[1] <= 0) {
                 continue;
             }
-            let d = distance(keys[i], (0, 0));
+            let d = costs
+                .as_ref()
+                .map_or_else(|| distance(keys[i], (0, 0)), |c| c[i]);
             let urgency = match food {
                 0 if critical => 9,
                 0 if need[0] <= 0 => 1,
@@ -133,6 +142,9 @@ pub fn decide(s: &[f32], tick: u32) -> Command {
             if (critical && p[10] < 2.) || close_out {
                 return (p[0] as i32, p[1] as i32, 0);
             }
+        }
+        if planter && let Some(target) = planter_ai::frontier(s, home, dir) {
+            return target;
         }
         let target = explore(s, home, dir);
         if target != WAIT {

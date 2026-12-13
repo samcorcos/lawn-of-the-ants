@@ -1,5 +1,12 @@
 (() => {
   const run = window.expedition;
+  const querySeed = new URLSearchParams(location.search).get('planter');
+  const planter = run
+    ? run.level === 5
+    : querySeed !== null || document.documentElement.hasAttribute('data-planter');
+  const victoryKey = planter ? 'yard-planter-wins-1' : 'yard-wins-1';
+  const planters = [576, 584];
+  const directions = ['North', 'South'];
   const $ = (id) => document.getElementById(id),
     txt = (id, v) => {
       if ($(id).textContent !== String(v)) $(id).textContent = v;
@@ -18,7 +25,7 @@
     return new Float32Array(wasm.memory.buffer, p, 6848).slice();
   };
   let s = read(),
-    seed = 7,
+    seed = /^\d{1,6}$/.test(querySeed) ? Number(querySeed) : 7,
     known = [],
     keys = new Set(),
     orders = [],
@@ -45,7 +52,7 @@
   window.state = () => s.slice();
   window.camera = () => ({ ...cam });
   try {
-    if (!run) highest = Number(localStorage.getItem('yard-wins-1')) || 0;
+    if (!run) highest = Number(localStorage.getItem(victoryKey)) || 0;
   } catch {}
   function viewport(x, y, z) {
     const w = 1200 / z,
@@ -98,7 +105,8 @@
   }
   function reset(n) {
     seed = n;
-    wasm.reset(seed);
+    if (planter) wasm.reset_planter(seed);
+    else wasm.reset(seed);
     s = read();
     selected = -1;
     firstContact = null;
@@ -178,9 +186,16 @@
     if (Array.isArray(d.orders))
       orders = d.orders
         .slice(0, 40)
-        .filter((a) => a === 33 || (Number.isInteger(a) && a >= 1 && a <= 32 && known.includes((a - 1) % 16)));
+        .filter(
+          (a) =>
+            a === 33 ||
+            (Number.isInteger(a) && a >= 1 && a <= 32 && known.includes((a - 1) % 16)) ||
+            (planter && (a === 34 || a === 35) && s[planters[a - 34]] === 1),
+        );
     if (Array.isArray(d.move) && d.move.length === 2 && d.move.every(Number.isInteger))
-      move = d.move.some((n) => n < 0) ? [-1, -1] : [Math.min(d.move[0], 3600), Math.min(d.move[1], 2400)];
+      move = d.move.some((n) => n < 0)
+        ? [-1, -1]
+        : [Math.min(d.move[0], 3600), Math.min(d.move[1], 2400)];
     if (!resume && (move || orders.length)) {
       waiting = false;
       paused = true;
@@ -209,6 +224,19 @@
   }
   function brief(n = seed) {
     reset(n);
+    if (planter)
+      return show(
+        'The planters',
+        'Backyard   /   Yard ' + (seed + 1) + '   ·   ' + fmt(s[1]),
+        `<p>Beat the reds to <b>${s[8]} broods</b>, <span class="gold">${s[5]} sugar</span> and <span class="pink">${s[6]} protein</span>. Keep your workers close or risk a second nest to shorten your busiest trails.</p>
+        <p><b>Explore the middle of the yard.</b> Find a planter, then choose <b>Found here</b> to send ${s[563]} workers with ${s[560]} sugar and ${s[561]} protein. The first colony to arrive claims it. If the reds get there first or tie you, your workers walk home empty.</p>
+        <p class="note">Both nests share a pantry. You can win from home alone. On new maps the richest food may be at the edges.</p>`,
+        [
+          ['Explore →', () => start(n), 'begin'],
+          ['New yard', () => brief(n + 1)],
+          ['Guide', () => guide(() => brief(n))],
+        ],
+      );
     show(
       'Into the backyard',
       'Expedition   /   Yard ' + (seed + 1) + '   ·   ' + fmt(s[1]),
@@ -252,9 +280,16 @@
         s[15] +
         ' sugar and ' +
         s[16] +
-        ' protein. A nurse stays home for ' +
+        ' protein. Nursing takes ' +
         s[14] +
-        ' seconds. Two new workers help forage but increase upkeep. Twenty seconds at zero sugar ends a colony.</p>',
+        ' seconds. Two new workers help forage but increase upkeep. Twenty seconds at zero sugar ends a colony.</p>' +
+        (planter
+          ? `<p><b>Expand or stay.</b> Scout the middle for planters. Found one daughter nest by sending ${s[563]} workers, ${s[560]} sugar and ${s[561]} protein. Keep ${s[562]} sugar in reserve. Workers finish their trips first. If the reds arrive first, you lose the provisions. On a tie both crews retreat empty.</p>
+        <p><b>Two nests, one pantry.</b> Shorter return trips can repay the cost if food remains near the new nest. You can also win by investing everything at home. Press 1 or 2 to inspect a known planter, G to locate the caravan or daughter, H for home.</p>
+        <details><summary>Field note · How does a new nest begin?</summary>
+          <p class="note">European red ant colonies (<i>Myrmica rubra</i>) can spread by budding. A queen and workers move together. Black garden ant queens (<i>Lasius niger</i>) start without workers. Both sides use budding here so you can compare routes. The shared pantry and costs simplify real colony life.</p>
+        </details>`
+          : ''),
       [['Back', back]],
     );
   }
@@ -265,7 +300,7 @@
     if (won) {
       highest++;
       try {
-        localStorage.setItem('yard-wins-1', String(highest));
+        localStorage.setItem(victoryKey, String(highest));
       } catch {}
     }
     const spent = known
@@ -325,13 +360,28 @@
             ' delivered.</p>'
           : '') +
         '<p>' +
-        (won ? 'Try a fresh yard or replay this one with a different opening.' : hint) +
+        (planter
+          ? expeditionResult(won)
+          : won
+            ? 'Try a fresh yard or replay this one with a different opening.'
+            : hint) +
         '</p>',
       [
         ['Replay this yard', () => start(seed)],
         ['New yard →', () => brief(seed + 1)],
       ],
     );
+  }
+  function expeditionResult(won) {
+    if (s[553] === 3)
+      return `You settled the ${directions[s[554]].toLowerCase()} planter at ${fmt(s[557])}. Workers delivered ${s[558]} food through the daughter nest. The expedition cost ${s[560]} sugar and ${s[561]} protein.`;
+    if (s[553] === 1 || s[553] === 2)
+      return 'Your expedition was still on its way when the race ended. Start earlier or keep your crew gathering supplies at home.';
+    if (s[559])
+      return 'The expedition was turned back at a contested planter. Next time, check the rival route or keep your provisions at home.';
+    return won
+      ? 'One nest was enough. Try a daughter nest while the central patches are still rich.'
+      : 'You kept your workers at home. A daughter nest can shorten long trips to the middle.';
   }
   function name(i) {
     return names[s[sites[i] + 10]] + ' ' + (known.indexOf(i) + 1);
@@ -400,6 +450,7 @@
   }
   function action(a) {
     if (!running || orders.length >= 40 || (a === 33 && orders.includes(33))) return;
+    if (a >= 34 && (!planter || !s[planters[a - 34] + 6] || orders.some((a) => a >= 34))) return;
     awaken();
     orders.push(a);
     dirty = true;
@@ -462,10 +513,115 @@
     if (!old[12] && s[12]) cue('A nurse leaves the trails', 'brood');
     if (s[7] > old[7]) cue('Two new workers · Choose their trail', 'hatch');
     if (old[3] && !s[3]) soundscape.cue('warning');
+    if (planter) expeditionCue(old, a);
     if (s[2]) finish();
     dirty = true;
   }
+  function expeditionCue(old, action) {
+    const found = planters.findIndex((r) => s[r] && !old[r]);
+    if (action >= 34 && !s[553]) cue('Dispatch failed · Check supplies and planter status', 'warning');
+    else if (s[553] !== old[553]) {
+      if (s[553] === 1) cue('Workers are gathering at home · Provisions spent', 'mark');
+      else if (s[553] === 2) cue('Caravan underway · Press G to locate', 'found');
+      else if (s[553] === 3) cue('Daughter nest settled · Press G to locate', 'hatch', 5);
+      else if (s[553] === 4)
+        cue(
+          s[planters[s[554]] + 3] === 2
+            ? 'The reds got there first · Crew returning empty'
+            : 'Tied at the planter · Both crews retreat empty',
+          'rival',
+          5,
+        );
+      else cue('Expedition home · Workers available again', 'mark');
+    } else if (s[565] && !old[565]) cue('Rival caravan spotted · Check their route', 'rival');
+    else if (found >= 0) cue(directions[found] + ' planter discovered · Inspect the site', 'found');
+    else if (s[558] && !old[558]) cue('First delivery to the daughter nest', 'found');
+  }
+  function updatePlanters() {
+    const queued = orders.find((a) => a >= 34);
+    const mission = s[553];
+    const expense = `${s[563]} workers · ${s[560]} sugar · ${s[561]} protein`;
+    const pct = Math.round(s[564] * 100) + '%';
+    const status = [
+      'Optional',
+      'Gathering',
+      'Marching · ' + pct,
+      'Settled · ' + fmt(s[557]),
+      'Returning',
+    ][mission];
+    const knownSite = planters.some((r) => s[r]);
+    const needs =
+      s[3] < s[560] + s[562]
+        ? `Need ${s[560] + s[562]} sugar`
+        : s[4] < s[561]
+          ? `Need ${s[561]} protein`
+          : 'Crew busy';
+    txt('dispatchStatus', queued ? 'Queued' : status);
+    txt(
+      'provisions',
+      queued
+        ? 'Orders take effect when play resumes.'
+        : mission === 3
+          ? `${s[558]} food delivered · Shared pantry`
+          : mission === 4
+            ? 'Lost the site · Provisions spent'
+            : mission === 2
+              ? 'Press G to locate the caravan.'
+              : mission === 1
+                ? 'Waiting for workers to return home.'
+                : knownSite
+                  ? expense
+                  : 'Scout the middle for a shorter route.',
+    );
+    $('daughter').hidden = !mission;
+    txt('daughter', mission === 3 ? 'Daughter' : 'Caravan');
+    for (const [i, r] of planters.entries()) {
+      const owner = s[r + 3];
+      const current = s[r + 4];
+      const button = $('found' + i);
+      const active = mission && s[554] === i;
+      const occupied =
+        owner === 1
+          ? 'Daughter'
+          : current
+            ? 'Rival nest'
+            : 'Rival · ' + Math.ceil(s[0] - s[r + 5]) + 's ago';
+      const age = Math.ceil(s[0] - s[r + 5]) + 's ago';
+      const condition = !s[r]
+        ? 'Uncharted'
+        : owner
+          ? occupied
+          : current
+            ? 'Open · in sight'
+            : 'Open · ' + age;
+      $('look' + i).disabled = !s[r];
+      $('look' + i).classList.toggle('active', Boolean(active));
+      txt(i ? 'south' : 'north', condition);
+      txt(
+        'found' + i,
+        !s[r]
+          ? 'Scout first'
+          : owner
+            ? 'Claimed'
+            : queued
+              ? queued === 34 + i
+                ? 'Queued'
+                : '—'
+              : mission
+                ? active
+                  ? status
+                  : '—'
+                : s[r + 6]
+                  ? 'Found here'
+                  : needs,
+      );
+      button.disabled = !!queued || !s[r + 6] || orders.length >= 40;
+      const why = `Send ${expense}. Keep ${s[562]} sugar in reserve. First arrival claims the planter.`;
+      if (button.title !== why) button.title = why;
+    }
+  }
   function update() {
+    if (planter) updatePlanters();
     txt('clock', fmt(s[1] - s[0]));
     txt('pause', paused ? 'Resume' : 'Pause');
     txt('yard', 'Yard ' + (seed + 1) + ' · ' + Math.round(cam.z * 100) + '%');
@@ -483,7 +639,12 @@
       txt(goalId, ' / ' + s[goal]);
       $(id).style.color = s[k] >= s[goal] ? 'var(--mint)' : '';
     }
-    txt('goal', 'Beat the reds to all three goals. Upkeep ' + s[23] + ' sugar/min.');
+    txt(
+      'goal',
+      planter
+        ? 'Race the reds · Upkeep ' + s[23] + ' sugar/min'
+        : 'Beat the reds to all three goals. Upkeep ' + s[23] + ' sugar/min.',
+    );
     txt(
       'found',
       known.length + ' found' + ($('scroll').scrollHeight > $('scroll').clientHeight ? ' · Scroll' : ''),
@@ -500,6 +661,8 @@
             : 'Raise brood · ' + s[15] + ' sugar + ' + s[16] + ' protein',
     );
     $('brood').disabled = !s[17] || orders.includes(33);
+    const reserved = planter && s[553] && s[553] !== 3 ? s[563] : 0;
+    const crew = s[9] - 1 - Number(!!s[12]) - reserved;
     for (const i of known) {
       const r = sites[i];
       txt(
@@ -516,16 +679,18 @@
       $('site' + i).classList.toggle('active', selected === i);
       txt('num' + i, s[r + 5]);
       $('minus' + i).disabled = !s[r + 5];
-      $('plus' + i).disabled = (!s[r + 2] && s[r + 10] !== 0) || s[r + 5] >= s[9] - 1 - Number(!!s[12]);
+      $('plus' + i).disabled = (!s[r + 2] && s[r + 10] !== 0) || s[r + 5] >= crew;
     }
     const contest = known.find((i) => s[sites[i] + 13] > 0 && s[sites[i] + 6] > 0);
     txt(
       'alert',
-      s[33]
-        ? (contest !== undefined
-            ? 'Reds at ' + name(contest)
-            : s[33] + ' red ant' + (s[33] === 1 ? '' : 's') + ' in sight') + ' · Locate →'
-        : '',
+      planter && s[565]
+        ? 'Rival caravan in sight · Locate →'
+        : s[33]
+          ? (contest !== undefined
+              ? 'Reds at ' + name(contest)
+              : s[33] + ' red ant' + (s[33] === 1 ? '' : 's') + ' in sight') + ' · Locate →'
+          : '',
     );
     txt(
       'tip',
@@ -551,6 +716,18 @@
     if (paused) hint = 'Paused · Give orders, then press Space';
     txt('toast', hint);
   }
+  const painters = planter
+    ? [
+        drawTerrain,
+        drawPlanter,
+        drawRoutes,
+        drawObjects,
+        drawAnts,
+        drawFog,
+        drawLabels,
+        drawPlanterLabels,
+      ]
+    : [drawTerrain, drawRoutes, drawObjects, drawAnts, drawFog, drawLabels];
   function draw() {
     const w = Math.round(board.clientWidth * Math.min(devicePixelRatio, 2)),
       h = Math.round((w * 2) / 3);
@@ -561,13 +738,14 @@
     const { x, y } = cam;
     g.setTransform(w / cam.w, 0, 0, h / cam.h, (-x * w) / cam.w, (-y * h) / cam.h);
     if (field.naturalWidth) {
-      for (const f of [drawTerrain, drawRoutes, drawObjects, drawAnts, drawFog, drawLabels]) {
+      for (const f of painters) {
         g.save();
         f(g, s, s[0], cam, selected);
         g.restore();
       }
     }
     drawMini(m, s, cam);
+    if (planter) drawPlanterMini(m, s, cam);
   }
   function frame(now) {
     const dt = clamp((now - last) / 1000, 0, 0.5);
@@ -663,8 +841,31 @@
     following = false;
     center(s[27], s[28], 1);
   };
+  if (planter) {
+    document.title = 'Lawn of the Ants · The planters';
+    document.body.classList.add('expanding');
+    $('planters').hidden = false;
+    txt('chapter', 'The planters');
+    txt('home', 'Home');
+    $('daughter').onclick = () => {
+      if (s[553]) {
+        following = false;
+        center(s[555], s[556], 1);
+      }
+    };
+    for (const [i, r] of planters.entries()) {
+      $('look' + i).onclick = () => {
+        if (s[r]) {
+          following = false;
+          center(s[r + 1], s[r + 2], 1);
+        }
+      };
+      $('found' + i).onclick = () => action(34 + i);
+    }
+  }
   $('brood').onclick = () => action(33);
   $('alert').onclick = () => {
+    if (planter && s[565]) return pan(s[566], s[567]);
     const site = known.find((i) => s[sites[i] + 13] > 0 && s[sites[i] + 6] > 0);
     if (site !== undefined) {
       pan(s[sites[site]], s[sites[site] + 1]);
@@ -740,6 +941,8 @@
       if (key === 'b') $('brood').click();
       else if (key === 'f') $('follow').click();
       else if (key === 'h') $('home').click();
+      else if (planter && key === 'g') $('daughter').click();
+      else if (planter && (key === '1' || key === '2')) $('look' + (Number(key) - 1)).click();
       else if (key === ' ' || key === 'escape') $('pause').click();
       else if (key === '-' || key === '=') zoom(key === '-' ? -1 : 1);
       else return;

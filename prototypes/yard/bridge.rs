@@ -27,3 +27,11 @@ pub extern "C" fn snapshot() -> *const f32 {
         v.as_ptr()
     })
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn reset_planter(seed: u32) {
+    GAME.with_borrow_mut(|(w, _)| *w = World::expedition(seed));
+}
+
+#[cfg(test)]
+mod planter_checks;

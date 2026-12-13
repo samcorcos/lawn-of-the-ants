@@ -8,8 +8,16 @@ const yardMarkers = (() => {
     coral = '#ff927a';
   const family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
   const tau = 2 * Math.PI;
-  const hits = [];
+  const hits = [],
+    overlays = [];
   const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+  // The line shows the return trip. New loads go to the nearer active nest.
+  function returnNest(s, j) {
+    if (!s[552] || s[553] !== 3) return 27;
+    const distance = (i) => (s[j] - s[i]) ** 2 + (s[j + 1] - s[i + 1]) ** 2;
+    return distance(555) < distance(27) ? 555 : 27;
+  }
 
   function routes(c, s, t, cam) {
     const k = Math.pow(cam.z, -0.63);
@@ -19,13 +27,14 @@ const yardMarkers = (() => {
       const scent = clamp(s[j + 8], 0, 1),
         busy = s[j + 6] > 0;
       if (!busy && !s[j + 5] && scent < 0.035) continue;
-      const dx = s[j] - s[27],
-        dy = s[j + 1] - s[28];
+      const home = returnNest(s, j),
+        dx = s[j] - s[home],
+        dy = s[j + 1] - s[home + 1];
       const end = Math.hypot(dx, dy) - 40;
       if (end <= 40) continue;
       const strength = clamp(0.18 + 0.55 * scent + (busy ? 0.22 : 0), 0, 1);
       c.save();
-      c.translate(s[27], s[28]);
+      c.translate(s[home], s[home + 1]);
       c.rotate(Math.atan2(dy, dx));
       c.lineCap = 'round';
       c.beginPath();
@@ -141,7 +150,26 @@ const yardMarkers = (() => {
   }
 
   function labels(c, s, t, cam, selected) {
-    hits.length = 0;
+    hits.length = overlays.length = 0;
+    // The camera tools grow when the expedition starts. Use their rendered
+    // bounds in world units, so the same placement works after a resize.
+    if (s[552]) {
+      const board = c.canvas.getBoundingClientRect();
+      if (board.width && board.height) {
+        const sx = cam.w / board.width,
+          sy = cam.h / board.height;
+        for (const id of ['area', 'controls', 'toast']) {
+          const rect = document.getElementById(id)?.getBoundingClientRect();
+          if (!rect?.width) continue;
+          overlays.push([
+            cam.x + (rect.x - board.x + rect.width / 2) * sx,
+            cam.y + (rect.y - board.y + rect.height / 2) * sy,
+            (rect.width * sx) / 2,
+            (rect.height * sy) / 2,
+          ]);
+        }
+      }
+    }
     const z = cam.z,
       compact = z < 0.68,
       k = (compact ? 0.87 : 1) / z;
@@ -183,8 +211,31 @@ const yardMarkers = (() => {
       const aw = note ? Math.ceil(c.measureText(note).width) + 9 : 0;
       const w = 37 + nw + sw + cw + aw,
         h = compact ? 31 : 36;
-      const cx = centerX(x, w),
+      let cx = centerX(x, w),
         cy = above(y);
+      // At lawn scale the pill above a cache can obscure an entire planter.
+      // Try the other three sides using only the player's known landmarks.
+      if (s[552]) {
+        const hw = (w / 2 + 4) * k,
+          hh = (h / 2 + 4) * k;
+        const clear = (u, v) =>
+          u >= cam.x + hw &&
+          u <= cam.x + cam.w - hw &&
+          v >= cam.y + hh &&
+          v <= cam.y + cam.h - hh &&
+          !occupied(u, v, hw, hh) &&
+          [576, 584].every(
+            (b) => !s[b] || Math.abs(s[b + 1] - u) > hw + 80 || Math.abs(s[b + 2] - v) > hh + 80,
+          );
+        if (!clear(cx, cy)) {
+          const free = [
+            [cx, 2 * y - cy],
+            [x + hw + 68, y],
+            [x - hw - 68, y],
+          ].find(([u, v]) => clear(u, v));
+          if (free) [cx, cy] = free;
+        }
+      }
       c.save();
       c.translate(cx, cy);
       c.scale(k, k);
@@ -274,7 +325,14 @@ const yardMarkers = (() => {
     }
     return -1;
   }
-  return { routes, labels, hit };
+  // Share the current badge bounds to keep planter annotations off food labels.
+  function occupied(x, y, hw, hh) {
+    return (
+      hits.some(([, u, v, w, h]) => Math.abs(x - u) < hw + w && Math.abs(y - v) < hh + h) ||
+      overlays.some(([u, v, w, h]) => Math.abs(x - u) < hw + w && Math.abs(y - v) < hh + h)
+    );
+  }
+  return { routes, labels, hit, occupied, returnNest };
 })();
 function drawRoutes(ctx, s, t, cam) {
   yardMarkers.routes(ctx, s, t, cam);

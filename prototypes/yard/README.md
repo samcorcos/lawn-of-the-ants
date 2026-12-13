@@ -21,6 +21,20 @@ Open `target/yard.html` in a desktop browser. **Explore** starts Yard 8. **Learn
 - **Delegate.** Choose an already discovered fallback for empty fruit and insect trails. The shortcut reassigns a worker each second while the last observation indicates food. A stale destination can waste a round trip. Renewing clover never triggers automatic withdrawal.
 - **Grow.** Press B to invest 8 sugar, 6 protein and a nurse for 12 seconds. Each brood adds two workers. Each adult costs a sugar every 30 seconds. Twenty seconds at zero sugar ends the colony. Keep growing while you forage. At three broods you still need 40 sugar and 8 protein before your rival. Both sides have four minutes of game time.
 
+## The planters
+
+Open `target/planters.html` for the [longer race](https://github.com/samcorcos/lawn-of-the-ants/issues/29). Both colonies start over on the same terrain. Reach 70 sugar, 12 protein and three broods before the reds within five minutes. Win from home or risk three workers, 10 sugar and four protein for a shorter return route. Leave six sugar at home. Use **1** or **2** to inspect a discovered site, **G** to find your procession or daughter, **H** for home. Use `yard.html?planter=7` to repeat the first layout by seed.
+
+An expedition spends the provisions and reserves the crew immediately. The colony finishes any trips in progress before marching. The first party there keeps the site. Losing workers have to walk back and the provisions are gone. A simultaneous arrival turns both crews back. Orders use last-seen ownership. A rival may already have settled an apparently open site.
+
+**New yard** can move the largest plum, caterpillar or both to the edges. The two colonies still start with equal access. The [layout comparison](mix_study.md) tests where expansion pays. Scouting the middle every time can give up the richest finds. Only the standalone planter mission rotates layouts. Yard 8 in the campaign uses the original balance fixture.
+
+A new nest gives the colony local sight. Workers return to the nearer entrance after pickup. Dispatch uses the closest available idle worker for the prioritized route. Nurses can raise brood at either entrance. Both nests draw on one pantry. Neither settlement nor a return trip suspends upkeep. Twenty seconds without sugar ends the race. The journal records first wins, settlement time and food delivered through the daughter. Workers and buildings do not yet continue across missions.
+
+This experiment compresses colony growth and treats the queen as part of the expedition. Established [European red ant colonies can spread by budding](https://ask.ifas.ufl.edu/publication/in746). [Black garden ant queens can found colonies without workers](https://pmc.ncbi.nlm.nih.gov/articles/PMC5701228/). Both sides use the same movement, cost and pooled storage rules here to compare route decisions. Species-specific founding remains open.
+
+The [matched timing study](planter_study.md) compares expansion, holding home and removing escort labor. The [rival study](planter_rival.md) found a strong bias toward early settlement at faster speeds. Keep these rules experimental pending human tests and further counterplay. The [crew comparison](crew.md) separately tests alternatives to frequent clicks on the original yard. The standing-target script is an experiment only.
+
 ## Rules and evidence
 
 Backyard v1 can run alone or as a mission in the offline campaign. The shared route benchmark remains unchanged. Both controllers use seat-specific observations of the same 30 Hz Rust world. Rust updates live vision around the nest, scout and workers. The camera never grants vision. In a solo WebAssembly build the world runs locally. Hiding information from the interface and rival does not provide online anti-cheat protection.
@@ -34,13 +48,13 @@ The 3,600 × 2,400 yard contains 16 seeded sites with opposed starting layouts. 
 - **Order frequency.** The [cadence comparison](cadence.md) tests the same strategies at half-second and two-second intervals. A clover fallback cuts time assigned to depleted sources. The faster scripts still win much more often.
 - **Old sightings.** The [revisit comparison](revisit.md) changes one scout order. Checking a remembered patch can turn a loss into a win or cost a victory. The detour also changes timing, so the test leaves open which visible clues help players make that choice.
 
-From this directory after building, run the Rust tests and [balance sweep](findings.md). The final three commands need Node.js, Playwright and Chromium. The two scripted wins use different openings on one map through browser controls with a controlled frame clock.
+From this directory after building, run the Rust tests and [balance sweep](findings.md). The final four commands need Node.js, Playwright and Chromium. The two scripted wins use different openings on one map through browser controls with a controlled frame clock.
 
 ```sh
 (
 set -e
 rustfmt --edition 2024 --check *.rs
-for unit in bridge session cadence revisit
+for unit in bridge session cadence revisit standing planter_study planter_rival mix_study
 do
   clippy-driver --edition 2024 --test -D warnings --emit=metadata "$unit.rs" -o "target/$unit.rmeta"
   rustc --edition 2024 -O --test "$unit.rs" -o "target/$unit-tests"
@@ -51,6 +65,7 @@ rustc --edition=2024 -O balance.rs -o target/balance
 node test.cjs
 node campaign.cjs
 CLOVER_FIRST=1 node campaign.cjs
+node planter_test.cjs
 )
 ```
 

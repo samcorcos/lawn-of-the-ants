@@ -253,6 +253,78 @@
       color: #c0d2c6;
       background: #31483e;
     }
+    #planters {
+      border-block: 1px solid var(--line);
+      padding: 7px 0;
+    }
+    #planters .line {
+      align-items: baseline;
+    }
+    #dispatchStatus {
+      font-size: 12px;
+      font-weight: 650;
+    }
+    #provisions {
+      font-size: 12px;
+      margin: 2px 0 5px;
+      color: var(--dim);
+    }
+    #sites {
+      display: flex;
+      gap: 5px;
+    }
+    .planter {
+      flex: 1;
+      min-width: 0;
+    }
+    .planter button {
+      width: 100%;
+      padding: 4px 2px;
+      font-size: 12px;
+    }
+    .planter .locate {
+      line-height: 1.15;
+      border-radius: 8px 8px 0 0;
+      background: #11241f8c;
+    }
+    .locate span {
+      display: block;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--dim);
+      margin-top: 2px;
+    }
+    .planter button:last-child {
+      border-top: 0;
+      border-radius: 0 0 8px 8px;
+      background: #94efd526;
+      color: var(--mint);
+    }
+    .planter button:last-child:enabled:hover {
+      background: var(--mint);
+      color: #142d27;
+    }
+    .planter button:disabled {
+      opacity: 1;
+      color: var(--dim);
+      background: #213931;
+    }
+    .planter button:focus-visible {
+      position: relative;
+      z-index: 1;
+    }
+    .expanding #tip {
+      display: none;
+    }
+    .expanding #panel {
+      gap: 6px;
+    }
+    .expanding #list {
+      min-height: 106px;
+    }
+    .expanding #goal {
+      font-size: 11px;
+    }
     #list {
       min-height: 128px;
       flex: 1;
@@ -348,6 +420,11 @@
     dialog .note {
       font-size: 13px;
     }
+    dialog summary {
+      color: var(--mint);
+      cursor: pointer;
+      font-weight: 600;
+    }
     #actions {
       margin-top: 19px;
       flex-wrap: wrap;
@@ -409,6 +486,22 @@
         font-size: 25px;
       }
     }
+    @media (max-height: 800px) and (min-width: 961px) {
+      .expanding #panel {
+        padding: 8px 10px;
+        gap: 5px;
+      }
+      .expanding #mini {
+        max-width: 215px;
+        margin: 4px auto 0;
+      }
+      .expanding #brood {
+        margin-top: 4px;
+      }
+      .expanding #planters {
+        padding: 4px 0;
+      }
+    }
     @media (max-width: 960px) {
       #screen {
         grid-template-columns: 1fr;
@@ -436,6 +529,17 @@
       }
       #toast {
         font-size: 12px;
+      }
+    }
+    @media (min-width: 611px) and (max-width: 960px) {
+      .expanding #carto {
+        grid-row: 1/4;
+      }
+      .expanding #list {
+        grid-row: 5/8;
+      }
+      .expanding #planters {
+        grid-column: 2;
       }
     }
     @media (max-width: 610px) {
@@ -478,7 +582,7 @@
     <header>
       <div class="side">
         <h1>Lawn <em>of the</em> Ants</h1>
-        <small>The backyard</small>
+        <small id="chapter">The backyard</small>
       </div>
       <div class="tools">
         <span id="clock">4:00</span><button id="speed" title="Change speed · ½×, 1× or 2×">1×</button
@@ -499,7 +603,10 @@
         <div id="controls">
           <button id="zoomOut" aria-label="Zoom out">−</button
           ><button id="zoomIn" aria-label="Zoom in">+</button><button id="follow">Follow scout</button
-          ><button id="home">Nest</button>
+          ><button id="home" title="Locate the original nest · H">Nest</button>
+          <button id="daughter" title="Locate the expedition or daughter nest · G" hidden>
+            Daughter
+          </button>
         </div>
         <div id="toast" role="status"></div>
       </div>
@@ -522,6 +629,40 @@
           <p class="note" id="goal"></p>
           <button class="main" id="brood">Raise brood</button>
         </div>
+        <section id="planters" hidden aria-label="Daughter nest">
+          <div class="line">
+            <small>Daughter nest</small><span class="mint" id="dispatchStatus"></span>
+          </div>
+          <p id="provisions"></p>
+          <div id="sites">
+            <div class="planter">
+              <button id="look0" class="locate" title="Locate the north planter · 1" disabled>
+                North<span id="north"></span>
+              </button>
+              <button
+                id="found0"
+                aria-describedby="provisions north"
+                aria-label="Found at the north planter"
+                disabled
+              >
+                Found here
+              </button>
+            </div>
+            <div class="planter">
+              <button id="look1" class="locate" title="Locate the south planter · 2" disabled>
+                South<span id="south"></span>
+              </button>
+              <button
+                id="found1"
+                aria-describedby="provisions south"
+                aria-label="Found at the south planter"
+                disabled
+              >
+                Found here
+              </button>
+            </div>
+          </div>
+        </section>
         <div class="line"><small id="found">Known food</small><span class="mint" id="free"></span></div>
         <div id="list"><div id="scroll"></div></div>
         <label class="line note"

@@ -14,7 +14,10 @@ subprocess.run([
 html = (root / "game.html").read_text()
 for token, asset in [("WASM_BYTES", wasm), ("GRASS_BYTES", root / "habitat.png")]:
     html = html.replace(token, base64.b64encode(asset.read_bytes()).decode("ascii"))
-scripts = ["terrain", "objects", "trails", "ants", "mist", "minimap", "sound", "client"]
+scripts = ["terrain", "objects", "trails", "ants", "mist", "minimap", "planter", "sound", "client"]
 code = "\n;\n".join((root / f"{name}.js").read_text() for name in scripts)
-(out / "yard.html").write_text(html.replace("/*GAME*/", code))
+html = html.replace("/*GAME*/", code)
+(out / "yard.html").write_text(html)
+(out / "planters.html").write_text(html.replace('<html lang="en">', '<html lang="en" data-planter>', 1))
 print(out / "yard.html")
+print(out / "planters.html")
