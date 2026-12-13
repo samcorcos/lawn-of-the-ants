@@ -54,6 +54,8 @@ def assemble(folder, name):
 
 
 grass_field, grass, grass_engine = assemble(args.grass, "grass")
+if 'id="crewCount"' not in grass or 'parties.save(s)' not in grass:
+    parser.error("Build with the Grass client supporting saved crew sizes. See campaign/README.md.")
 field, yard, yard_engine = assemble(args.yard, "yard")
 if grass_field is not None and grass_field != field:
     parser.error("The shared lawn image differs between scenes")
@@ -63,9 +65,9 @@ if match.count("<script>") != 1 or match.count(field) != 1 or match.count(' data
     parser.error("The campaign needs the standalone yard skirmish. See campaign/README.md.")
 if 'match.replay(wasm, read)' not in match or 'scoutPath: route.save()' not in yard:
     parser.error("Build with the Yard client supporting resumable field orders and skirmishes.")
-if ('dataset.decision' not in match or 'id="crewCount"' not in match
-        or not all((args.yard / f"target/decision-{i}.html").is_file() for i in range(1, 6))):
-    parser.error("Build with the Yard client supporting all five decisions and partial trail orders. See campaign/README.md.")
+if ('dataset.decision' not in match or 'id="crewCount"' not in match or 'watch.startAt(' not in match
+        or not all((args.yard / f"target/decision-{i}.html").is_file() for i in range(1, 7))):
+    parser.error("Build with the Yard client supporting all six decisions and partial trail orders. See campaign/README.md.")
 match = match.replace(field, "@@HABITAT@@").replace("<script>", "<script>window.yardMatch = parent.yardMatch;\n")
 art = encoded(repo / "assets/references/grass/grass-macro-contest.jpg")
 practice = json.loads((root / "practice.json").read_text()) if args.practice else None

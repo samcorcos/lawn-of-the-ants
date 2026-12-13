@@ -4,7 +4,7 @@ Open **lawn.html** in a desktop browser. The entire [five-mission playtest](http
 
 **Desktop only for now.** Optimize keyboard and mouse controls and legibility at desktop resolutions. Defer phone layouts and touch controls.
 
-In all five missions, hold **WASD** to walk your scout. Press **Q** to choose a crew, **X** to recall it or **Esc** to cancel the selection. In the first three missions, redirect the selected crew by clicking another established trail or pressing its number (**1–4**).
+In all five missions, hold **WASD** to walk your scout. Press **Q** to choose a crew and **[** or **]** to change how many workers will move. Hover over food to preview the new assignments. Press **X** to recall that number or **Esc** to cancel the selection. In the first three missions, redirect the selected crew by clicking another established trail or pressing its number (**1–4**).
 
 - **First light.** With no crew selected, click food or press **1–4** to steer your scout. The first delivery recruits followers. Use **+** and **−** to change party sizes. Gather sugar for upkeep and protein for brood. Press **B** to raise a brood and **Z** to follow the scout.
 - **The rush.** Both nests get your chosen advantage. Race the reds to the plum or take protein while their workers are busy.
@@ -25,6 +25,7 @@ Choose **Practice a decision** on the title screen. Take control at a paused mom
 - **Red carrier** · Press **L** to follow the nearest visible carrier or scout on your own. Tracking ends when you lose the trail or discover a new entrance. **L** again, WASD or a direct scout order takes over.
 - **Contested trails** · Drag a box around workers to select their whole trails. Click food to redirect them or press **X** to recall. Each worker finishes its trip. **Shift+Q** selects working trails on screen. Middle-drag, Alt-drag or arrow keys pan the view.
 - **Split the trail** · Red passes Fly 11. Press **Q** to select Clover 1. Use **[** and **]** to decide how many workers you can spare for protein. Hover to preview the new counts, then click to commit.
+- **Two carriers** · Right-click the red worker you want to follow or its coral arrow. **L** follows the nearest one. Left-click the plum to gather instead. If you have a crew selected, press **Esc** before choosing a carrier.
 - **South planter** · On two different lawns, compare the same expansion cost to the food remaining nearby. You can leave the site unclaimed.
 
 Both backyard missions use the same scout, tracking and group controls. They retain their own opponent and recordings.
@@ -41,7 +42,7 @@ The nests can start on different rows. The rival may head straight for a planter
 
 ## First contact in the backyard
 
-In missions four and five, hold **WASD** to walk past known food without committing your scout to a delivery. Click food to collect it. **R** locates a visible rival caravan, a contested working trail or the latest report. Press **L** to follow a visible loaded red ant toward its entrance. Tracking ends on a lost or ambiguous sighting. Once the ant leaves sight the report stays put and expires after 15 game seconds. **F** returns to the scout.
+In missions four and five, hold **WASD** to walk past known food without committing your scout to a delivery. Click food to collect it. **R** locates a visible rival caravan, a contested working trail or the latest report. Right-click a visible loaded red ant to follow it toward its entrance or use **L** for the nearest one. Tracking ends on a lost or ambiguous sighting. Once the ant leaves sight the report stays put and expires after 15 game seconds. **F** returns to the scout.
 
 Drag a box around foragers to choose their trails, or use **Q** for one crew. Use **[** or **]** to split a single crew. Click food to redirect. Paused routes, tracking and transfers resume even when you leave between releasing and reassigning a worker. **X** recalls the selected count. **Esc** cancels the remaining changes. A worker carrying food finishes the trip. **V** hides the field markings. The campaign retains its own opponent, empty-trail fallback and replays. These orders compete for deliveries. They do not command territorial defense.
 
@@ -84,7 +85,7 @@ rustup target add wasm32-unknown-unknown
 python3 campaign/build.py
 ```
 
-The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `5412046` for grass and `0f24b48` for the backyard. The first three missions now use the meadow light map and smooth worker arrivals at the nest. The backyard shares the updated bodies and cast shadows but has separate terrain. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
+The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `e20ac53` for grass and `e27bae8` for the backyard. The first three missions now use the meadow light map and smooth worker arrivals at the nest. The backyard shares the updated bodies and cast shadows but has separate terrain. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
 
 ```sh
 python3 campaign/build.py --grass /path/to/crates/grass --yard /path/to/prototypes/yard
@@ -113,6 +114,8 @@ node campaign/match-finish.test-browser.cjs
 node campaign/field-resume.test-browser.cjs
 node campaign/watch-resume.test-browser.cjs
 node campaign/field-practice.test-browser.cjs
+node campaign/grass-portion.test-browser.cjs
+node campaign/carrier-resume.test-browser.cjs
 node campaign/split.test-browser.cjs
 node campaign/roaming.test-browser.cjs
 node campaign/atlas.test-browser.cjs  # includes journey.cjs
