@@ -30,8 +30,9 @@ def required(paths):
 def evaluate(pr, files, comments):
     labels = {item["name"] for item in pr["labels"]}
     authors = {label[7:] for label in labels if label.startswith("author:")}
-    if pr["base"]["ref"] != "main" or pr["state"] != "open" or pr["draft"]:
-        return "Waiting for a ready PR against main"
+    default = pr["base"]["repo"]["default_branch"]
+    if pr["base"]["ref"] != default or pr["state"] != "open" or pr["draft"]:
+        return f"Waiting for a ready PR against {default}"
     if not authors or not authors <= FAMILIES:
         return "Missing or unknown author family"
     if labels & {"changes-requested", "status:handoff"}:

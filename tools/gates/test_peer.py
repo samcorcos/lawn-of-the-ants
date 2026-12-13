@@ -4,7 +4,7 @@ from peer import evaluate, REPO
 
 class Review(unittest.TestCase):
     def setUp(self):
-        self.pr = dict(base=dict(ref="main"), state="open", draft=False, changed_files=1,
+        self.pr = dict(base=dict(ref="master", repo=dict(default_branch="master")), state="open", draft=False, changed_files=1,
                        labels=[dict(name="author:chatgpt")], user=dict(login="samcorcos"),
                        head=dict(sha="a"*40, repo=dict(full_name=REPO)))
         self.files = [dict(filename="crates/core/src/lib.rs")]
@@ -14,6 +14,15 @@ class Review(unittest.TestCase):
 
     def check(self, *votes):
         return evaluate(self.pr, self.files, list(votes))
+
+    def test_default_branch_rename(self):
+        base = self.pr["base"]
+        base["ref"] = "main"
+        self.assertIn("against master", self.check(self.vote))
+        base["repo"]["default_branch"] = "main"
+        self.assertFalse(self.check(self.vote))
+        base["ref"] = "master"
+        self.assertIn("against main", self.check(self.vote))
 
     def test_cross_family(self):
         self.assertFalse(self.check(self.vote))
