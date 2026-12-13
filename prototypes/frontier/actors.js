@@ -54,12 +54,23 @@ function makeActors(board) {
     report = { tick, points: points.map((p) => p && p.slice()), headings };
   }
 
+  const samples = Array(14);
+  let blending = false,
+    visualTick = 0;
+
   // A whole party can occupy the same simulation point. Leave the scout on
   // its exact point and give overlapping workers separate, selectable places.
   // A nurse leaves a hole in the party rather than renumbering the others.
-  function project(s, size) {
-    poses[0] = s.tick / 30;
+  function project(s, size, phase, issued) {
+    blending = false;
+    // Do not wind the stride clock back on resume.
+    visualTick = Math.min(s.tick, Math.max(visualTick, s.tick + phase - 1));
+    poses[0] = visualTick / 30;
     observe(s.tick, s.enemy);
+    // Only explicit movement recipients snap. Staffing and payment commands
+    // have no chosen body. Never snap a rival because of a local order.
+    const [kind, mask] = issued || [];
+    const direct = kind === 1 ? 1 : kind === 4 || kind === 5 ? mask << 1 : 0;
     const forward = s.home[0] < 1800 ? 1 : -1;
     const bearing = forward === 1 ? 0 : Math.PI;
     const nurses = s.sites.reduce((mask, site) => mask | (site?.nurse ? 1 << site.nurse : 0), 0);
@@ -67,10 +78,12 @@ function makeActors(board) {
       const centers = red ? rivals : allies;
       for (let id = 0; id < 7; id++) {
         const p = slot(red, id);
+        const index = red ? id + 7 : id;
         const worker = !red && id ? s.workers[id - 1] : null;
         const pos = red ? s.enemy[id] : id ? worker && [worker.x, worker.y] : s.scout;
         if (!pos || (!red && nurses & (1 << id))) {
           centers[id] = null;
+          samples[index] = null;
           poses[p + 5] = 3; // Skip before posing or sensing.
           if (!red) history[id] = null;
           continue;
@@ -131,6 +144,34 @@ function makeActors(board) {
           history[id] = { x, y, tick: s.tick, angle, moving };
         }
 
+        // Blend only adjacent, unambiguous public poses. Never predict a
+        // destination or carry a contact across a lost or repacked slot.
+        const prev = samples[index];
+        if (prev?.tick !== s.tick) {
+          const continuous =
+            phase < 1 &&
+            !(direct & (1 << index)) &&
+            moving &&
+            prev?.tick === s.tick - 1 &&
+            prev.size === size &&
+            (!red || live(s, prev)) &&
+            Math.hypot(cx - prev.cx, cy - prev.cy) < 12;
+          samples[index] = {
+            tick: s.tick, size, x, y, cx, cy,
+            dx: continuous ? prev.cx - cx : 0,
+            dy: continuous ? prev.cy - cy : 0,
+            // Respond on the very first movement tick, including at phase 0.
+            weight: !continuous ? 0 : prev.weight ? 1 : 0.5,
+          };
+        }
+        const sample = samples[index];
+        if (phase === 1 || sample.size !== size) sample.weight = 0;
+        if (sample.weight && (sample.dx || sample.dy)) {
+          const u = sample.weight * (1 - phase);
+          cx += sample.dx * u;
+          cy += sample.dy * u;
+          blending = true;
+        }
         centers[id] = [cx, cy];
         // Mesh origin lies 0.29 model units ahead of its visual midpoint.
         poses[p] = cx / size + 1.74 * Math.cos(angle);
@@ -222,9 +263,9 @@ function makeActors(board) {
     ctx.restore();
   }
 
-  function drawActors(ctx, s, cam, selection) {
+  function drawActors(ctx, s, cam, selection, phase = 1, issued) {
     const size = 1.3 * Math.max(1, 0.58 / cam.z);
-    project(s, size);
+    project(s, size, phase, issued);
     selection?.();
     overview(ctx, size, cam.z, false);
     if (swarm?.ready) {
@@ -253,11 +294,15 @@ function makeActors(board) {
   drawActors.reset = () => {
     report = null;
     history.fill(null);
+    samples.fill(null);
+    blending = false;
+    visualTick = 0;
     allies.fill(null);
     rivals.fill(null);
   };
   drawActors.centers = () => allies;
   drawActors.enemyCenters = () => rivals;
   drawActors.mode = mode;
+  drawActors.blending = () => blending;
   return drawActors;
 }

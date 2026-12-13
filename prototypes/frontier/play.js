@@ -573,10 +573,15 @@ function update() {
 }
 function render() {
   if (follow && !drag) center(...s.scout);
-  paint(s, cam, selected, pending, drag, pastContacts());
-  update();
+  // Camera tracking and drag selection always use the live pose.
+  const snap = paused || reduced.matches || speed !== 1 || follow || drag?.moved;
+  const issued = lastCommand?.at === s.tick - 1 ? lastCommand.cmd : null;
+  const phase = snap ? 1 : acc / 1000;
+  paint(s, cam, selected, pending, drag, pastContacts(), phase, issued);
+  if (dirty) update();
   dirty = false;
 }
+let lastPaint = 0;
 function frame(now) {
   const dt = clamp(now - last, 0, 500);
   last = now;
@@ -596,7 +601,10 @@ function frame(now) {
     const dy = arrows.has('arrowdown') - arrows.has('arrowup');
     look(cam.x + cam.w / 2 + (dx * dt) / cam.z, cam.y + cam.h / 2 + (dy * dt) / cam.z);
   }
-  if (dirty) render();
+  if (dirty || (paint.blending() && now - lastPaint >= 15)) {
+    render();
+    lastPaint = now;
+  }
   requestAnimationFrame(frame);
 }
 function pos(e, el = board) {
@@ -607,27 +615,32 @@ function point(e) {
   const [u, v] = pos(e);
   return [cam.x + u * cam.w, cam.y + v * cam.h];
 }
-function orderAt(x, y, shift, right) {
-  const tag = paint.hit(x, y, cam.z);
-  const near = (a, b, r) => Math.hypot(x - a, y - b) <= r;
-  if (!right && (!tag || shift)) {
-    let worker = -1,
-      distance = Math.max(18, 14 / cam.z);
-    paint.centers().forEach((p, i) => {
-      if (!p) return;
-      const d = Math.hypot(x - p[0], y - p[1]);
-      if (d < distance) {
-        worker = i;
-        distance = d;
-      }
-    });
-    if (
-      worker >= 0 &&
-      !(!shift && selected && s.sites.some((p) => p && near(p.x, p.y, Math.max(72, 34 / cam.z))))
-    ) {
-      select(worker ? (shift ? selected : 0) ^ (1 << (worker - 1)) : 0);
-      return;
+// Resolve the visible body's stable seat when pressed, before it can
+// leave the pointer or another ant can cross underneath. A drag ignores it.
+function workerAt(x, y) {
+  let worker = -1,
+    distance = Math.max(18, 14 / cam.z);
+  paint.centers().forEach((p, i) => {
+    if (!p) return;
+    const d = Math.hypot(x - p[0], y - p[1]);
+    if (d < distance) {
+      worker = i;
+      distance = d;
     }
+  });
+  return worker;
+}
+function orderAt(x, y, shift, { right, worker, tag }) {
+  const near = (a, b, r) => Math.hypot(x - a, y - b) <= r;
+  if (
+    worker >= 0 &&
+    (!tag || shift) &&
+    !(!shift && selected && s.sites.some((p) => p && near(p.x, p.y, Math.max(72, 34 / cam.z))))
+  ) {
+    // A nurse can go underground before release. Never pass that click
+    // through to a shelter, a replacement worker or the ground.
+    if (paint.centers()[worker]) select(worker ? (shift ? selected : 0) ^ (1 << (worker - 1)) : 0);
+    return;
   }
   // At overview zoom the enlarged shelter halo overlaps food. Keep both
   // radii, but send a scout to the nearer visible target. Parties still deploy.
@@ -666,6 +679,8 @@ board.onpointerdown = (e) => {
     u: x,
     v: y,
     id: e.pointerId,
+    worker: e.button === 0 && !e.altKey ? workerAt(x, y) : -1,
+    tag: paint.hit(x, y, cam.z),
     box: e.button === 0 && !e.altKey,
     right: e.button === 2,
     cx: cam.x + cam.w / 2,
@@ -697,7 +712,7 @@ board.onpointerup = (e) => {
         mask |= 1 << (i - 1);
     });
     select(mask);
-  } else if (!d.moved && (d.box || d.right)) orderAt(...point(e), e.shiftKey, d.right);
+  } else if (!d.moved && (d.box || d.right)) orderAt(...point(e), e.shiftKey, d);
 };
 board.onpointercancel = board.onlostpointercapture = (e) => {
   if (drag?.id === e.pointerId) {

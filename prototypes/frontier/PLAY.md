@@ -26,6 +26,12 @@ The rival's nursery totals appear only after the match. During play the surface 
 
 Only an uninterrupted group of visible workers moving at least 45 world pixels along the corridor can trigger a march report. It reports observed direction without guessing the destination. One scout passing the camera cannot erase a party sighting elsewhere. Each shelter remembers its own count for at most 15 seconds under fog, and clears that report if its center is revisited without a new sighting. WebGL2 renders the workers with a Canvas fallback. This is an input and strategy test. The scenery, walking and worker materials still need visual work.
 
+## Moving workers
+
+Press a moving worker to select it. Releasing the mouse still selects the same worker unless it became a nurse. Dragging a box selects the workers inside it on release. Shift adds or removes an individual.
+
+At normal speed the renderer fills gaps between consecutive visible positions. Simulation and orders still run at 30 ticks per second. A moving worker can appear up to one tick behind. Pause, follow, box selection, reduced motion and speed changes use the current positions. Newly seen enemies appear directly and lost contacts disappear immediately. See [the picking check](latch-browser.cjs) and [the pose checks](interpolation.test.cjs).
+
 ## What would justify keeping this?
 
 Ask where the player first expected red to move next, what they changed in response and whether a loss explained itself. Compare against the same matchup without contact reports. A win alone cannot answer that. No human result or held-out map result is claimed here.

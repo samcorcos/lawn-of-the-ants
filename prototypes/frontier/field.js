@@ -86,7 +86,7 @@ function makeField(canvas, mini, plums) {
     g.fillText(label, left + w / 2, top + h / 2);
     g.restore();
   }
-  function paint(s, cam, selected, pending, drag, memory) {
+  function paint(s, cam, selected, pending, drag, memory, phase, issued) {
     const w = sizeBoard();
     const { x, y, z } = cam;
     const k = w / cam.w;
@@ -157,7 +157,7 @@ function makeField(canvas, mini, plums) {
         arc(...a, r, '#0e241cd9', (active ? 6 : 4) / z);
         arc(...a, r, active ? mint : '#ffde91', (active ? 3 : 1.8) / z);
       });
-    actors(g, s, cam, z < 0.8 ? selection : null);
+    actors(g, s, cam, z < 0.8 ? selection : null, phase, issued);
     if (z >= 0.8) selection();
     bodies.length = 0;
     for (const p of [...actors.centers(), ...actors.enemyCenters()]) {
@@ -207,6 +207,7 @@ function makeField(canvas, mini, plums) {
     tags.find((t) => x * z >= t.x && x * z <= t.x + t.w && y * z >= t.y && y * z <= t.y + t.h)?.hit;
   paint.centers = actors.centers;
   paint.mode = actors.mode;
+  paint.blending = actors.blending;
   paint.resetActors = actors.reset;
   return paint;
 }
