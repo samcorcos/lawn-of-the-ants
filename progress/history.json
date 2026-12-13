@@ -776,5 +776,27 @@
     "title": "The checklist separates nine deployment trials from proof that scouting matters.",
     "pr": 24,
     "files": 1
+  },
+  {
+    "sha": "277e27427481aa1c87804f453a628fdee7f55ac4",
+    "time": 1797201322,
+    "title": "The paired analysis tool reached master. It checks evidence for a scouting advantage.",
+    "pr": 0,
+    "files": 5
+  },
+  {
+    "sha": "072df922aa97de810db0251c6ee8b337e18488ea",
+    "time": 1797201463,
+    "title": "Six rival formations and offscreen reports are playable. All 96 nest starts have a scripted win.",
+    "pr": 83,
+    "files": 14,
+    "graphics": "Three shelters shows a dashed ring for a past report. Red sightings, camera-relative audio and selection passed desktop tests. Turns and ground contact still need work."
+  },
+  {
+    "sha": "2082ee63c6a7144a9807a1dfe8727d24b49dcb10",
+    "time": 1797201520,
+    "title": "The checklist distinguishes a winnable start from a fair one.",
+    "pr": 24,
+    "files": 1
   }
 ]
