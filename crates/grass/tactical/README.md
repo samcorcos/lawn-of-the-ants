@@ -74,6 +74,19 @@ Both workers now have a bowed upper leg, a narrower knee transition and a flared
 
 The 16.7 ms target is still open. The longest observed WebGL callback interval was 65.2 ms. Other work ran on the machine during this test. Frame intervals include browser scheduling and are insufficient to assign cost to the GPU. Require a full-size field and separate CPU and GPU timings before accepting performance.
 
+## Foot contact during play
+
+Run `node tactical/stance.cjs` from `crates/grass` after building. The test drives the scout through two reversals, pauses, finds the fly and follows the first recruited forager. It repeats the steering sequence at 2.25× and checks that both camera settings yield identical world coordinates. The only change to the in-memory page source reads each leg’s gait phase before it wraps. The six toe positions come from the real WebGL upload. The test writes one JSON array per ant under `target/stance/` for [independent measurement](https://github.com/samcorcos/lawn-of-the-ants/issues/87).
+
+| e20ac53, 303 samples per ant | Straight contacts | Worst straight slip | Turn contacts | Worst turn slip | Turn steps with a measurable contact |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scout | 93 | 0.0044 px | 6 | 29.41 px at tick 25 | 2 of 10 |
+| Forager | 171 | 0.0029 px | 21 | 12.57 px at tick 187 | 7 of 13 |
+
+One contact is one toe planted across consecutive game ticks in the same stance. Counts exclude still poses, gait resets and a forced gap at tick 300. During 57 scout comparisons both endpoints were grounded but a whole swing passed between them. A heading change over 0.0001 radians counts as a turn. All distances are world pixels, with six per model unit.
+
+Straight travel holds up on this route. The scout still slides a planted foot during its first reversal. Check how many turns remain measurable and the largest jump of any toe, including lifted toes and changes of gait. Skipping every contact during a pivot can make slip look good while the ant still snaps around.
+
 ## Moving from this view to the reference
 
 1. Frame the original nest, returning carrier and fork in one shot. Match the reference’s approximate screen size by framing the trail. Keep both colonies at the same physical scale. Ask five new players to point to the carrier, destination and rival within three seconds with marks hidden. Check grayscale and motion separately.
