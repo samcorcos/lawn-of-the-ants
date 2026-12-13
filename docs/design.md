@@ -8,19 +8,21 @@ Players should spend attention differently as they grow. Lead an individual, tun
 
 - Make the best answer depend on visible circumstances. Before adding a choice, name two positions where a competent player reverses it, the clue, the sacrifice, the commitment period, and the opponent's response. Remove the feature in a comparison build. If the stories and decisions survive, leave it out.
 - Charge for commitments in the world. Workers take time to walk back. Brood matures slowly. Looking, pausing in solo play, inspecting forecasts and changing cameras are free. A solo player can pause to think. Multiplayer needs pacing and delegation that survive without pause.
-- Preserve the extraordinary scale of household accidents. A clicking sprinkler and advancing wet edge give warning. A washed trail creates a chance to steal traffic, rescue carriers or redirect a rival. Show why a loss happened and how to try again.
+- Show pressure from an opponent immediately. A rival taking the last protein changes what you can hatch. Give the player enough warning to switch crews and enough evidence to explain a loss.
 - Teach through prediction. Explain a real phenomenon after the player observes it. An optional field note names the species studied, evidence, simplification and a way to test it in play. Avoid universal claims from one species. Never require trivia for progression.
 - Use original names, maps, characters, models, icons, audio, writing and UI. Study references for player experience. Never import commercial game content.
 
 ## The first ten minutes
 
-One colony on either side of a patio crack. A melting popsicle rewards a short exposed highway. Crumbs behind a flowerpot support a slower sheltered path. Lead one worker home to start a trail. Watch follower traffic build, queues form and a rival scout appear. A hose clicks. Can you run one more load, move early or feint toward the popsicle while the rival commits?
+Lead the first worker to a patch of shared food. Watch red scouts commit. Decide whether to sprint for the plum, hold a renewable trail or contest protein at their nest. The [grass experiment](../crates/grass/README.md) combines survival with a rival from the first order. [An optional standing order](../crates/grass/foraging.md) lets a successful discovery free attention for the next one. The current win is a mission result.
 
 The first queen crossing is a **mission milestone**. Reaching the planter changes the map permanently. Keep the first nest alive and visible. A scenario may end here during development. Campaign victory requires the selected species' mission tree.
 
 | Decision | Reason to favor one side | What flips it | Cost or counter |
 |---|---|---|---|
-| Harvest or scout | Food melts soon | A spreading puddle makes tomorrow's path valuable | The scout stops carrying. Empty trips delay discovery of the closure |
+| Harvest or scout | An exposed plum is rich and short-lived | The rival is stripping both protein sources | A scouting worker gives up a sugar trip |
+| Hold or move | An empty patch will refill soon | Another trail can win the race before the refill | Returning workers finish trips before switching |
+| Raise brood or bank food | Early workers can collect the next crop | A long wait until dusk compounds upkeep | Growing brood costs food and a nurse |
 | Grow or protect | Brood now multiplies later harvest | A few escorts could reopen the exit where workers are waiting | Protectors leave the workforce. Model roles appropriate to this species, never assume a soldier caste |
 | Commit or fork | Mass at the richest patch beats long detours | A rival waiting at a bend forces carriers to drop food | Split paths waste the ambusher's time. A concentrated rival can then take the richest patch first |
 | Found or consolidate | A temporary gap lets a daughter establish a foothold | A weak nest behind her might lose its only supply line | Provisions and escorts are unavailable at home. Departures are visible |
@@ -30,17 +32,19 @@ The proposed counter cycle is concentration → dispersed collection → interce
 
 ## A campaign built from places
 
-1. **Patio crack** — lead a worker, establish a path, recognize a failure. Zoom out to see a stream you created.
-2. **Backyard** — divide labor, protect brood, read rivals, survive disturbance, settle the planter.
-3. **Garden and house edge** — balance renewable food against a risky indoor bonanza. Humans notice concentrated traffic. A wipe removes scent and scatters crumbs.
-4. **Neighborhood** — choose new founders, maintain connections, delegate local policies, watch isolated daughters diverge. Let a temporary setback in one yard create a choice elsewhere.
-5. **Region** — sustain the species' ecological achievement across seasons. Map past nests, founding dates, lost routes and descendant populations. Test larger geographic spread only after a neighborhood stays interesting.
+1. **A patch of grass** — survive, provision brood and compete with a rival from the first trip.
+2. **The backyard** — contest territory and establish a daughter nest in the planter.
+3. **The garden** — specialize around local food and habitats. Test a costly discovery before adding any new resource.
+4. **The house** — exploit indoor food while managing human detection.
+5. **The neighborhood** — migrate, delegate and connect multiple nests. A setback in one yard can create an opening elsewhere.
+6. **The surrounding ecosystem** — manage ecological competitors and diverging lineages.
+7. **Regional or global expansion** — adapt to different environments and sustain a species-specific achievement across seasons.
 
 Each layer still runs the underlying world. Personal control can solve a local problem more precisely but takes the player's attention away from another. Preserve names, landmarks, routes and history across scale. On zoom out show what changed since the player last looked. On zoom in return to the same selected individual or its last known location.
 
 ## Species missions are the victory system
 
-The table describes full campaign trees. First planter settlement unlocks the neighborhood arc. A standalone patio scenario may end there, clearly labeled as a scenario finish. A campaign replay must show the original nest, a new daughter, the next objective and no victory event at that crossing. Require a later regional achievement even when the backyard objective remains satisfied.
+The table describes full campaign trees. The first planter settlement opens the path toward the neighborhood arc. A standalone patio scenario may end there, clearly labeled as a scenario finish. A campaign replay must show the original nest, a new daughter, the next objective and no victory event at that crossing. Require a later regional achievement even when the backyard objective remains satisfied.
 
 Draft candidates for a temperate garden. Black and red are player-facing color shorthand. Confirm species, geographic overlap and life history before shipping. A tree means common root → one of two demanding branches → shared capstone. Completing the capstone after its prerequisites wins. Branches offer different routes to the same species identity. Optional feats never block victory. Show next objective, why it matters, progress, remaining obstacle and observable rival milestones. Never leak a hidden position through a progress bar.
 

@@ -2,7 +2,20 @@
 
 Lead one ant to a melting popsicle. Come back hours later, zoom out, and find that same trail holding together an empire.
 
-An original, biologically grounded strategy game in early development. The only executable today is a headless Rust experiment. The campaign, graphics, multiplayer and species unlocks are design targets.
+An original, biologically grounded strategy game in early development. The first three playable missions put a live rival on your patch of grass. Lead a scout, recruit foragers and decide when to spend the food keeping your colony alive.
+
+## Play the competitive grass experiment
+
+With stable Rust, rustup and Python 3 installed, run these commands at the repository root.
+
+```sh
+rustup target add wasm32-unknown-unknown
+python3 crates/grass/build.py
+```
+
+Open `crates/grass/target/grass.html` in a desktop browser. It runs offline. [Play guide](crates/grass/README.md) · [Standing orders and discovery](crates/grass/foraging.md) · [Balance results](crates/grass/findings.md)
+
+## Development
 
 - [Roadmap](docs/roadmap.md) · from a single worker to competitive campaigns
 - [Design and campaign](docs/design.md) · decisions, victory, evolution and science
@@ -13,7 +26,7 @@ An original, biologically grounded strategy game in early development. The only 
 - [Coordination](docs/ops/heartbeat.md) · peer merge and [specialist handoffs](docs/ops/routing.md)
 - [Agent instructions](AGENTS.md) · review, continuity and ownership
 
-With stable Rust supporting edition 2024, run from this directory.
+Run the workspace tests and the original headless route benchmark from this directory.
 
 ```sh
 cargo test --workspace --release

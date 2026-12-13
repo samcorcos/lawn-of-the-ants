@@ -2,6 +2,12 @@
 
 The repository contains a Rust headless routing experiment. [Baseline](evidence.md) records results. Two initial advisory reviews flagged self-play bias, unseen information leaks, bought power, checklist missions and loss of place across zoom. They informed the design gates. They did not validate a playable game.
 
+## Current priority · competition from the first order
+
+The patio playtest supported direct control. The player wanted meaningful opposition immediately and rejected sprinkler timing as a central decision. Keep the patio as a control. The [three grass missions](../crates/grass/README.md) move step 3 ahead of the 3D proof. [Gemini reviewed the standalone design](https://github.com/samcorcos/lawn-of-the-ants/issues/13). Before core adoption, compare two distinct layouts, competing rival openings, a policy avoiding central food and a version with midgame scouting disabled. The current 22 meadow variants use one layout. Do not claim those cross-layout checks.
+
+Ask what the reds did that changed a human order. [Standing orders](../crates/grass/foraging.md) should make time for scouting. Test clues to a hidden resource next, pending [design review](https://github.com/samcorcos/lawn-of-the-ants/issues/17). Keep the backyard focused on investments that survive beyond one race.
+
 ## Development order
 
 Work toward the first playable lawn before broadening the campaign. Reorder only for a concrete dependency, failure or owner decision. Track candidate, independent verdicts, test evidence, next experiment and open human questions here.
@@ -19,4 +25,4 @@ When the queue empties, use observed losses, replay regressions and playtest fee
 
 - Independent simulation reviewer (ai_review) inspected tree 43bf7cc and reran the release binary with 250,000 seeds on one and four threads. All four totals reproduced. Pass for the routing fixture only. The first order tape now checks per-tick observations and a single changed order. Timings in evidence now use five repetitions.
 - Independent coherence reviewer (strategy_review) identified that the first planter could also finish the campaign. Revised capstones to require a regional achievement. Passed design recheck at cabfced. Require a replay with no premature campaign victory.
-- No human playtests, scientific validation of implemented species, multiplayer session or art review yet. Next run starts with step 1. The local hourly Codex automation is configured. No other scheduler or external service is required.
+- At founding there were no human playtests, scientific validation of implemented species, multiplayer session or art review yet. Next run starts with step 1. The local hourly Codex automation is configured. No other scheduler or external service is required.

@@ -6,7 +6,8 @@ Borrow the separation of responsibilities from [Legatum](https://github.com/samc
 
 - `lawn-core` owns the deterministic two-route experiment. One call advances one second of experimental time. Integer scent, a ring of scheduled returns and a closed interval of unavailability with an exclusive end. No clock, rendering, dependencies, I/O or thread creation.
 - `lawn-ai` receives only the last observable returns and cumulative totals. It picks the same orders a player could issue. No world access.
-- `lawn-sim` assigns independent trials to CPU threads, generates reproducible interruptions by seed, sums integer deliveries and times the batch. See [evidence](docs/evidence.md). There is no opponent, pathfinding, network session or renderer yet.
+- `lawn-sim` assigns independent trials to CPU threads, generates reproducible interruptions by seed, sums integer deliveries and times the batch. See [evidence](docs/evidence.md). This benchmark remains a control.
+- [`lawn-grass`](crates/grass/README.md) owns the separate grass v1 experiment. A native harness and browser WebAssembly call the same 30 Hz Rust world. A client can issue existing commands as a standing order. Timed events and pickup priority depend on the initial seed. Both colonies can act on the same tick. Tests compare the browser-facing step API with simultaneous scripted inputs. No network session, saved match tape or production engine integration yet.
 
 ## Next boundaries
 

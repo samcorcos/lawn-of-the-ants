@@ -1,6 +1,6 @@
 # From one trip to an empire
 
-The player who found the popsicle should still recognize that first route hours later. The colony can grow beyond direct control while the player retains the ability to step into a procession and change its course. The current build is a headless two-route simulation. The following milestones are proposals, not shipping features.
+The player who found the popsicle should still recognize that first route hours later. The colony can grow beyond direct control while the player retains the ability to step into a procession and change its course. [The grass campaign experiment](../crates/grass/README.md) brings a rival into the first three missions. The earlier patio demo remains a control. Competition now precedes the 3D scale proof. The milestones below describe the wider goals.
 
 | Milestone | Playable decision | What earns the next milestone |
 | --- | --- | --- |
