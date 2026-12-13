@@ -247,5 +247,31 @@
     "title": "At two-second intervals, one-time and standing orders each won 6 of 96 races.",
     "pr": 24,
     "files": 1
+  },
+  {
+    "sha": "0424de590611ca1335a42ea6d916b515a96e7d25",
+    "time": 1797179561,
+    "title": "A cautious rival earned more points overall but missed a rich sugar route.",
+    "pr": 20,
+    "files": 3,
+    "games": 4864
+  },
+  {
+    "sha": "b9e737b7ea82a8b9c47629184d467d3aaeb960d4",
+    "time": 1797179587,
+    "title": "Measured the worker from three views of one specimen.",
+    "pr": 30,
+    "files": 2,
+    "add": [
+      "worker1"
+    ],
+    "art": "Worker · 13 measurements from one specimen. The folded legs hide joint positions. Anatomy review and live motion are open."
+  },
+  {
+    "sha": "b09198c2d9b0a58f652d5f01d02c519c9081c721",
+    "time": 1797179624,
+    "title": "Next tests cover rival decisions, human play and worker anatomy.",
+    "pr": 24,
+    "files": 1
   }
 ]
