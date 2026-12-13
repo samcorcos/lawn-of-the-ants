@@ -988,6 +988,37 @@ footer {
   }
 }
 
+#geminiQueue {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  align-items: baseline;
+  padding: 4px 0 8px;
+  border-bottom: 1px solid;
+  font: 12px/1.6 var(--mono);
+}
+#geminiQueue a {
+  color: var(--blue);
+}
+#geminiQueue a:first-child {
+  font-weight: 700;
+}
+#geminiQueue span {
+  margin-left: auto;
+}
+@media (max-width: 790px) {
+  #geminiQueue {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+    gap: 2px 4px;
+  }
+  #geminiQueue a:first-child,
+  #geminiQueue span {
+    grid-column: 1 / -1;
+    margin-left: 0;
+  }
+}
+
   </style>
   <body>
     <header>
@@ -1134,7 +1165,7 @@ footer {
       >
     </footer>
     <script type="application/json" id="data">
-      [{"sha": "c3beff6e15dbe90acabd7a27dfd5ff45e1258964", "time": 1797171502, "title": "Deterministic Rust trail experiment and campaign design", "pr": 0, "files": 16, "add": ["route1", "deterministic1", "deterministic2"]}, {"sha": "485bff3fa13fe139868e0a35b62c7387713494c3", "time": 1797171502, "title": "Independent review and rendering test criteria", "pr": 0, "files": 13, "add": ["deterministic3"]}, {"sha": "723c946265aeb603eae58843d0e7d0642cbe692a", "time": 1797172625, "title": "Replay checks now catch errors that food totals miss", "pr": 0, "files": 1, "add": ["route2", "deterministic4"]}, {"sha": "4b2b233d21f71e2551cadc98cae8536f83cf8d37", "time": 1797172628, "title": "Public source release and master checks", "pr": 0, "files": 20}, {"sha": "233c2712fc90413a2e058ea6768ca2aca2ec9d8d", "time": 1797173675, "title": "644 paired trials test when a detour is worth the delay", "pr": 0, "files": 3, "add": ["route3"]}, {"sha": "30b8e39fe95bfec36e99671d1b7a859f83333e3b", "time": 1797173678, "title": "Flowerpot art direction at worker and tactical scales", "pr": 0, "files": 3, "add": ["scale1", "concept1", "concept2"], "art": "Flowerpot \u00b7 Check worker scale and contrast against dark soil."}, {"sha": "3205519b51ea0ad3ecdf992adb189fe4a9144959", "time": 1797173684, "title": "Signed review checks on public changes", "pr": 0, "files": 5}, {"sha": "a27976e355e9f99fca1e7b32e1fd485fa122cab3", "time": 1797174491, "title": "First playable patio trail with a worker camera and two routes", "pr": 0, "files": 11, "add": ["route4", "scale2", "controls1", "controls2", "audio1"]}, {"sha": "fbd5690095ba25e8d9e9eb8c01cf0ddab128974f", "time": 1797175008, "title": "Three grass races against a rival for the same food", "pr": 18, "files": 31, "add": ["rival1", "grass1", "grass2", "grass3", "ai1", "automation1", "audio2"], "games": 7128, "missions": 3}, {"sha": "3356ca4b12ce722e4555208fc89ce31e6fb2cec8", "time": 1797175799, "title": "Backyard scouting with separate maps and remembered supplies", "pr": 20, "files": 25, "add": ["rival2", "yard1", "yard2", "yard3", "ai2", "automation2", "controls3"], "games": 3584, "missions": 1}, {"sha": "8dce89c95a38f27522d867274473eaba8e0e0f36", "time": 1797176663, "title": "Grass clearing art direction at worker and tactical scales", "pr": 0, "files": 3, "add": ["concept3", "concept4"], "art": "Grass \u00b7 Dark shadows hide the reds under the plum. Amber loads can disappear against sunlit sand."}, {"sha": "08c0f807bc354844cc926136a9cf7dcc34f3dae1", "time": 1797177100, "title": "Acceptance criteria for seven stages and twelve game systems", "pr": 24, "files": 1}, {"sha": "fb559f3c104acb3a605cd5d329fbcfded820dda7", "time": 1797177516, "title": "Slower orders cost 126 wins in 256 games. Fallback recovered eight.", "pr": 20, "files": 9, "add": ["rival3", "ai3", "net1", "net2", "net3", "save1", "automation3"], "games": 2048}, {"sha": "b2440383d4726c206f3963abe7f26548b5f5e6b0", "time": 1797177530, "title": "Grass missions can restore their queued orders", "pr": 18, "files": 3, "add": ["save2"]}, {"sha": "4dbd7d1f5098e8448fb0faa76201aba6d2be5fd2", "time": 1797177657, "title": "One offline campaign with four missions and a resumable journal", "pr": 26, "files": 10, "add": ["invest1", "campaign1", "save3", "save4"]}, {"sha": "41ba7e1432e0c1e071361390f7db83f281ac54cf", "time": 1797177684, "title": "Four missions tested. Order timing still favors fast play.", "pr": 24, "files": 1}, {"sha": "538068b8b35ab86e9b4022fcb0698e825097f985", "time": 1797178696, "title": "Crew targets helped the slower central route. Some earlier wins became losses.", "pr": 20, "files": 3, "add": ["automation4"], "games": 4096}, {"sha": "78b59f23a2a957ef25d321ff730bd363d398c885", "time": 1797178778, "title": "A daughter nest pays off near rich food. Moving food to the edges favors home.", "pr": 20, "files": 21, "add": ["invest2", "invest3", "yard4"], "games": 8448, "missions": 1}, {"sha": "48d92db9206be29bf030a415ee9c066d63f55e38", "time": 1797178811, "title": "Changing the rival opening changed all winning replies in just 3 of 440 new starts.", "pr": 18, "files": 4, "games": 11880}, {"sha": "ed5043129126b7f986094489d811b8b0c600569a", "time": 1797178847, "title": "Five linked missions. A saved expedition resumed with its next worker order intact.", "pr": 26, "files": 8}, {"sha": "d0f15516810bc44ae6303ce285af3910ed730cf5", "time": 1797178881, "title": "Both planter strategies won in browser tests. The rival still expands too often.", "pr": 24, "files": 1}, {"sha": "0f1d905847c35459edf4d3e013bd4b76dbf8a655", "time": 1797179335, "title": "Standing orders saved clicks but could delay an expedition.", "pr": 20, "files": 10, "games": 768, "graphics": "2D crew test \u00b7 Keyboard focus and warnings stayed visible at 1280 \u00d7 720. The trail list still requires scrolling. Live 3D and the 16.7 ms frame target remain untested."}, {"sha": "692301c69ee0ee2dd1432c6496b6ec80bf1e4ce1", "time": 1797179361, "title": "At two-second intervals, one-time and standing orders each won 6 of 96 races.", "pr": 24, "files": 1}, {"sha": "0424de590611ca1335a42ea6d916b515a96e7d25", "time": 1797179561, "title": "A cautious rival earned more points overall but missed a rich sugar route.", "pr": 20, "files": 3, "games": 4864}, {"sha": "b9e737b7ea82a8b9c47629184d467d3aaeb960d4", "time": 1797179587, "title": "Measured the worker from three views of one specimen.", "pr": 30, "files": 2, "add": ["worker1"], "art": "Worker \u00b7 13 measurements from one specimen. The folded legs hide joint positions. Anatomy review and live motion are open."}, {"sha": "b09198c2d9b0a58f652d5f01d02c519c9081c721", "time": 1797179624, "title": "Next tests cover rival decisions, human play and worker anatomy.", "pr": 24, "files": 1}, {"sha": "44fba3bc18ee50232fada1709a9ac20be82193a2", "time": 1797180213, "title": "Counting protein in transit saved a sugar route. Slower orders reversed the advantage.", "pr": 20, "files": 3, "games": 9600}, {"sha": "8d69948c54b37356d91ad2e0aa17206927b9d81f", "time": 1797180354, "title": "Replay a race and change your orders. One rescue turned starvation into victory.", "pr": 26, "files": 15, "graphics": "2D replay \u00b7 Trail and nest locations match each recorded view. At 1280 \u00d7 720 the field map, turning points and controls fit together. Live 3D and frame timing remain open."}, {"sha": "1360ed885aab68f8ec4f22078fa727c378444242", "time": 1797180376, "title": "Next tests cover a continuous backyard and worker posture.", "pr": 24, "files": 1, "art": "Worker \u00b7 An independent check confirmed the scale bars. The preserved posture obscures leg pivots. Compare a neutral model against the live poses."}]
+      [{"sha": "c3beff6e15dbe90acabd7a27dfd5ff45e1258964", "time": 1797171502, "title": "Deterministic Rust trail experiment and campaign design", "pr": 0, "files": 16, "add": ["route1", "deterministic1", "deterministic2"]}, {"sha": "485bff3fa13fe139868e0a35b62c7387713494c3", "time": 1797171502, "title": "Independent review and rendering test criteria", "pr": 0, "files": 13, "add": ["deterministic3"]}, {"sha": "723c946265aeb603eae58843d0e7d0642cbe692a", "time": 1797172625, "title": "Replay checks now catch errors that food totals miss", "pr": 0, "files": 1, "add": ["route2", "deterministic4"]}, {"sha": "4b2b233d21f71e2551cadc98cae8536f83cf8d37", "time": 1797172628, "title": "Public source release and master checks", "pr": 0, "files": 20}, {"sha": "233c2712fc90413a2e058ea6768ca2aca2ec9d8d", "time": 1797173675, "title": "644 paired trials test when a detour is worth the delay", "pr": 0, "files": 3, "add": ["route3"]}, {"sha": "30b8e39fe95bfec36e99671d1b7a859f83333e3b", "time": 1797173678, "title": "Flowerpot art direction at worker and tactical scales", "pr": 0, "files": 3, "add": ["scale1", "concept1", "concept2"], "art": "Flowerpot \u00b7 Check worker scale and contrast against dark soil."}, {"sha": "3205519b51ea0ad3ecdf992adb189fe4a9144959", "time": 1797173684, "title": "Signed review checks on public changes", "pr": 0, "files": 5}, {"sha": "a27976e355e9f99fca1e7b32e1fd485fa122cab3", "time": 1797174491, "title": "First playable patio trail with a worker camera and two routes", "pr": 0, "files": 11, "add": ["route4", "scale2", "controls1", "controls2", "audio1"]}, {"sha": "fbd5690095ba25e8d9e9eb8c01cf0ddab128974f", "time": 1797175008, "title": "Three grass races against a rival for the same food", "pr": 18, "files": 31, "add": ["rival1", "grass1", "grass2", "grass3", "ai1", "automation1", "audio2"], "games": 7128, "missions": 3}, {"sha": "3356ca4b12ce722e4555208fc89ce31e6fb2cec8", "time": 1797175799, "title": "Backyard scouting with separate maps and remembered supplies", "pr": 20, "files": 25, "add": ["rival2", "yard1", "yard2", "yard3", "ai2", "automation2", "controls3"], "games": 3584, "missions": 1}, {"sha": "8dce89c95a38f27522d867274473eaba8e0e0f36", "time": 1797176663, "title": "Grass clearing art direction at worker and tactical scales", "pr": 0, "files": 3, "add": ["concept3", "concept4"], "art": "Grass \u00b7 Dark shadows hide the reds under the plum. Amber loads can disappear against sunlit sand."}, {"sha": "08c0f807bc354844cc926136a9cf7dcc34f3dae1", "time": 1797177100, "title": "Acceptance criteria for seven stages and twelve game systems", "pr": 24, "files": 1}, {"sha": "fb559f3c104acb3a605cd5d329fbcfded820dda7", "time": 1797177516, "title": "Slower orders cost 126 wins in 256 games. Fallback recovered eight.", "pr": 20, "files": 9, "add": ["rival3", "ai3", "net1", "net2", "net3", "save1", "automation3"], "games": 2048}, {"sha": "b2440383d4726c206f3963abe7f26548b5f5e6b0", "time": 1797177530, "title": "Grass missions can restore their queued orders", "pr": 18, "files": 3, "add": ["save2"]}, {"sha": "4dbd7d1f5098e8448fb0faa76201aba6d2be5fd2", "time": 1797177657, "title": "One offline campaign with four missions and a resumable journal", "pr": 26, "files": 10, "add": ["invest1", "campaign1", "save3", "save4"]}, {"sha": "41ba7e1432e0c1e071361390f7db83f281ac54cf", "time": 1797177684, "title": "Four missions tested. Order timing still favors fast play.", "pr": 24, "files": 1}, {"sha": "538068b8b35ab86e9b4022fcb0698e825097f985", "time": 1797178696, "title": "Crew targets helped the slower central route. Some earlier wins became losses.", "pr": 20, "files": 3, "add": ["automation4"], "games": 4096}, {"sha": "78b59f23a2a957ef25d321ff730bd363d398c885", "time": 1797178778, "title": "A daughter nest pays off near rich food. Moving food to the edges favors home.", "pr": 20, "files": 21, "add": ["invest2", "invest3", "yard4"], "games": 8448, "missions": 1}, {"sha": "48d92db9206be29bf030a415ee9c066d63f55e38", "time": 1797178811, "title": "Changing the rival opening changed all winning replies in just 3 of 440 new starts.", "pr": 18, "files": 4, "games": 11880}, {"sha": "ed5043129126b7f986094489d811b8b0c600569a", "time": 1797178847, "title": "Five linked missions. A saved expedition resumed with its next worker order intact.", "pr": 26, "files": 8}, {"sha": "d0f15516810bc44ae6303ce285af3910ed730cf5", "time": 1797178881, "title": "Both planter strategies won in browser tests. The rival still expands too often.", "pr": 24, "files": 1}, {"sha": "0f1d905847c35459edf4d3e013bd4b76dbf8a655", "time": 1797179335, "title": "Standing orders saved clicks but could delay an expedition.", "pr": 20, "files": 10, "games": 768, "graphics": "2D crew test \u00b7 Keyboard focus and warnings stayed visible at 1280 \u00d7 720. The trail list still requires scrolling. Live 3D and the 16.7 ms frame target remain untested."}, {"sha": "692301c69ee0ee2dd1432c6496b6ec80bf1e4ce1", "time": 1797179361, "title": "At two-second intervals, one-time and standing orders each won 6 of 96 races.", "pr": 24, "files": 1}, {"sha": "0424de590611ca1335a42ea6d916b515a96e7d25", "time": 1797179561, "title": "A cautious rival earned more points overall but missed a rich sugar route.", "pr": 20, "files": 3, "games": 4864}, {"sha": "b9e737b7ea82a8b9c47629184d467d3aaeb960d4", "time": 1797179587, "title": "Measured the worker from three views of one specimen.", "pr": 30, "files": 2, "add": ["worker1"], "art": "Worker \u00b7 13 measurements from one specimen. The folded legs hide joint positions. Anatomy review and live motion are open."}, {"sha": "b09198c2d9b0a58f652d5f01d02c519c9081c721", "time": 1797179624, "title": "Next tests cover rival decisions, human play and worker anatomy.", "pr": 24, "files": 1}, {"sha": "44fba3bc18ee50232fada1709a9ac20be82193a2", "time": 1797180213, "title": "Counting protein in transit saved a sugar route. Slower orders reversed the advantage.", "pr": 20, "files": 3, "games": 9600}, {"sha": "8d69948c54b37356d91ad2e0aa17206927b9d81f", "time": 1797180354, "title": "Replay a race and change your orders. One rescue turned starvation into victory.", "pr": 26, "files": 15, "graphics": "2D replay \u00b7 Trail and nest locations match each recorded view. At 1280 \u00d7 720 the field map, turning points and controls fit together. Live 3D and frame timing remain open."}, {"sha": "1360ed885aab68f8ec4f22078fa727c378444242", "time": 1797180376, "title": "Next tests cover a continuous backyard and worker posture.", "pr": 24, "files": 1, "art": "Worker \u00b7 An independent check confirmed the scale bars. The preserved posture obscures leg pivots. Compare a neutral model against the live poses."}, {"sha": "ed3280fb8a69f0dd7896c6c6ff1a9c837f7d5f6b", "time": 1797181211, "title": "The camera kept the scout clear of controls in 187 edge samples.", "pr": 20, "files": 3, "graphics": "Backyard \u00b7 No clipped markers at 1440 \u00d7 900 or 1920 \u00d7 1080. All 179 checkpoints matched a static camera run."}, {"sha": "b036620da2868ed147d5e3df5b3d6a9652726042", "time": 1797181211, "title": "Compare a saved yard result against another rival offline.", "pr": 20, "files": 3}, {"sha": "82b46c420dc04d73ec9a00bdf21358b51a16b74a", "time": 1797181211, "title": "Local players can check an individual order after reconnecting.", "pr": 20, "files": 4}, {"sha": "a7ece4f1669a2f1df88df1e3a31483053bf8a6b8", "time": 1797181247, "title": "Return to your first wins through the colony atlas. Maps are still separate.", "pr": 26, "files": 11}, {"sha": "07cd62e2cdfd300b78f45b45b6b689068d2ba7e8", "time": 1797181266, "title": "Separate worker recognition, mating and inherited changes.", "pr": 46, "files": 1}, {"sha": "5ceb61f10e6db6ccb81cbfedec7f854f1afee344", "time": 1797181322, "title": "Check the walking worker in 201 poses on level ground.", "pr": 30, "files": 11, "art": "Blender \u00b7 A measured offline worker has animated legs and antennae. Joint locations and load response need review."}, {"sha": "c2d400f75e1386e35510891886c73bc2b78a4f10", "time": 1797181351, "title": "Changing the grass layout failed to produce consistent counters.", "pr": 18, "files": 5, "games": 11440}, {"sha": "9df502d5d9cdf3482e39d19d19677ddf43f09a3c", "time": 1797181386, "title": "Reject a second objective that can lock out both colonies.", "pr": 20, "files": 3, "games": 5120}, {"sha": "13937fcc7a0e2990d979161586ef0f05a7e3285b", "time": 1797181563, "title": "Keep delivery cues audible while turning off wind and birds in the yard.", "pr": 20, "files": 5, "add": ["audio3"]}, {"sha": "eb5777e72af0dd2c092839678ec320febdda4cec", "time": 1797181606, "title": "Raise the camera so the front foot clears the load in all 32 frames.", "pr": 30, "files": 1, "art": "Offline motion \u00b7 The amber clears the foreleg by at least 9 pixels at 896 \u00d7 504. Contact on uneven soil is open."}, {"sha": "c8ca138a9f6716447cfbfd8fa66359f93afae54d", "time": 1797181882, "title": "Use the chipped planter, original nest and rival approach as tactical references.", "pr": 0, "files": 3, "add": ["concept5", "concept6"], "art": "Planter \u00b7 Compare the loaded worker at both scales. The second amber load is difficult to spot against pale sand."}, {"sha": "ad270efecb4396732f3ed1a99d5fa9f6bfa5ba3f", "time": 1797182440, "title": "Play the grass races with live 3D workers over baked terrain.", "pr": 18, "files": 22, "graphics": "Grass \u00b7 3D workers over fixed ground. Chrome on M3 Max, 1368 \u00d7 912 field, p95 17.8 ms between frames. The full 1080p test remains open."}, {"sha": "9bcfaee7edf2658e60749d9e7bcf463600ebe2e6", "time": 1797182465, "title": "A second exit helped on the flanks. Crowding alone did not justify a new rule.", "pr": 52, "files": 7, "games": 840}, {"sha": "41151c34fcae524983374fc07415ef21a6f4462f", "time": 1797182480, "title": "Update the campaign checklist and next player tests.", "pr": 24, "files": 1}]
     </script>
     <script>
       'use strict';
@@ -1272,6 +1303,8 @@ const rows = {
       'Flowerpot at tactical scale',
       'Grass clearing at worker scale',
       'Grass clearing at tactical scale',
+      'Planter at worker scale',
+      'Planter at tactical scale',
     ],
     [
       'worker',
@@ -1389,6 +1422,8 @@ const concepts = {
   concept2: 'flowerpot/flowerpot-tactical-rts',
   concept3: 'grass/grass-macro-contest',
   concept4: 'grass/grass-tactical-rts',
+  concept5: 'planters/planters-macro-scene',
+  concept6: 'planters/planters-tactical-rts',
 };
 const ids = new Set();
 const elements = [];
@@ -1736,20 +1771,33 @@ if (location.protocol === 'https:' || location.protocol === 'http:') refresh().c
     const open = data.filter(
       (i) => i.state === 'open' && Number.isSafeInteger(i.number) && i.number > 1,
     );
-    // Only use explicit references in draft descriptions, never guesses from similar titles.
-    const drafts = new Map();
-    for (const pr of open.filter((i) => i.pull_request && i.draft === true)) {
+    // Refs can link a contextual draft. Only a closing statement and a
+    // matching author label show a family has picked up a handoff.
+    const related = new Map();
+    for (const pr of open.filter((i) => i.pull_request)) {
+      const labels = pr.labels.map((l) => l.name);
+      const authors = labels.filter((s) => s.startsWith('author:')).map((s) => s.slice(7));
+      const corrections = labels.includes('changes-requested');
       const refs =
-        /\b(?:refs?|closes?|fix(?:es)?|resolves?)\s*:?\s*(#\d+\b(?:(?:,\s*(?:and\s+)?|\s+and\s+)#\d+\b)*)/gi;
+        /\b(refs?|close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s*:?\s*(#\d+\b(?:(?:,\s*(?:and\s+)?|\s+and\s+)#\d+\b)*)/gi;
       for (const match of (pr.body || '').matchAll(refs)) {
-        for (const number of match[1].match(/\d+/g).map(Number)) {
-          if (!drafts.has(number)) drafts.set(number, new Set());
-          drafts.get(number).add(pr.number);
+        const closes = !/^ref/i.test(match[1]);
+        if (!closes && !pr.draft) continue;
+        for (const number of match[2].match(/\d+/g).map(Number)) {
+          if (!related.has(number)) related.set(number, new Map());
+          const links = related.get(number);
+          if (closes || !links.has(pr.number))
+            links.set(pr.number, { pr, closes, authors, corrections });
         }
       }
     }
     const issues = open.filter((i) => !i.pull_request);
     const lanes = new Map();
+    const codeQueue = [];
+    const returned = [];
+    const codeLabels = ['work:code', 'agent:ready', 'status:handoff', 'handoff:gemini'];
+    const exclusions = ['needs-design-review', 'needs-review', 'changes-requested'];
+    const claimLabels = new Set(Array.from(familiesById.keys(), (name) => 'claimed:' + name));
     for (const issue of issues) {
       const labels = new Set(issue.labels.map((l) => l.name));
       const values = (prefix) =>
@@ -1759,21 +1807,65 @@ if (location.protocol === 'https:' || location.protocol === 'http:') refresh().c
           .filter(Boolean);
       const names = values('lane:');
       const claimed = values('claimed:');
-      const waiting = labels.has('status:handoff') ? values('handoff:').filter((f) => !claimed.includes(f)) : [];
-      const ready = !claimed.length && labels.has('agent:ready');
+      const links = [...(related.get(issue.number)?.values() || [])];
+      const handoffs = labels.has('status:handoff') ? values('handoff:') : [];
+      const delivered = (f) => links.filter((l) => l.closes && l.authors.includes(f));
+      const corrections = handoffs.filter((f) => delivered(f).some((l) => l.corrections));
+      const waiting = handoffs.filter((f) => !claimed.includes(f) && !delivered(f).length);
+      const submitted = handoffs.some((f) => delivered(f).length);
+      const ready = !claimed.length && !submitted && labels.has('agent:ready');
       const review = labels.has('needs-design-review');
+      if (corrections.includes('gemini')) returned.push(issue.number);
+      for (const name of claimed) claimLabels.add('claimed:' + name);
+      const codeReady =
+        ready &&
+        codeLabels.every((label) => labels.has(label)) &&
+        !exclusions.some((label) => labels.has(label)) &&
+        !links.some((l) => l.closes);
+      if (codeReady) codeQueue.push(issue.number);
       const flags = [
-        claimed.length ? 'Claimed by ' + claimed.map(family).join(' + ') : 'Unclaimed',
+        ...(claimed.length
+          ? ['Claimed by ' + claimed.map(family).join(' + ')]
+          : submitted
+            ? []
+            : ['Unclaimed']),
+        ...corrections.map((f) => 'Awaiting ' + family(f) + ' corrections'),
         ...waiting.map((f) => 'Waiting for ' + family(f)),
-        ...(ready ? ['Ready'] : []),
+        ...(ready ? [codeReady ? 'Ready to code' : 'Ready'] : []),
         ...(review ? ['Design review'] : []),
       ];
       for (const lane of names.length ? names : ['other']) {
         if (!lanes.has(lane)) lanes.set(lane, []);
-        lanes.get(lane).push({ issue, flags, claimed, waiting, ready, review });
+        lanes.get(lane).push({ issue, flags, claimed, waiting, corrections, ready, review, links });
       }
     }
     const fragment = document.createDocumentFragment();
+    // Count each issue once, even if it appears in more than one lane.
+    const queue = node('div');
+    queue.id = 'geminiQueue';
+    const query = [
+      'is:issue is:open -linked:pr',
+      ...codeLabels.map((name) => 'label:"' + name + '"'),
+      ...[...exclusions, ...claimLabels].map((name) => '-label:"' + name + '"'),
+    ].join(' ');
+    const list = link(
+      '/issues?q=' + encodeURIComponent(query),
+      'Gemini · ' +
+        codeQueue.length +
+        ' unclaimed coding ' +
+        (codeQueue.length === 1 ? 'task' : 'tasks') +
+        ' ready ↗',
+    );
+    queue.append(list);
+    for (const number of codeQueue.sort((a, b) => a - b)) {
+      queue.append(link('/issues/' + number, '#' + number));
+    }
+    if (returned.length) {
+      const fixes = node('span', 'Awaiting Gemini corrections');
+      for (const number of returned) fixes.append(' ', link('/issues/' + number, '#' + number));
+      queue.append(fixes);
+    }
+    fragment.append(queue);
     for (const [lane, rows] of [...lanes].sort(([a], [b]) => a.localeCompare(b))) {
       const group = node('details');
       const summary = node('summary');
@@ -1785,6 +1877,7 @@ if (location.protocol === 'https:' || location.protocol === 'http:') refresh().c
       const families = new Set(rows.flatMap((r) => r.claimed));
       for (const name of families) count((r) => r.claimed.includes(name), 'claimed by ' + family(name));
       count((r) => r.waiting.includes('gemini'), 'waiting for Gemini');
+      count((r) => r.corrections.includes('gemini'), 'awaiting Gemini corrections');
       count((r) => r.ready, 'ready');
       count((r) => r.review, 'for design review');
       summary.append(
@@ -1792,12 +1885,17 @@ if (location.protocol === 'https:' || location.protocol === 'http:') refresh().c
         node('span', totals.join(' · ')),
       );
       group.append(summary);
-      for (const { issue, flags } of rows) {
+      for (const { issue, flags, links } of rows) {
         const row = node('div');
         row.className = 'issue';
         const info = node('span', flags.join(' · '));
-        for (const pr of drafts.get(issue.number) || [])
-          info.append(link('/pull/' + pr, 'Draft #' + pr));
+        for (const { pr, closes, authors } of links) {
+          const owner = closes && authors.length ? authors.map(family).join(' + ') + ' ' : '';
+          info.append(
+            ' ',
+            link('/pull/' + pr.number, owner + (pr.draft ? 'Draft #' : 'PR #') + pr.number),
+          );
+        }
         row.append(link('/issues/' + issue.number, '#' + issue.number + ' ' + issue.title), info);
         group.append(row);
       }
