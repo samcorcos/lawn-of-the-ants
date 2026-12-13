@@ -1,7 +1,7 @@
 name: Peer review
 on:
   pull_request_target:
-    branches: [main]
+    branches: [main, master]
     types: [opened, reopened, edited, synchronize, labeled, unlabeled, ready_for_review, converted_to_draft]
   issue_comment:
     types: [created, edited, deleted]
@@ -26,9 +26,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: main
+          ref: refs/heads/${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - name: Inspect metadata using trusted main code only
+      - name: Inspect metadata using trusted default-branch code only
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
