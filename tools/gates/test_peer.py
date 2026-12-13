@@ -1,5 +1,6 @@
 import unittest
-from peer import evaluate, REPO
+from unittest.mock import patch
+from peer import evaluate, review, REPO
 
 
 class Review(unittest.TestCase):
@@ -53,3 +54,29 @@ class Review(unittest.TestCase):
         self.assertIn("balance", self.check(self.vote))
         self.pr["draft"] = True
         self.assertIn("ready", self.check(self.vote))
+
+    def run_review(self, comments, **updated):
+        self.pr["base"]["sha"] = "c"*40
+        responses = [self.pr, {}, self.files, comments, dict(self.pr, **updated), {}]
+        with patch("peer.api", side_effect=responses) as api:
+            review(8)
+        writes = [call.args for call in api.call_args_list if len(call.args) == 2]
+        self.assertEqual(len(writes), 2)
+        for path, payload in writes:
+            self.assertEqual(path, "/statuses/" + "a"*40)
+            self.assertEqual(payload["context"], "peer-review")
+        self.assertEqual(writes[0][1]["state"], "pending")
+        return writes[1][1]["state"]
+
+    def test_report_status_on_the_reviewed_commit(self):
+        self.assertEqual(self.run_review([self.vote]), "success")
+        self.assertEqual(self.run_review([]), "failure")
+        self.assertEqual(self.run_review([self.vote], draft=True), "failure")
+
+    def test_refuse_moving_head(self):
+        self.assertEqual(self.run_review([self.vote], head=dict(sha="b"*40)), "failure")
+
+    def test_no_writes_after_merge(self):
+        with patch("peer.api", return_value=dict(state="closed")) as api:
+            review(8)
+            api.assert_called_once_with("/pulls/8")
