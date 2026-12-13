@@ -22,6 +22,8 @@ def assemble(folder, name):
     folder = folder.resolve()
     if not (folder / "client.js").exists() or "window.expedition" not in (folder / "client.js").read_text():
         parser.error(f"Missing the campaign-compatible {name} client. See campaign/README.md.")
+    if name == 'yard' and 'wasm.reset_planter' not in (folder / "client.js").read_text():
+        parser.error("The fifth mission needs the planter client. See campaign/README.md.")
     subprocess.run([sys.executable, "build.py"], cwd=folder, check=True)
     page = (folder / "target" / f"{name}.html").read_text()
     picture = encoded(folder / "habitat.png")

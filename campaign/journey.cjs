@@ -6,6 +6,9 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const { resolve } = require('node:path');
 const { pathToFileURL } = require('node:url');
+// For a separate yard checkout, set YARD_DIR to the same folder as build.py --yard.
+const yard = process.env.YARD_DIR || resolve(__dirname, '../prototypes/yard');
+const { playPlanters } = require(resolve(yard, 'planter_test.cjs'));
 const file = process.argv[2] || resolve(__dirname, 'target/lawn.html');
 
 // Elapsed second -> site key, +/- worker on that site, or B for brood.
@@ -78,7 +81,12 @@ function observed(s) {
       );
       continue;
     }
-    sites.push({ i, x: s[r], y: s[r + 1], kind: ['clover', 'plum', 'fly', 'caterpillar'][s[r + 10]] });
+    sites.push({
+      i,
+      x: s[r],
+      y: s[r + 1],
+      kind: ['clover', 'plum', 'fly', 'caterpillar'][s[r + 10]],
+    });
   }
   return sites.sort(
     (a, b) => Math.hypot(a.x - s[27], a.y - s[28]) - Math.hypot(b.x - s[27], b.y - s[28]),
@@ -127,13 +135,13 @@ async function journey(browser) {
   const status = async (n) => {
     const label = page.locator('#status');
     await label.waitFor({ state: 'visible' });
-    assert.match(await label.innerText(), new RegExp(n + ' of 4', 'i'));
+    assert.match(await label.innerText(), new RegExp(n + ' of 5', 'i'));
     const locked = await page
       .locator('#chapters button')
       .evaluateAll((items) => items.map((b) => b.disabled));
     assert.deepEqual(
       locked,
-      [0, 1, 2, 3].map((i) => i > n),
+      [0, 1, 2, 3, 4].map((i) => i > n),
       'Wrong missions unlocked',
     );
   };
@@ -152,14 +160,14 @@ async function journey(browser) {
     await frame.locator('#board').waitFor({ state: 'visible' });
     const state = await advance();
     assert.equal(state[20], level);
-    assert.equal(state.length, level === 4 ? 6848 : 720);
+    assert.equal(state.length, level >= 4 ? 6848 : 720);
     assert(!(await frame.locator('#dialog').isVisible()), 'Duplicate briefing');
     return state;
   };
   const camera = () => page.evaluate(() => document.getElementById('play').contentWindow.camera());
   async function reload(state) {
     const level = state[20];
-    const view = level === 4 ? await camera() : null;
+    const view = level >= 4 ? await camera() : null;
     const rows = () => frame.locator('.row .site').allTextContents();
     const labels = view && (await rows());
     await page.reload();
@@ -240,10 +248,23 @@ async function journey(browser) {
   await page.goto(pathToFileURL(file).href);
   await status(0);
   await page.locator('#name').fill(colony);
-  for (let level = 1; level <= 4; level++) {
+  for (let level = 1; level <= 5; level++) {
     const start = await launch(level);
     assert.equal(start[0], 0, 'Race began before first order');
-    const end = level === 4 ? await backyard(start) : await grass(level, start);
+    const end =
+      level <= 3
+        ? await grass(level, start)
+        : level === 4
+          ? await backyard(start)
+          : await playPlanters({
+              start,
+              advance,
+              click,
+              steer,
+              camera,
+              reload,
+              control: (id) => frame.locator('#' + id),
+            });
     assert.equal(end[2], 1, 'Lost mission ' + level);
     assert(end[3] >= end[5] && end[4] >= end[6] && end[7] >= end[8]);
     console.log(
@@ -257,16 +278,17 @@ async function journey(browser) {
     await result.waitFor({ state: 'visible' });
     assert.match(
       await result.innerText(),
-      new RegExp(level + ' of 4', 'i'),
+      new RegExp(level + ' of 5', 'i'),
       'Win missing from progress',
     );
-    if (level < 4) {
+    if (level < 5) {
       await click('next', page);
       await status(level);
     } else {
       const text = await result.innerText();
-      assert.match(text, /backyard secured/i);
-      assert.match(text, /4 of 4/i);
+      assert.match(text, /two nests thriving/i);
+      assert.match(text, /daughter nest founded/i);
+      assert.match(text, /5 of 5/i);
       assert.match(text, /garden/i);
       assert.doesNotMatch(text, /game (won|complete)|campaign (won|complete)|you won the game/i);
       assert(!(await page.locator('#next').isVisible()), 'A non-playable stage is offered');
@@ -274,20 +296,24 @@ async function journey(browser) {
       if (await page.locator('#book').isVisible()) await click('back', page);
     }
   }
-  await status(4);
+  await status(5);
   await page.reload();
-  await status(4);
+  await status(5);
   await click('journal', page);
   assert.equal(await page.locator('#bookName').innerText(), colony);
   const entries = await page.locator('#records p').allTextContents();
-  assert.equal(entries.length, 4);
+  assert.equal(entries.length, 5);
   for (const entry of entries) assert.match(entry, /first win/i);
+  assert.match(entries[4], /daughter nest founded/i);
   assert.deepEqual(errors, []);
-  console.log('PASS — four wins, two mid-race reloads and a saved backyard milestone');
+  console.log('PASS — five wins, three mid-race reloads and a saved daughter nest milestone');
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH });
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.CHROMIUM_PATH,
+  });
   try {
     await journey(browser);
   } finally {

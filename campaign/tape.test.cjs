@@ -34,10 +34,11 @@ test('all chapter deadlines, bonus, seed and action limits', () => {
     [2, 3900],
     [3, 4500],
     [4, 7200],
+    [5, 9000],
   ]) {
-    const yard = level === 4;
+    const yard = level >= 4;
     const tape = Tape.create(level, yard ? 0 : 2, yard ? 999999 : 21);
-    const max = yard ? [3600, 2400, 33] : [1200, 800, 9];
+    const max = yard ? [3600, 2400, level === 5 ? 35 : 33] : [1200, 800, 9];
     for (let i = 0; i < limit; i++) Tape.step(tape, ...max);
     let count = 0;
     Tape.replay(save(tape), {
@@ -100,7 +101,28 @@ test('invalid rows are rejected before replay can touch the world', () => {
         throw Error();
       },
     },
-    ...[0, 5, '2', 1.2].map((level) => ({ ...tape, level })),
+    ...[0, 6, '2', 1.2].map((level) => ({ ...tape, level })),
   ])
     assert.equal(Tape.validate(bad), false);
+});
+
+test('only the planter mission accepts the two founding orders', () => {
+  const fourth = Tape.create(4, 0, 7);
+  const fifth = Tape.create(5, 0, 7);
+  for (const id of [34, 35]) {
+    assert.throws(() => Tape.step(fourth, -1, -1, id));
+    Tape.step(fifth, -1, -1, id);
+  }
+  assert.equal(fourth.tick, 0);
+  assert.equal(Tape.validate({ ...fifth, level: 4 }), false);
+  const calls = [];
+  Tape.replay(save(fifth), {
+    step(...args) {
+      calls.push(args);
+    },
+  });
+  assert.deepEqual(calls, [
+    [-1, -1, 34],
+    [-1, -1, 35],
+  ]);
 });

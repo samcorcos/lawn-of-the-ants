@@ -64,6 +64,7 @@ async function run(browser) {
 
   await seed('corrupt', opening);
   assert.match(await p.locator('#warning').textContent(), /Recovered/);
+  assert(await p.locator('#chapters button').nth(4).isDisabled());
   await launch(90);
 
   await seed('bad-primary', 'bad-backup');
@@ -87,18 +88,73 @@ async function run(browser) {
     const recovered = await book(p);
     assert.equal(recovered.name, latest.name);
     assert.deepEqual(recovered.records, latest.records);
-    assert.deepEqual(recovered.saves.slice(1), latest.saves.slice(1));
+    assert.deepEqual(recovered.saves.slice(1), [...latest.saves.slice(1), null]);
     assert.deepEqual(recovered.saves[0], expected ? journal(expected).saves[0] : null);
     await p.reload();
     await launch(expected);
   }
+
+  // A four-mission journal may contain an active replay of the backyard.
+  const legacy = journal(90);
+  legacy.level = 4;
+  legacy.records = Array.from({ length: 4 }, (_, i) => ({ ...legacy.records[0], level: i + 1 }));
+  legacy.saves[3] = {
+    tape: { level: 4, seed: 7, bonus: 0, tick: 30, commands: [[0, 600, 1200, 0]] },
+    details: {},
+  };
+  await seed(encode(legacy), opening);
+  assert.match(await p.locator('#mission').textContent(), /Into the backyard/);
+  assert.match(await p.locator('#launch').textContent(), /Resume/);
+  assert(await p.locator('#chapters button').nth(4).isEnabled());
+  await launch(30);
+  assert.deepEqual(
+    await p.evaluate(() => {
+      const s = document.querySelector('#play').contentWindow.state();
+      return [s[20], s[552]];
+    }),
+    [4, 0],
+  );
+
+  // A finished journal opens on the new mission. Upgrade on first save only.
+  legacy.saves[3] = null;
+  const before = encode(legacy);
+  await seed(before, opening);
+  assert.match(await p.locator('#status').textContent(), /4 of 5/);
+  assert.equal(await p.locator('#mission').textContent(), 'The planters');
+  assert.deepEqual(await read(p), [before, opening]);
+  await launch(0);
+  assert.deepEqual(
+    await p.evaluate(() => {
+      const s = document.querySelector('#play').contentWindow.state();
+      return [s[20], s[552], s[5], s[6], s[8]];
+    }),
+    [5, 1, 70, 12, 3],
+  );
+  const migrated = await book(p);
+  assert.equal(migrated.version, 2);
+  assert.equal(migrated.name, legacy.name);
+  assert.deepEqual(migrated.records, legacy.records);
+  assert.deepEqual(migrated.saves.slice(0, 4), legacy.saves);
+  const fifth = migrated.saves[4].tape;
+  assert.deepEqual(fifth, { level: 5, seed: 7, bonus: 0, tick: 0, commands: [] });
+  fifth.tick = 60;
+  fifth.commands = [
+    [0, 1600, 900, 0],
+    [1, -1, -1, 34],
+    [2, -1, -1, 35],
+  ];
+  await seed(encode(migrated), before);
+  await launch(60);
+  assert.deepEqual((await book(p)).saves[4].tape, fifth);
 
   await seed(opening, opening);
   const newer = await context.newPage();
   await newer.goto(url);
   await newer.locator('#name').fill('Newer colony');
   await newer.locator('#name').blur();
-  await p.waitForFunction(() => document.querySelector('#warning').textContent.includes('Another tab'));
+  await p.waitForFunction(() =>
+    document.querySelector('#warning').textContent.includes('Another tab'),
+  );
   assert.equal(await p.locator('#saveInfo').textContent(), 'Session only');
   const saved = await read(newer);
   assert.equal((await book(newer)).name, 'Newer colony');
@@ -122,7 +178,7 @@ async function run(browser) {
   const browser = await chromium.launch();
   try {
     await run(browser);
-    console.log('Save recovery, per-mission fallback and stale-tab checks passed.');
+    console.log('Save migration, recovery, per-mission fallback and stale-tab checks passed.');
   } finally {
     await browser.close();
   }

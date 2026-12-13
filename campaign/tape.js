@@ -2,11 +2,12 @@
 
 // One row per non-idle tick. Tick numbers start at zero; tick is the next step.
 const Tape = (() => {
-  const limits = [0, 110 * 30, 130 * 30, 150 * 30, 240 * 30];
+  const limits = [0, 110 * 30, 130 * 30, 150 * 30, 240 * 30, 300 * 30];
   const inside = (n, max) => Number.isInteger(n) && n >= 0 && n <= max;
-  function validInput(yard, x, y, action) {
+  function validInput(level, x, y, action) {
+    const yard = level >= 4;
     return (
-      inside(action, yard ? 33 : 9) &&
+      inside(action, level === 5 ? 35 : yard ? 33 : 9) &&
       ((x === -1 && y === -1) || (inside(x, yard ? 3600 : 1200) && inside(y, yard ? 2400 : 800)))
     );
   }
@@ -15,9 +16,9 @@ const Tape = (() => {
     try {
       if (!tape || typeof tape !== 'object' || Array.isArray(tape)) return false;
       const { level, bonus, seed, tick, commands } = tape;
-      const yard = level === 4;
+      const yard = level >= 4;
       if (
-        !inside(level, 4) ||
+        !inside(level, limits.length - 1) ||
         level === 0 ||
         !inside(bonus, yard ? 0 : 2) ||
         !inside(seed, yard ? 999999 : 21) ||
@@ -33,7 +34,7 @@ const Tape = (() => {
         if (
           !inside(at, tick - 1) ||
           at <= previous ||
-          !validInput(yard, x, y, action) ||
+          !validInput(level, x, y, action) ||
           (x === -1 && action === 0)
         )
           return false;
@@ -54,7 +55,7 @@ const Tape = (() => {
   function step(tape, x, y, action) {
     if (tape.tick >= limits[tape.level] || !Number.isFinite(x) || !Number.isFinite(y))
       throw new RangeError('Invalid step');
-    const yard = tape.level === 4;
+    const yard = tape.level >= 4;
     // WASM receives i32 positions. Pointer capture may end outside the board.
     // Rust ignores movement if either coordinate is negative, and clips the far edge.
     x = Math.trunc(x) || 0;
@@ -62,7 +63,7 @@ const Tape = (() => {
     if (x < 0 || y < 0) x = y = -1;
     x = Math.min(x, yard ? 3600 : 1200);
     y = Math.min(y, yard ? 2400 : 800);
-    if (!validInput(yard, x, y, action)) throw new RangeError('Invalid command');
+    if (!validInput(tape.level, x, y, action)) throw new RangeError('Invalid command');
     if (x !== -1 || action !== 0) tape.commands.push([tape.tick, x, y, action]);
     tape.tick++;
   }

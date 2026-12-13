@@ -29,16 +29,23 @@
       'Find enough food for three broods, 40 sugar and 8 protein before the reds. Press F to follow your scout.',
       7,
     ],
+    [
+      'The planters',
+      'The backyard',
+      'Race from home or send three workers to a planter near the middle of the yard. A daughter nest shortens nearby trips. Both nests share one pantry. If the reds arrive first, you lose the provisions.',
+      'Raise three broods and store 70 sugar and 12 protein before the reds. You have five minutes. Founding a nest is optional.',
+      7,
+    ],
   ];
   const key = 'lawn.expedition.1';
   const validSpeed = (s) => [0.5, 1, 2].includes(s);
   const defaultBook = () => ({
-    version: 1,
+    version: 2,
     name: 'Bramble Hill',
     level: 1,
     speed: 1,
     records: [],
-    saves: [null, null, null, null],
+    saves: Array(chapters.length).fill(null),
   });
   let storeOK = true,
     warning = '',
@@ -56,25 +63,48 @@
       const { version, data, sum } = JSON.parse(raw);
       if (version !== 1 || typeof data !== 'string' || checksum(data) !== sum) return null;
       const v = JSON.parse(data);
+      // Keep the storage key and checksum envelope. Upgrade in memory so an
+      // untouched journal can still be read by the four-chapter playtest.
+      if (v.version === 1) {
+        if (
+          !Array.isArray(v.saves) ||
+          v.saves.length !== 4 ||
+          !Array.isArray(v.records) ||
+          v.records.length > 4 ||
+          v.level > 4
+        )
+          return null;
+        v.saves.push(null);
+        v.version = 2;
+        if (v.records.length === 4 && v.level === 4 && v.saves[3] === null) v.level = 5;
+      }
       if (
-        v.version !== 1 ||
+        v.version !== 2 ||
         typeof v.name !== 'string' ||
         v.name.length > 32 ||
         !validSpeed(v.speed) ||
         !Array.isArray(v.records) ||
-        v.records.length > 4 ||
+        v.records.length > chapters.length ||
         !v.records.every(
           (r, i) =>
             r?.level === i + 1 &&
+            (r.level !== 5 ||
+              (Number.isFinite(r.foundedAt) &&
+                r.foundedAt >= 0 &&
+                r.foundedAt <= r.time &&
+                Number.isInteger(r.daughterFood) &&
+                r.daughterFood >= 0 &&
+                r.daughterFood <= r.gathered &&
+                (r.foundedAt > 0 || r.daughterFood === 0))) &&
             ['time', 'sugar', 'protein', 'broods', 'gathered', 'found'].every(
               (k) => Number.isFinite(r[k]) && r[k] >= 0,
             ),
         ) ||
         !Number.isInteger(v.level) ||
         v.level < 1 ||
-        v.level > Math.min(4, v.records.length + 1) ||
+        v.level > Math.min(chapters.length, v.records.length + 1) ||
         !Array.isArray(v.saves) ||
-        v.saves.length !== 4
+        v.saves.length !== chapters.length
       )
         return null;
       for (const [i, item] of v.saves.entries()) {
@@ -128,10 +158,13 @@
     if ($('result').open) $('caption').textContent = warning;
   }
   function stale() {
-    sessionOnly('Another tab changed this save. This tab will not save. Reload for the latest journal.');
+    sessionOnly(
+      'Another tab changed this save. This tab will not save. Reload for the latest journal.',
+    );
   }
   window.addEventListener('storage', (event) => {
-    if (storeOK && (event.key === key || event.key === null) && event.newValue !== checkpoint) stale();
+    if (storeOK && (event.key === key || event.key === null) && event.newValue !== checkpoint)
+      stale();
   });
   function persist({ rotate = true } = {}) {
     if (!storeOK) return;
@@ -169,7 +202,17 @@
     }
   }
   const time = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
-  const progress = () => book.records.length + ' of 4 missions cleared';
+  const progress = () => book.records.length + ' of ' + chapters.length + ' missions cleared';
+  const expansion = (row) =>
+    row.foundedAt > 0
+      ? 'Daughter nest founded at ' +
+        time(row.foundedAt) +
+        '. It received ' +
+        row.daughterFood +
+        ' of ' +
+        row.gathered +
+        ' food.'
+      : 'No daughter nest founded. All deliveries went home.';
   const name = () => {
     book.name = $('name').value.trim() || 'Bramble Hill';
     $('name').value = book.name;
@@ -248,9 +291,11 @@
         : 'Start mission →';
     $('aside').textContent = save
       ? 'Paused at ' + time(save.tape.tick / 30) + ' · Space to resume'
-      : level === 4
-        ? 'Only workers reveal new ground.'
-        : 'Your first order starts the clock.';
+      : level === 5
+        ? 'Each mission starts with a fresh nest.'
+        : level === 4
+          ? 'Only workers reveal new ground.'
+          : 'Your first order starts the clock.';
     $('menu').hidden = false;
   }
   function detach() {
@@ -302,7 +347,11 @@
       },
       ready(s) {
         if (active !== session) return;
-        if (s[20] !== level || Math.abs(s[0] * 30 - tape.tick) > 0.01) {
+        if (
+          s[20] !== level ||
+          (level === 5 && s[552] !== 1) ||
+          Math.abs(s[0] * 30 - tape.tick) > 0.01
+        ) {
           const backup = earlierAttempt(index, tape);
           book.saves[index] = backup;
           if (storeOK)
@@ -332,18 +381,27 @@
           protein: s[4],
           broods: s[7],
           gathered: s[25] + s[26],
-          found: Array.from({ length: level === 4 ? 16 : 4 }, (_, i) => s[44 + 16 * i]).filter(Boolean)
-            .length,
+          found: Array.from({ length: level >= 4 ? 16 : 4 }, (_, i) => s[44 + 16 * i]).filter(
+            Boolean,
+          ).length,
         };
+        if (level === 5) {
+          row.foundedAt = s[557];
+          row.daughterFood = s[558];
+        }
         if (won && !book.records[index]) book.records.push(row);
         book.saves[index] = null;
-        book.level = won ? Math.min(4, level + 1) : level;
+        book.level = won ? Math.min(chapters.length, level + 1) : level;
         persist();
         $('caption').textContent = storeOK ? book.name + ' · ' + progress() : warning;
         $('outcome').textContent = won
-          ? level === 4
-            ? 'Backyard secured'
-            : chapter[0] + ' cleared'
+          ? level === 5
+            ? row.foundedAt > 0
+              ? 'Two nests thriving'
+              : 'Home nest thriving'
+            : level === 4
+              ? 'Backyard secured'
+              : chapter[0] + ' cleared'
           : s[2] === 5
             ? 'A dead heat'
             : s[2] === 3
@@ -354,11 +412,11 @@
         $('report').textContent =
           'In ' +
           time(s[0]) +
-          ' you supplied the nest with ' +
+          ' your colony gathered ' +
           row.gathered +
-          ' food from ' +
+          ' food. You mapped ' +
           row.found +
-          ' known trails.';
+          (row.found === 1 ? ' trail.' : ' trails.');
         if (level < 4) {
           const why =
             s[2] === 3
@@ -385,19 +443,27 @@
             s[367] +
             ' broods.';
         }
+        if (level === 5) {
+          $('report').textContent += ' Dusk at ' + time(s[1]) + '. ' + expansion(row);
+          if (s[559] > 0)
+            $('report').textContent += ' An expedition was turned back at a contested planter.';
+        }
         $('figures').replaceChildren();
         for (const [label, value] of [
-          ['Sugar', row.sugar],
-          ['Protein', row.protein],
-          ['Broods', row.broods],
+          ['Sugar', row.sugar + ' / ' + s[5]],
+          ['Protein', row.protein + ' / ' + s[6]],
+          ['Broods', row.broods + ' / ' + s[8]],
         ]) {
           const d = document.createElement('div');
           d.innerHTML = '<dt>' + label + '</dt><dd>' + value + '</dd>';
           $('figures').append(d);
         }
         $('decision').textContent = won
-          ? level === 4
-            ? 'Your next frontier is the garden. Founding a daughter nest and the later campaign stages are still in development.'
+          ? level === chapters.length
+            ? 'The garden is still in development. This is the last playable mission for now. ' +
+              (row.foundedAt > 0
+                ? 'Can you win again using only your home nest?'
+                : 'Try founding a daughter nest on your next run.')
             : 'Next up · ' +
               chapters[level][0] +
               '. Your colony keeps its journal. Both nests begin the next race with fresh supplies.'
@@ -406,7 +472,7 @@
             : s[4] < s[6]
               ? 'The reserves need more protein. Arrive at the insect patches before the reds.'
               : 'Try moving a crew from an empty trail to a productive sugar source.';
-        $('next').hidden = !won || level === 4;
+        $('next').hidden = !won || level === chapters.length;
         $('next').onclick = () => {
           $('result').close();
           detach();
@@ -427,7 +493,7 @@
     };
     active = session;
     window.campaignSession = session;
-    frame.srcdoc = scenes[level === 4 ? 2 : 1].replace('@@HABITAT@@', scenes[0]);
+    frame.srcdoc = scenes[level >= 4 ? 2 : 1].replace('@@HABITAT@@', scenes[0]);
     $('stage').append(frame);
     persist();
   }
@@ -453,6 +519,7 @@
           : i === book.records.length
             ? 'Current frontier'
             : 'Locked');
+      if (r?.level === 5) p.textContent += ' · ' + expansion(r);
       if (save) p.textContent += ' · Saved at ' + time(save.tape.tick / 30);
       $('records').append(p);
     }
