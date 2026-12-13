@@ -8,7 +8,7 @@ From the repository root, run `python3 crates/grass/build.py --tactical` and ope
 
 The same 30 Hz Rust world controls both colonies, stock, trips, load and result. [swarm.js](swarm.js) shares heads, limbs and cargo across two worker profiles. Each visible colony takes two [instanced draws](https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext/drawElementsInstanced), one for shadows and one for bodies. One pose table drives 3D joints, antennae, jaw cargo, worker orientation and stance. The game stride is stretched for the speed of the scout. It differs from the [measured worker study](https://github.com/samcorcos/lawn-of-the-ants/tree/eb5777e/assets/worker). Each seat has room for 32 workers here. Nurses are below ground. A browser without WebGL 2 uses Canvas workers. Append `?canvas=1` to compare.
 
-The [anatomy review](https://github.com/samcorcos/lawn-of-the-ants/issues/69) motivated the paired propodeal spines and two waist nodes of the red worker. Compare [Myrmica rubra 10-19](https://biomedisa.info/antscan/specimen/1098) with [Lasius niger 11-32](https://biomedisa.info/antscan/specimen/1492). The narrower, shifted abdomen is an artistic choice to make the waist legible from above. The profiles are hand-built. The preserved poses cannot establish live colors, gait or relative dimensions. Both sides still share the same head and animation. Canvas workers retain the older drawing.
+The [anatomy review](https://github.com/samcorcos/lawn-of-the-ants/issues/69) motivated the paired propodeal spines and two waist nodes of the red worker. Compare [Myrmica rubra 10-19](https://biomedisa.info/antscan/specimen/1098) with [Lasius niger 11-32](https://biomedisa.info/antscan/specimen/1492). The narrower, shifted abdomen is an artistic choice to make the waist legible from above. The profiles are hand-built. The preserved poses cannot establish live colors, gait or relative dimensions. Both use the same head capsule and walk. Their eye profiles, waist segments and rear silhouettes differ. Canvas workers retain the older drawing.
 
 The overhead view fixes the camera angle. Cycles renders a 3600 × 2400 environment once and supplies three matching patches of ground where the fly, plum and caterpillar can run out. Nectar refills on the standing clover. The runtime pans and scales this surface and replaces empty areas from actual stock. The floor cannot yet occlude feet, relight a worker beneath a leaf or reveal a new side of an object. A scout resting on the dark entrance is hard to see with markings off.
 
@@ -20,6 +20,20 @@ blender --background --factory-startup --disable-autoexec --python-exit-code 2 -
 ```
 
 Inspect the four JPEGs in `target/` together at both zoom levels before replacing the shipped textures. Keep intermediate Blender files and test captures local.
+
+## Shape, reflections and sensing
+
+The [two worker scans](https://github.com/samcorcos/lawn-of-the-ants/pull/30) informed how far each eye extends beyond the cheek. The head is still a hand-built approximation. The black worker has a flatter eye and an upright waist scale. The red has two unequal nodes, a darker head and abdomen, and a brighter middle. There is one specimen per species. The colors are art choices. The enlarged inspection view still shows facets and simplified leg joints.
+
+Antennae reach at different times, pause, and turn slightly toward nearby visible workers. The two feelers stay closer to the body when carrying food. These poses use observed movement and game time. They reveal no hidden contacts and never issue orders. Reduced motion holds the pose steady. From this directory run the checks below.
+
+```sh
+node anatomy.cjs
+node antennae.cjs
+node cuticle.cjs --metal
+```
+
+The second test draws fixed poses over sunny ground and shade at two magnifications, with empty jaws and two kinds of cargo. Optionally supply another local swarm.js as the first argument for a comparison. The generated plate goes to the Grass target directory. Pixel contrast cannot validate identification by people. Black workers can still disappear against dark soil. The static terrain lacks a light map for passing shadows.
 
 ## Verify actual play
 
@@ -33,12 +47,12 @@ Six scripted runs compare 720 observation values at 77 checkpoints. The first mi
 
 | Window | Actual field | WebGL median | WebGL p95 | Canvas p95 |
 | --- | --- | ---: | ---: | ---: |
-| 1440 × 900 | 1075 × 717 | 16.7 | 18.3 | 17.5 |
-| 1920 × 1080 | 1368 × 912 | 16.6 | 17.7 | 17.7 |
+| 1440 × 900 | 1075 × 717 | 16.7 | 18.6 | 18.8 |
+| 1920 × 1080 | 1368 × 912 | 16.6 | 18.6 | 18.6 |
 
 Both workers now have a bowed upper leg, a narrower knee transition and a flared ankle. The shader corrects the surface normals as the limb stretches. This changes the mesh around each joint while leaving the foot targets alone. At the normal overhead distance, the visible difference is subtle. The close-up [photo comparison](https://github.com/samcorcos/lawn-of-the-ants/blob/8284653/assets/worker/production.md) still rules out using the offline studies as a realism standard.
 
-The 16.7 ms target is still open. Frame intervals include browser scheduling and are insufficient to assign cost to the GPU. Require a full-size field and separate CPU and GPU timings before accepting performance.
+The 16.7 ms target is still open. The longest observed WebGL callback interval was 102.6 ms. Other work ran on the machine during this test. Frame intervals include browser scheduling and are insufficient to assign cost to the GPU. Require a full-size field and separate CPU and GPU timings before accepting performance.
 
 ## Moving from this view to the reference
 

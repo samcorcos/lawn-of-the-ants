@@ -577,6 +577,15 @@
           ? 'Clover is regrowing.'
           : 'No insects left here · Check the protein forecast.';
     };
+    function firstTrip() {
+      if (s[109] === 2) {
+        const load = !s[107] ? 'Returning empty' : s[108] < 2 ? 'Sugar on the way' : 'Protein on the way';
+        const next = order ? 'Next → ' + (sources[selected] || 'Open ground') : 'Queue your next trip with 1–4';
+        return load + ' · ' + next;
+      }
+      if (s[109] === 1 && sources[s[108]]) return 'Scouting → ' + sources[s[108]] + ' · Click to change course';
+      return 'Lead your scout to food · Click or press 1–4';
+    }
     let hint =
       out && !warn
         ? 'Protein exhausted · Retry to contest the insects earlier.'
@@ -585,7 +594,7 @@
           : s[0] < until
             ? msg
             : !discovered.length
-              ? 'Lead your scout to food · Click or press 1–4'
+              ? firstTrip()
               : !s[44] && !s[60]
                 ? scoutHint(0, 'sugar')
                 : short > 0 && !s[76] && !s[92]

@@ -74,7 +74,8 @@ function createSwarm(canvas) {
         // The occlusion under the ant and soft edges supplement the actual
         // projected geometry. MAX blending avoids darkening through every limb.
         float facing = abs(dot(normalize(N), normalize(vec3(.65,-.68,.68))));
-        float a = .078 + .235*smoothstep(.0, .74, facing);
+        float a = .098 + .23*smoothstep(.0, .74, facing);
+        if (part == 4) a += .23*(1.-smoothstep(.02,.36,local.z));
         if (part == 8) {
           vec2 p = local.xy-.17*shadow, q = local.xy-shadow;
           float rear = info.y > .5 ? 1.96 : 1.51;
@@ -83,7 +84,7 @@ function createSwarm(canvas) {
           float d = max(blob(q+vec2(rear,0.),vec2(.93,.78)),
                         blob(q-vec2(1.09,0.),vec2(.69,.67)));
           d = max(d, blob(q,vec2(.79,.54)));
-          a = max(.27*contact, .44*d) + .08*contact*d;
+          a = max(.29*contact, .397*d) + .07*contact*d;
         }
         color = vec4(.125,.061,.032,1.) * a;
         return;
@@ -94,21 +95,35 @@ function createSwarm(canvas) {
       float sun = max(0.,dot(n,light));
       float fresnel = pow(1. - abs(n.z), 3.);
       float sheen = max(0., dot(n,halfway));
-      float grain = fract(52.982 * fract(dot(local.xy, vec2(3.7178,13.712))));
+      // Small surface variation tied to the shell, with less contrast
+      // when the camera cannot resolve the pattern.
+      vec3 cell = fract(floor(local * 41.) * vec3(.1031,.1030,.0973));
+      cell += dot(cell, cell.yxz + 33.33);
+      float grain = fract((cell.x + cell.y) * cell.z);
+      float detail = 1. - smoothstep(.016, .11, fwidth(local.x) + fwidth(local.y));
+      grain = mix(.5,grain,detail);
       bool red = info.y > .5;
-      vec3 base = red ? vec3(.68,.215,.081) : vec3(.202,.153,.118);
-      float gloss = 1.;
+      vec3 base = red ? vec3(.73,.276,.118) : vec3(.159,.119,.091);
+      float gloss = red ? .58 : .65;
+      float sky = .61;
       if (part == 1) {
         // Gaster plates meet in fine, overlapping transverse lips.
         float f = fract((local.x - .22*local.y*local.y + .02) * 2.91);
-        base *= vec3(.78,.76,.83) * (.72 + .28*smoothstep(.0,.09,f));
-        base += vec3(.17,.124,.072)*smoothstep(.87,.98,f);
+        base = red ? vec3(.492,.144,.066) : vec3(.109,.086,.074);
+        gloss = red ? .92 : .77;
+        sky = .76;
+        base *= (.87 + .13*smoothstep(.0,.14,f));
+        base += vec3(.079,.055,.032)*smoothstep(.81,.98,f);
+      } else if (part == 2) {
+        base = red ? vec3(.61,.196,.083) : vec3(.128,.096,.078);
+        gloss = red ? .52 : .58;
       } else if (part == 3) {
         base = vec3(.066,.046,.038);
         gloss = 1.34;
       } else if (part == 4 || part == 5) {
-        base = red ? vec3(.554,.186,.063) : vec3(.264,.145,.078);
-        gloss = .53;
+        base = red ? vec3(.666,.254,.116) : vec3(.212,.114,.067);
+        gloss = .35;
+        sky = .33;
       } else if (part == 6) {
         base = info.z < 1.5 ? vec3(1.,.666,.057) : vec3(.98,.415,.339);
         gloss = 1.28;
@@ -116,9 +131,13 @@ function createSwarm(canvas) {
       // Warm sun, broad cool sky reflection, sand bounce and a polished glint.
       vec3 c = base * (.33 + .79*sun + .14*n.z);
       c += vec3(.086,.047,.021) * (1.-sun) * (1.-abs(n.z));
-      c += vec3(.16,.193,.224) * pow(max(dot(n,normalize(vec3(-.18,.48,.92))),0.),15.) * .68;
-      c += vec3(1.,.886,.678)*gloss*(.18*pow(sheen,10.) + .84*pow(sheen,63.));
-      c += vec3(.183,.16,.138)*fresnel;
+      c += vec3(.173,.204,.239) * pow(max(dot(n,normalize(vec3(-.18,.48,.92))),0.),14.) * sky;
+      c += vec3(1.,.886,.678)*gloss*(.215*pow(sheen,13.) + .82*pow(sheen,71.));
+      c += vec3(.22,.212,.20)*fresnel;
+      if (!red && (part == 0 || part == 2)) {
+        float edge = max(dot(n,normalize(vec3(-.19,.57,.80))),0.);
+        c += vec3(.114,.136,.16) * pow(edge, 8.);
+      }
       c *= (.932 + .136*grain) * (.65 + .35*smoothstep(.02,.82,local.z));
       color = vec4(c,1.);
     }`;
@@ -183,17 +202,30 @@ function createSwarm(canvas) {
     ],
     22,
   );
-  oval(0, -0.693, 0, 0.89, 0.237, 0.146, 0.207);
+  // One narrow, upright petiolar scale, with the stalk below it.
+  loft(0, 0, [
+    [-.866, .036, .049, .834],
+    [-.769, .072, .055, .832],
+    [-.733, .121, .161, .932],
+    [-.687, .141, .184, .95],
+    [-.643, .119, .147, .925],
+    [-.61, .073, .064, .84],
+    [-.498, .048, .055, .836],
+  ], 8);
+  // Antscan 11-32 and 10-19 differ in eye prominence. Keep the black eye
+  // nearly flush with the cheek and let the rounder red eye stand proud.
+  // Match widths at the eye and 0.15 mm behind it in this overhead view.
+  for (const sign of [-1, 1]) oval(3, 1.062, sign * .421, 1.082, .141, .062, .104, 6);
   const black = indices.splice(0);
   loft(0, 0, [
     [-0.6, 0.024, 0.048, 0.84],
-    [-0.47, 0.232, 0.201, 0.834],
-    [-0.32, 0.254, 0.261, 0.864],
-    [-0.21, 0.217, 0.228, 0.841],
-    [-0.055, 0.25, 0.285, 0.895],
-    [0.117, 0.225, 0.279, 0.897],
-    [0.31, 0.325, 0.323, 0.94],
-    [0.48, 0.27, 0.271, 0.95],
+    [-0.47, 0.212, 0.205, 0.843],
+    [-0.32, 0.26, 0.274, 0.858],
+    [-0.21, 0.216, 0.229, 0.842],
+    [-0.055, 0.254, 0.307, 0.881],
+    [0.117, 0.25, 0.299, 0.924],
+    [0.31, 0.325, 0.331, 0.941],
+    [0.48, 0.27, 0.294, 0.931],
     [0.642, 0.039, 0.072, 0.95],
   ]);
   const trunk = indices.splice(0);
@@ -211,18 +243,22 @@ function createSwarm(canvas) {
     [-1.31, .064, .074, .912],
   ], 22);
   loft(0, 0, [
-    [-1.4, .069, .076, .9],
-    [-1.26, .172, .154, .954],
-    [-1.15, .18, .183, .968],
-    [-1.05, .132, .123, .943],
-    [-.997, .072, .091, .89],
-    [-.938, .122, .166, .933],
-    [-.855, .133, .178, .946],
-    [-.751, .086, .108, .884],
-    [-.59, .057, .06, .829],
-    [-.47, .08, .075, .817],
-  ]);
+    [-1.41, .074, .086, .911],
+    [-1.34, .154, .149, .943],
+    [-1.26, .191, .192, .945],
+    [-1.18, .173, .174, .94],
+    [-1.1, .115, .12, .923],
+    [-1.049, .069, .073, .91],
+    [-1.001, .107, .13, .925],
+    [-.933, .143, .172, .953],
+    [-.862, .138, .17, .949],
+    [-.814, .109, .145, .914],
+    [-.748, .075, .085, .828],
+    [-.64, .066, .071, .8],
+    [-.5, .078, .075, .817],
+  ], 10);
   for (const sign of [-1, 1]) {
+    oval(3, 1.062, sign * .444, 1.052, .117, .101, .115, 6);
     // Paired propodeal spines angle out and back, above the rear legs.
     loft(0, 0, [
       [-.799, .009, .01, 1.164, sign * .334],
@@ -238,9 +274,10 @@ function createSwarm(canvas) {
     [
       [0.565, 0.019, 0.018, 0.981],
       [0.645, 0.32, 0.245, 0.986],
-      [0.778, 0.439, 0.34, 0.975],
-      [1.01, 0.485, 0.403, 0.928],
-      [1.26, 0.444, 0.372, 0.864],
+      [0.778, 0.45, 0.349, 0.975],
+      [0.912, 0.486, 0.393, 0.951],
+      [1.062, 0.461, 0.4, 0.917],
+      [1.26, 0.414, 0.372, 0.864],
       [1.41, 0.357, 0.298, 0.806],
       [1.496, 0.221, 0.164, 0.784],
       [1.54, 0.026, 0.08, 0.766],
@@ -248,7 +285,6 @@ function createSwarm(canvas) {
     20,
   );
   for (const sign of [-1, 1]) {
-    oval(3, 1.062, sign * 0.448, 1.01, 0.124, 0.085, 0.101, 6);
     loft(
       5,
       0,
@@ -269,10 +305,14 @@ function createSwarm(canvas) {
     // Spend the femur's radial detail along its length. Flatten its sides,
     // bow the upper edge and seat the narrow tibia inside the rounded knee.
     // Keep the same ankle and toe positions as the tripod solver.
+    // Embed the broad coxae under the trunk and narrow the exposed
+    // sockets toward the femur. Rear coxae are longer and more swept.
+    const pair = i % 3;
     link(slot, [
-      [-0.12, 0.074],
-      [0.45, 0.102, 0.112],
-      [1.05, 0.046],
+      [-0.17, 0.064, 0.072],
+      [0.23 + pair * 0.045, 0.092 + pair * 0.008, 0.113, 0.012],
+      [0.72, 0.063 + pair * 0.006, 0.073, 0.006],
+      [1.06, 0.041, 0.044],
     ], 5);
     link(slot + 1, [
       [-0.035, 0.046],
@@ -311,7 +351,7 @@ function createSwarm(canvas) {
       [1.025, 0.021],
     ]);
   }
-  // Heads, trunks, rigged limbs and cargo share vertices. Each contiguous
+  // Head capsules, trunks, rigged limbs and cargo share vertices. Each contiguous
   // index range ends with its shadow-only quad.
   const shared = indices.splice(0), quad = vertices.length / 8;
   for (const [x, y] of [
@@ -343,7 +383,47 @@ function createSwarm(canvas) {
     data[k + 2] = z;
     data[k + 3] = w;
   }
-  function worker(row, side, i, s, offset) {
+  const quietAntennae = typeof matchMedia === 'function' &&
+    matchMedia('(prefers-reduced-motion: reduce)');
+
+  // A fast reach, a slower return, then a still interval. Pose is a function
+  // of game time and this frame alone, including when rewinding or paused.
+  function probe(cycle) {
+    const u = cycle - Math.floor(cycle);
+    if (u >= 0.66) return 0;
+    const f = u < 0.25 ? u / 0.25 : (0.66 - u) / 0.41;
+    return f * f * (3 - 2 * f);
+  }
+
+  // Small bilateral turn toward a nearby body in front of the worker.
+  // Inspect only the visible surface poses supplied by the client. Use a
+  // soft boundary and blend groups without locking on to packed Yard IDs.
+  function neighborTurn(s, offset, x, y, cos, sin, magnification) {
+    let weight = 0.25, across = 0;
+    for (let base = 0; base <= 360; base += 360) {
+      const end = base + 104 + Math.min(32, s[base + 9]) * 8;
+      for (let r = base + 104; r < end; r += 8) {
+        if (r === offset || s[r + 5] === 3) continue;
+        // At whole-yard zoom the client enlarges workers around their
+        // midpoints. Undo that enlargement for sensing distance only.
+        let dx = s[r] - x, dy = s[r + 1] - y;
+        if (magnification !== 1) {
+          const shift = (magnification - 1) * 1.74;
+          dx = dx * magnification - shift * (Math.cos(s[r + 2]) - cos);
+          dy = dy * magnification - shift * (Math.sin(s[r + 2]) - sin);
+        }
+        const forward = dx * cos + dy * sin - 18;
+        const lateral = dy * cos - dx * sin;
+        const falloff = 1 - (forward * forward + lateral * lateral) / (18 * 18);
+        if (falloff <= 0) continue;
+        weight += falloff * falloff;
+        across += falloff * falloff * lateral;
+      }
+    }
+    return across * 0.04 / weight;
+  }
+
+  function worker(row, side, i, s, offset, magnification) {
     const x = s[offset],
       y = s[offset + 1],
       angle = s[offset + 2],
@@ -397,17 +477,35 @@ function createSwarm(canvas) {
       joint(k + 16, fx + tx * 0.245 * foot, sign * (fy + ty * 0.245 * foot), fz - 0.128 * foot);
       joint(k + 20, fx + tx * 0.566 * foot, sign * (fy + ty * 0.566 * foot), 0.013 + 0.166 * lift);
     }
+    const still = quietAntennae.matches;
+    const turn = still ? 0 : neighborTurn(s, offset, x, y, data[index + 2], data[index + 3], magnification);
+    // Grass has a mission number and stable worker IDs. Yard projects only
+    // visible rivals into compact slots. Seed those by heading, never by slot.
+    const phase = side && !s[20] ? 0.37 + 0.11 * Math.sin(angle) : id * 0.381966;
+    const returning = s[offset + 5] === 2;
     for (let j = 0; j < 2; j++) {
       const sign = j ? -1 : 1,
         k = index + 152 + j * 16;
-      const a = 0.96 + 0.19 * Math.sin(t * 7.7 + id * 3.1 + j * 2);
-      const b = 0.075 + 0.31 * Math.sin(t * 9.3 + id + j * 3);
+      // Offset each side's rhythm. The flagellum trails the scape, then
+      // dips at full extension. Keep the two tips clear of returning loads.
+      const cycle = t * (j ? 1.19 : 1.33) + phase + j * 0.43;
+      const reach = still ? 0 : probe(cycle);
+      const tip = still ? 0 : probe(cycle - 0.085);
+      const a = 1.04 - (returning ? 0.16 : 0.38) * reach + sign * 0.3 * turn;
+      const b = 0.31 - (returning ? 0.28 : 0.53) * tip + sign * turn;
+      const c = b - 0.19 + 0.17 * (reach - tip);
+      const dip = (returning ? 0.10 : moving ? 0.24 : 0.33) * tip;
+      // Three rigid links. Lower the tip by pitching the two distal links.
       const ex = 1.335 + 0.935 * Math.cos(a),
         ey = 0.175 + 0.935 * Math.sin(a);
+      const z1 = 0.058 - dip, z2 = -0.108 - dip;
+      const span1 = Math.sqrt(0.458 ** 2 - z1 ** 2);
+      const span2 = Math.sqrt(0.466 ** 2 - z2 ** 2);
+      const mx = ex + span1 * Math.cos(b), my = ey + span1 * Math.sin(b);
       joint(k, 1.335, sign * 0.175, 1.04);
       joint(k + 4, ex, sign * ey, 1.2);
-      joint(k + 8, ex + 0.454 * Math.cos(b), sign * (ey + 0.454 * Math.sin(b)), 1.258);
-      joint(k + 12, ex + 0.905 * Math.cos(b), sign * (ey + 0.905 * Math.sin(b) - 0.06), 1.15);
+      joint(k + 8, mx, sign * my, 1.2 + z1);
+      joint(k + 12, mx + span2 * Math.cos(c), sign * (my + span2 * Math.sin(c)), 1.2 + z1 + z2);
     }
   }
 
@@ -467,7 +565,7 @@ function createSwarm(canvas) {
       gl.drawElementsInstanced(gl.TRIANGLES, solid + extra, gl.UNSIGNED_SHORT, offset, size);
     }
   }
-  function draw(s, left = 0, top = 0, zoom = 1) {
+  function draw(s, left = 0, top = 0, zoom = 1, magnification = 1) {
     if (lost || gl.isContextLost()) return;
     let count = 0, blackCount = 0;
     for (let side = 0; side < 2; side++) {
@@ -482,7 +580,7 @@ function createSwarm(canvas) {
           s[r + 1] > top + 800 / zoom + 30
         )
           continue;
-        worker(count++, side, i, s, r);
+        worker(count++, side, i, s, r, magnification);
       }
       if (!side) blackCount = count;
     }

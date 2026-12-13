@@ -32,6 +32,7 @@ async function check(browser) {
       const s = window.state();
       return {
         time: s[0], end: s[2], level: s[20], seed: s[22],
+        load: s[107], state: s[109],
         hint: document.getElementById('toast').textContent,
         patches: [40, 56, 72, 88].map((r) => ({
           stock: s[r + 2], crew: s[r + 5], event: s[r + 10], remaining: s[r + 9],
@@ -74,6 +75,11 @@ async function check(browser) {
         fail('Waiting for a nonexistent refill');
       // Anchor all three regressions and a genuine opportunity to wait.
       // A changed race or an empty hint must not silently skip the test.
+      if (level === 1 && time === 3) {
+        assert(s.load > 0 && s.state === 2);
+        assert.match(hint, /Sugar on the way.*Queue your next trip/);
+        cases.add('sugar heading home');
+      }
       if (level === 2 && time === 17.5) {
         assert(!patches[3].stock && patches[3].crew > 0);
         cases.add('last caterpillar pickup');
@@ -98,7 +104,7 @@ async function check(browser) {
     else assert.equal(s.time, 150, 'Did not reach dusk');
   }
   assert.deepEqual(errors, []);
-  assert.equal(cases.size, 4);
+  assert.equal(cases.size, 5);
   assert.equal(failures.size, 0, Array.from(failures, ([why, where]) => why + ' — ' + where).join('\n'));
   console.log('PASS — three races, last pickup, dry fruit, temporary closure and final depletion');
 }
