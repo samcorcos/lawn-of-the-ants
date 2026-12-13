@@ -243,6 +243,34 @@ struct SeatState {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TraceEvent {
+    ScoutSighting {
+        tick: u32,
+        seat: Seat,
+        worker_id: u32,
+        site: Site,
+        patch_remaining: u32,
+    },
+    RouteStarted {
+        tick: u32,
+        seat: Seat,
+        worker_id: u32,
+        role: Role,
+        origin: Site,
+        destination: Site,
+        final_target: Site,
+        cargo: u32,
+        timer_ticks: u32,
+    },
+    RouteArrived {
+        tick: u32,
+        seat: Seat,
+        worker_id: u32,
+        role: Role,
+        origin: Site,
+        site: Site,
+        final_target: Site,
+        cargo: u32,
+    },
     WorkerSpawned {
         tick: u32,
         seat: Seat,
@@ -254,6 +282,7 @@ pub enum TraceEvent {
         seat: Seat,
         site: Site,
         nurse_id: u32,
+        hatch_eta_tick: u32,
     },
     BroodHatched {
         tick: u32,
@@ -267,10 +296,15 @@ pub enum TraceEvent {
         seat: Seat,
         site: Site,
         worker_id: u32,
+        role: Role,
+        cargo: u32,
+        remaining_patch: u32,
+        return_eta_ticks: u32,
     },
     PickupContested {
         tick: u32,
         site: Site,
+        patch_remaining: u32,
         contenders: Vec<(Seat, u32)>,
     },
     CargoDeposited {
@@ -279,12 +313,16 @@ pub enum TraceEvent {
         site: Site,
         worker_id: u32,
         amount: u32,
+        nest_food: u32,
     },
     JunctionRedirect {
         tick: u32,
         seat: Seat,
         worker_id: u32,
+        from: Site,
         to: Site,
+        cargo: u32,
+        eta_ticks: u32,
     },
 }
 
@@ -332,6 +370,7 @@ struct World {
 impl World {
     fn new(config: ScenarioConfig) -> Self {
         let mut workers = Vec::new();
+        let mut trace = Vec::new();
         let mut next_id = 1u32;
 
         let mut build_seat =
@@ -492,6 +531,17 @@ impl World {
                                             },
                                             depart_tick: 0,
                                         });
+                                        trace.push(TraceEvent::RouteStarted {
+                                            tick: 0,
+                                            seat,
+                                            worker_id: next_id,
+                                            role: Role::Carrier,
+                                            origin: Site::Origin,
+                                            destination: Site::Junction,
+                                            final_target: dest_site,
+                                            cargo: 1,
+                                            timer_ticks: OJ_TICKS,
+                                        });
                                     } else {
                                         // Delayed start waits at Origin until start_delay.
                                         workers.push(Worker {
@@ -587,7 +637,7 @@ impl World {
             next_worker_id: next_id,
             initial_total_food,
             initial_workers_per_seat,
-            trace: Vec::new(),
+            trace,
             state_digest: 0x9e37_79b9_7f4a_7c15,
         }
     }
@@ -632,12 +682,56 @@ impl World {
         }
     }
 
-    fn deposit_food(&mut self, seat: Seat, site: Site, amount: u32) {
+    fn seat_idx_order(&self) -> [usize; 2] {
+        if self.config.reverse_seat_iteration {
+            [1, 0]
+        } else {
+            [0, 1]
+        }
+    }
+
+    fn seat_rank(&self, seat: Seat) -> usize {
+        let idx = Self::seat_idx(seat);
+        if self.config.reverse_seat_iteration {
+            1 - idx
+        } else {
+            idx
+        }
+    }
+
+    fn worker_iter_order(&self) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..self.workers.len()).collect();
+        order.sort_by_key(|&wi| (self.seat_rank(self.workers[wi].seat), self.workers[wi].id));
+        order
+    }
+
+    fn site_code(site: Site) -> u64 {
+        match site {
+            Site::Origin => 1,
+            Site::Junction => 2,
+            Site::Daughter => 3,
+            Site::Migrant => 4,
+        }
+    }
+
+    fn role_code(role: Role) -> u64 {
+        match role {
+            Role::Nurse => 1,
+            Role::Carrier => 2,
+            Role::Gatherer => 3,
+            Role::Scout => 4,
+        }
+    }
+
+    fn deposit_food(&mut self, seat: Seat, site: Site, amount: u32) -> u32 {
         let s = &mut self.seats[Self::seat_idx(seat)];
         if self.config.control_mode == ControlMode::FreePooling {
             s.pooled_food += amount;
+            s.pooled_food
         } else {
-            Self::nest_mut(s, site).food += amount;
+            let nest = Self::nest_mut(s, site);
+            nest.food += amount;
+            nest.food
         }
     }
 
@@ -683,6 +777,7 @@ impl World {
                         seat,
                         site,
                         nurse_id,
+                        hatch_eta_tick: tick + BROOD_MATURE_TICKS,
                     });
                 }
                 continue;
@@ -746,6 +841,7 @@ impl World {
                     seat,
                     site,
                     nurse_id,
+                    hatch_eta_tick: tick + BROOD_MATURE_TICKS,
                 });
             }
         }
@@ -793,22 +889,32 @@ impl World {
                 } else {
                     self.seats[idx].private_migrant_patch
                 };
+                let scout_idx = self.workers.iter().position(|w| {
+                    w.seat == seat
+                        && w.role == Role::Scout
+                        && matches!(
+                            w.loc,
+                            WorkerLocation::AtNest {
+                                site: Site::Migrant,
+                                nursing_remaining: None,
+                            }
+                        )
+                });
                 // Scout sees the single contested pickup or rival commitment and reports by t=0.
                 if patch_left <= 1 {
                     self.seats[idx].scout_signal_tick = Some(tick);
+                    if let Some(wi) = scout_idx {
+                        self.trace.push(TraceEvent::ScoutSighting {
+                            tick,
+                            seat,
+                            worker_id: self.workers[wi].id,
+                            site: Site::Migrant,
+                            patch_remaining: patch_left,
+                        });
+                    }
                 }
                 if cfg.scout_denies_pickup
-                    && let Some(wi) = self.workers.iter().position(|w| {
-                        w.seat == seat
-                            && w.role == Role::Scout
-                            && matches!(
-                                w.loc,
-                                WorkerLocation::AtNest {
-                                    site: Site::Migrant,
-                                    nursing_remaining: None,
-                                }
-                            )
-                    })
+                    && let Some(wi) = scout_idx
                 {
                     self.workers[wi].loc = WorkerLocation::LocalGather {
                         site: Site::Migrant,
@@ -889,6 +995,17 @@ impl World {
                                 cargo: take,
                                 scout_returning: false,
                             };
+                            self.trace.push(TraceEvent::RouteStarted {
+                                tick,
+                                seat,
+                                worker_id: self.workers[wi].id,
+                                role: self.workers[wi].role,
+                                origin: Site::Migrant,
+                                destination: Site::Junction,
+                                final_target: Site::Daughter,
+                                cargo: take,
+                                timer_ticks: JM_TICKS,
+                            });
                         }
                     }
                     WorkerLocation::AtNest {
@@ -911,9 +1028,12 @@ impl World {
     }
 
     fn step_tick(&mut self, tick: u32) {
+        let worker_order = self.worker_iter_order();
+        let seat_idx_order = self.seat_idx_order();
+
         // 1. Advance corridor transit and handle junction routing + single redirect.
         let mut transit_deposits: Vec<(Seat, Site, u32, u32)> = Vec::new();
-        for wi in 0..self.workers.len() {
+        for &wi in &worker_order {
             let (origin, dest, final_target, rem, cargo, scout_returning) =
                 match &self.workers[wi].loc {
                     WorkerLocation::InTransit {
@@ -949,6 +1069,8 @@ impl World {
             let seat = self.workers[wi].seat;
             let idx = Self::seat_idx(seat);
             let cfg = *self.seat_cfg(seat);
+            let worker_id = self.workers[wi].id;
+            let role = self.workers[wi].role;
 
             // Delayed start finishes waiting at Origin and enters O->J with 1 food.
             if origin == Site::Origin && dest == Site::Origin {
@@ -966,28 +1088,42 @@ impl World {
                     cargo: take,
                     scout_returning: false,
                 };
+                self.trace.push(TraceEvent::RouteStarted {
+                    tick,
+                    seat,
+                    worker_id,
+                    role,
+                    origin: Site::Origin,
+                    destination: Site::Junction,
+                    final_target,
+                    cargo: take,
+                    timer_ticks: OJ_TICKS,
+                });
                 continue;
             }
 
             if dest == Site::Junction {
+                self.trace.push(TraceEvent::RouteArrived {
+                    tick,
+                    seat,
+                    worker_id,
+                    role,
+                    origin,
+                    site: Site::Junction,
+                    final_target,
+                    cargo,
+                });
                 let mut chosen = final_target;
-                if !scout_returning
+                let redirected = !scout_returning
                     && origin == Site::Origin
                     && self.seats[idx].scout_signal_tick.is_some()
-                    && let Some(redir) = cfg.redirect_at_junction
-                    && chosen != redir
-                {
+                    && matches!(cfg.redirect_at_junction, Some(redir) if chosen != redir);
+                if redirected && let Some(redir) = cfg.redirect_at_junction {
                     chosen = redir;
                     if !self.seats[idx].redirect_used {
                         self.seats[idx].redirect_used = true;
                         self.seats[idx].order_count += 1;
                     }
-                    self.trace.push(TraceEvent::JunctionRedirect {
-                        tick,
-                        seat,
-                        worker_id: self.workers[wi].id,
-                        to: redir,
-                    });
                 }
 
                 let next_ticks = match chosen {
@@ -995,6 +1131,17 @@ impl World {
                     Site::Migrant => JM_TICKS,
                     _ => unreachable!(),
                 };
+                if redirected {
+                    self.trace.push(TraceEvent::JunctionRedirect {
+                        tick,
+                        seat,
+                        worker_id,
+                        from: final_target,
+                        to: chosen,
+                        cargo,
+                        eta_ticks: next_ticks,
+                    });
+                }
                 self.workers[wi].loc = WorkerLocation::InTransit {
                     origin: Site::Junction,
                     destination: chosen,
@@ -1003,10 +1150,31 @@ impl World {
                     cargo,
                     scout_returning,
                 };
+                self.trace.push(TraceEvent::RouteStarted {
+                    tick,
+                    seat,
+                    worker_id,
+                    role,
+                    origin: Site::Junction,
+                    destination: chosen,
+                    final_target: chosen,
+                    cargo,
+                    timer_ticks: next_ticks,
+                });
             } else {
                 // Arrived at Daughter or Migrant.
+                self.trace.push(TraceEvent::RouteArrived {
+                    tick,
+                    seat,
+                    worker_id,
+                    role,
+                    origin,
+                    site: dest,
+                    final_target,
+                    cargo,
+                });
                 if cargo > 0 {
-                    transit_deposits.push((seat, dest, self.workers[wi].id, cargo));
+                    transit_deposits.push((seat, dest, worker_id, cargo));
                 }
                 self.workers[wi].loc = WorkerLocation::AtNest {
                     site: dest,
@@ -1016,13 +1184,14 @@ impl World {
         }
 
         for (seat, site, worker_id, amount) in transit_deposits {
-            self.deposit_food(seat, site, amount);
+            let nest_food = self.deposit_food(seat, site, amount);
             self.trace.push(TraceEvent::CargoDeposited {
                 tick,
                 seat,
                 site,
                 worker_id,
                 amount,
+                nest_food,
             });
         }
 
@@ -1032,7 +1201,7 @@ impl World {
         let mut shared_migrant_pickups: Vec<usize> = Vec::new();
         let mut deposits: Vec<(Seat, Site, u32, u32)> = Vec::new();
 
-        for wi in 0..self.workers.len() {
+        for &wi in &worker_order {
             let (site, phase, rem, cargo) = match &self.workers[wi].loc {
                 WorkerLocation::LocalGather {
                     site,
@@ -1053,6 +1222,7 @@ impl World {
             }
             let seat = self.workers[wi].seat;
             let idx = Self::seat_idx(seat);
+            let worker_id = self.workers[wi].id;
             match phase {
                 TripPhase::Outbound => match site {
                     Site::Daughter => daughter_pickups[idx].push(wi),
@@ -1068,7 +1238,7 @@ impl World {
                 TripPhase::Inbound => {
                     if site == Site::Daughter {
                         if cargo > 0 {
-                            deposits.push((seat, site, self.workers[wi].id, cargo));
+                            deposits.push((seat, site, worker_id, cargo));
                         }
                         // Daughter gatherer stays on its standing 8s physical loop.
                         self.workers[wi].loc = WorkerLocation::LocalGather {
@@ -1087,9 +1257,20 @@ impl World {
                             cargo,
                             scout_returning: true,
                         };
+                        self.trace.push(TraceEvent::RouteStarted {
+                            tick,
+                            seat,
+                            worker_id,
+                            role: Role::Scout,
+                            origin: Site::Migrant,
+                            destination: Site::Junction,
+                            final_target: Site::Daughter,
+                            cargo,
+                            timer_ticks: JM_TICKS,
+                        });
                     } else {
                         if cargo > 0 {
-                            deposits.push((seat, site, self.workers[wi].id, cargo));
+                            deposits.push((seat, site, worker_id, cargo));
                         }
                         self.workers[wi].loc = WorkerLocation::AtNest {
                             site: Site::Migrant,
@@ -1100,8 +1281,8 @@ impl World {
             }
         }
 
-        // Resolve pickups symmetrically before depositing or transitioning.
-        for idx in [0usize, 1usize] {
+        // Resolve pickups in seat_idx_order before depositing or transitioning.
+        for idx in seat_idx_order {
             let seat = if idx == 0 { Seat::Seat0 } else { Seat::Seat1 };
             daughter_pickups[idx].sort_by_key(|&wi| self.workers[wi].id);
             for wi in daughter_pickups[idx].drain(..) {
@@ -1112,6 +1293,10 @@ impl World {
                         seat,
                         site: Site::Daughter,
                         worker_id: self.workers[wi].id,
+                        role: self.workers[wi].role,
+                        cargo: 1,
+                        remaining_patch: self.seats[idx].daughter_patch,
+                        return_eta_ticks: DAUGHTER_HALF_TRIP,
                     });
                     1
                 } else {
@@ -1134,6 +1319,10 @@ impl World {
                         seat,
                         site: Site::Migrant,
                         worker_id: self.workers[wi].id,
+                        role: self.workers[wi].role,
+                        cargo: 1,
+                        remaining_patch: self.seats[idx].private_migrant_patch,
+                        return_eta_ticks: MIGRANT_HALF_TRIP,
                     });
                     1
                 } else {
@@ -1148,8 +1337,11 @@ impl World {
             }
         }
 
-        // Resolve shared Migrant patch pickups with strict cross-seat tie symmetry.
+        // Resolve shared Migrant patch pickups with strict cross-seat tie symmetry,
+        // varying iteration order under `reverse_seat_iteration`.
         if !shared_migrant_pickups.is_empty() {
+            shared_migrant_pickups
+                .sort_by_key(|&wi| (self.seat_rank(self.workers[wi].seat), self.workers[wi].id));
             let seats_requesting: BTreeSet<Seat> = shared_migrant_pickups
                 .iter()
                 .map(|&wi| self.workers[wi].seat)
@@ -1166,6 +1358,7 @@ impl World {
                 self.trace.push(TraceEvent::PickupContested {
                     tick,
                     site: Site::Migrant,
+                    patch_remaining: self.shared_migrant_patch,
                     contenders,
                 });
                 for wi in shared_migrant_pickups {
@@ -1177,7 +1370,6 @@ impl World {
                     };
                 }
             } else {
-                shared_migrant_pickups.sort_by_key(|&wi| self.workers[wi].id);
                 for wi in shared_migrant_pickups {
                     let take = if self.shared_migrant_patch > 0 {
                         self.shared_migrant_patch -= 1;
@@ -1186,6 +1378,10 @@ impl World {
                             seat: self.workers[wi].seat,
                             site: Site::Migrant,
                             worker_id: self.workers[wi].id,
+                            role: self.workers[wi].role,
+                            cargo: 1,
+                            remaining_patch: self.shared_migrant_patch,
+                            return_eta_ticks: MIGRANT_HALF_TRIP,
                         });
                         1
                     } else {
@@ -1202,17 +1398,18 @@ impl World {
         }
 
         for (seat, site, worker_id, amount) in deposits {
-            self.deposit_food(seat, site, amount);
+            let nest_food = self.deposit_food(seat, site, amount);
             self.trace.push(TraceEvent::CargoDeposited {
                 tick,
                 seat,
                 site,
                 worker_id,
                 amount,
+                nest_food,
             });
         }
 
-        // 3. Advance active broods and hatch completions.
+        // 3. Advance active broods and hatch completions in canonical worker ID order.
         let mut new_hatchlings: Vec<(Seat, Site, u32)> = Vec::new();
         for wi in 0..self.workers.len() {
             if let WorkerLocation::AtNest {
@@ -1257,18 +1454,15 @@ impl World {
         }
 
         for (seat, site, new_id) in new_hatchlings {
-            let role = if site == Site::Origin
+            let walking_nurse = site == Site::Origin
                 && self.config.nurse_rule == NurseRule::StrictPostHomeWalkToMigrant
-                && self.config.control_mode == ControlMode::PhysicalTravel
-            {
+                && self.config.control_mode == ControlMode::PhysicalTravel;
+            let role = if walking_nurse {
                 Role::Nurse
             } else {
                 Role::Carrier
             };
-            let loc = if site == Site::Origin
-                && self.config.nurse_rule == NurseRule::StrictPostHomeWalkToMigrant
-                && self.config.control_mode == ControlMode::PhysicalTravel
-            {
+            let loc = if walking_nurse {
                 WorkerLocation::InTransit {
                     origin: Site::Origin,
                     destination: Site::Junction,
@@ -1296,6 +1490,19 @@ impl World {
                 site,
                 worker_id: new_id,
             });
+            if walking_nurse {
+                self.trace.push(TraceEvent::RouteStarted {
+                    tick,
+                    seat,
+                    worker_id: new_id,
+                    role: Role::Nurse,
+                    origin: Site::Origin,
+                    destination: Site::Junction,
+                    final_target: Site::Migrant,
+                    cargo: 0,
+                    timer_ticks: OJ_TICKS,
+                });
+            }
         }
 
         // 4. Start local broods before dispatching surplus idle carriers to gather.
@@ -1363,23 +1570,84 @@ impl World {
 
     fn mix_digest(&mut self, tick: u32) {
         let mut h = self.state_digest ^ (tick as u64).wrapping_mul(0x517c_c1b7_2722_0a95);
+        let mut mix = |v: u64| {
+            h = h.rotate_left(7) ^ v.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        };
+
         for s in &self.seats {
             for v in [
                 s.origin.food,
+                s.origin.brood_started,
+                s.origin.brood_hatched,
                 s.daughter.food,
+                s.daughter.brood_started,
+                s.daughter.brood_hatched,
                 s.migrant.food,
+                s.migrant.brood_started,
+                s.migrant.brood_hatched,
                 s.pooled_food,
                 s.spent_food,
-                s.origin.brood_hatched,
-                s.daughter.brood_hatched,
-                s.migrant.brood_hatched,
                 s.daughter_patch,
                 s.private_migrant_patch,
+                s.scout_signal_tick.unwrap_or(u32::MAX),
+                u32::from(s.redirect_used),
+                s.order_count,
             ] {
-                h = h.rotate_left(7) ^ (v as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+                mix(v as u64);
             }
         }
-        h ^= (self.shared_migrant_patch as u64).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        mix(self.shared_migrant_patch as u64);
+
+        let mut canonical_workers: Vec<usize> = (0..self.workers.len()).collect();
+        canonical_workers.sort_by_key(|&wi| (self.workers[wi].seat, self.workers[wi].id));
+        for wi in canonical_workers {
+            let w = &self.workers[wi];
+            mix(w.id as u64);
+            mix(Self::seat_idx(w.seat) as u64);
+            mix(Self::role_code(w.role));
+            mix(w.depart_tick as u64);
+            match &w.loc {
+                WorkerLocation::AtNest {
+                    site,
+                    nursing_remaining,
+                } => {
+                    mix(1);
+                    mix(Self::site_code(*site));
+                    mix(nursing_remaining.unwrap_or(u32::MAX) as u64);
+                }
+                WorkerLocation::LocalGather {
+                    site,
+                    phase,
+                    remaining,
+                    cargo,
+                } => {
+                    mix(2);
+                    mix(Self::site_code(*site));
+                    mix(match phase {
+                        TripPhase::Outbound => 1,
+                        TripPhase::Inbound => 2,
+                    });
+                    mix(*remaining as u64);
+                    mix(*cargo as u64);
+                }
+                WorkerLocation::InTransit {
+                    origin,
+                    destination,
+                    final_target,
+                    remaining,
+                    cargo,
+                    scout_returning,
+                } => {
+                    mix(3);
+                    mix(Self::site_code(*origin));
+                    mix(Self::site_code(*destination));
+                    mix(Self::site_code(*final_target));
+                    mix(*remaining as u64);
+                    mix(*cargo as u64);
+                    mix(u64::from(*scout_returning));
+                }
+            }
+        }
         self.state_digest = h;
     }
 
@@ -1454,6 +1722,131 @@ mod tests {
         match (o.second_hatch_tick, o.second_hatch_site) {
             (Some(t), Some(site)) => format!("{t}s @ {site:?}"),
             _ => "None".to_string(),
+        }
+    }
+
+    fn fmt_trace_event(ev: &TraceEvent) -> String {
+        match ev {
+            TraceEvent::ScoutSighting {
+                tick,
+                seat,
+                worker_id,
+                site,
+                patch_remaining,
+            } => {
+                format!("t={tick:02} {seat:?} w{worker_id} SIGHT {site:?} patch={patch_remaining}")
+            }
+            TraceEvent::RouteStarted {
+                tick,
+                seat,
+                worker_id,
+                role,
+                origin,
+                destination,
+                final_target,
+                cargo,
+                timer_ticks,
+            } => format!(
+                "t={tick:02} {seat:?} w{worker_id}({role:?}) ROUTE {origin:?}->{destination:?} (final={final_target:?}) cargo={cargo} timer={timer_ticks}"
+            ),
+            TraceEvent::RouteArrived {
+                tick,
+                seat,
+                worker_id,
+                role,
+                origin,
+                site,
+                final_target,
+                cargo,
+            } => format!(
+                "t={tick:02} {seat:?} w{worker_id}({role:?}) ARRIVE {origin:?}->{site:?} (final={final_target:?}) cargo={cargo}"
+            ),
+            TraceEvent::JunctionRedirect {
+                tick,
+                seat,
+                worker_id,
+                from,
+                to,
+                cargo,
+                eta_ticks,
+            } => format!(
+                "t={tick:02} {seat:?} w{worker_id} REDIRECT {from:?}->{to:?} cargo={cargo} eta={eta_ticks}"
+            ),
+            TraceEvent::PickupClaimed {
+                tick,
+                seat,
+                site,
+                worker_id,
+                role,
+                cargo,
+                remaining_patch,
+                return_eta_ticks,
+            } => format!(
+                "t={tick:02} {seat:?} w{worker_id}({role:?}) CLAIM {site:?} cargo={cargo} patch_left={remaining_patch} ret_eta={return_eta_ticks}"
+            ),
+            TraceEvent::PickupContested {
+                tick,
+                site,
+                patch_remaining,
+                contenders,
+            } => format!(
+                "t={tick:02} CONTEST {site:?} patch={patch_remaining} contenders={contenders:?}"
+            ),
+            TraceEvent::CargoDeposited {
+                tick,
+                seat,
+                site,
+                worker_id,
+                amount,
+                nest_food,
+            } => format!(
+                "t={tick:02} {seat:?} w{worker_id} UNLOAD {site:?} +{amount} food={nest_food}"
+            ),
+            TraceEvent::BroodStarted {
+                tick,
+                seat,
+                site,
+                nurse_id,
+                hatch_eta_tick,
+            } => format!(
+                "t={tick:02} {seat:?} w{nurse_id} BROOD_START {site:?} hatch_eta={hatch_eta_tick}"
+            ),
+            TraceEvent::BroodHatched {
+                tick,
+                seat,
+                site,
+                new_worker_id,
+                hatch_index,
+            } => format!("t={tick:02} {seat:?} HATCH#{hatch_index} {site:?} new=w{new_worker_id}"),
+            TraceEvent::WorkerSpawned {
+                tick,
+                seat,
+                site,
+                worker_id,
+            } => format!("t={tick:02} {seat:?} SPAWN {site:?} w{worker_id}"),
+        }
+    }
+
+    fn contested_baseline(jd_ticks: u32) -> ScenarioConfig {
+        ScenarioConfig {
+            jd_ticks,
+            daughter_stock: 100,
+            migrant_stock: 1,
+            nurse_rule: NurseRule::PlasticNurseAfterGather,
+            control_mode: ControlMode::PhysicalTravel,
+            tie_rule: TieRule::ContestedNoClaim,
+            horizon: DEFAULT_HORIZON,
+            shared_migrant_patch: true,
+            seat0: SeatConfig {
+                allow_migrant_backtrack_to_daughter: true,
+                ..SeatConfig::pure(CarrierSplit::new(0, 0, 3))
+            },
+            seat1: SeatConfig {
+                start_delay: 1,
+                allow_migrant_backtrack_to_daughter: true,
+                ..SeatConfig::pure(CarrierSplit::new(0, 0, 3))
+            },
+            reverse_seat_iteration: false,
         }
     }
 
@@ -1592,112 +1985,461 @@ mod tests {
     #[test]
     fn contested_last_pickup_scout_and_single_redirect() {
         println!(
-            "\n=== CONTESTED LAST PICKUP (1 shared pickup at M, scout counted in 3-worker budget) ==="
+            "\n=== CONTESTED LAST PICKUP (1 shared pickup at M, delay=1s & both fallbacks held constant) ==="
         );
         for jd in [5u32, 12u32] {
-            // 1. Losing start without scout: Seat0 starts at t=0 (3 carriers -> M),
-            // Seat1 starts 1s behind at t=1 (3 carriers -> M), with backtracking allowed.
-            let mut no_scout = ScenarioConfig {
-                jd_ticks: jd,
-                daughter_stock: 100,
-                migrant_stock: 1,
-                nurse_rule: NurseRule::PlasticNurseAfterGather,
-                control_mode: ControlMode::PhysicalTravel,
-                tie_rule: TieRule::ContestedNoClaim,
-                horizon: DEFAULT_HORIZON,
-                shared_migrant_patch: true,
-                seat0: SeatConfig::pure(CarrierSplit::new(0, 0, 3)),
-                seat1: SeatConfig {
-                    start_delay: 1,
-                    allow_migrant_backtrack_to_daughter: true,
-                    ..SeatConfig::pure(CarrierSplit::new(0, 0, 3))
-                },
-                reverse_seat_iteration: false,
-            };
-            let r_no_scout = simulate(no_scout.clone());
+            // Constant across ALL arms:
+            //   Seat0: start_delay = 0, allow_migrant_backtrack_to_daughter = true
+            //   Seat1: start_delay = 1, allow_migrant_backtrack_to_daughter = true
+            let baseline = contested_baseline(jd);
+
+            // 1. No-scout losing start: Seat0 (0,0,3)->M @ t=0 vs Seat1 (0,0,3)->M @ t=1.
+            let r_no_scout = simulate(baseline.clone());
             assert_eq!(r_no_scout.seat0.second_hatch_tick, Some(26));
+            assert_eq!(
+                r_no_scout.seat1.second_hatch_tick,
+                Some(if jd == 5 { 38 } else { 44 })
+            );
             assert_eq!(r_no_scout.winner, MatchWinner::Seat0);
 
-            // 2a. Passive scout at M (1 scout + 2 carriers = 3 budget) reports before J
-            // and redirects 2 carriers at J -> D, without denying Seat0's pickup at M.
-            let mut passive_scout = no_scout.clone();
+            // 2. Delayed direct Daughter rush: Seat1 (0,3,0)->D @ t=1 (same 1s delay & fallback).
+            let mut delayed_d_rush = baseline.clone();
+            delayed_d_rush.seat1.split = CarrierSplit::new(0, 3, 0);
+            let r_delayed_rush = simulate(delayed_d_rush);
+            if jd == 5 {
+                assert_eq!(r_delayed_rush.seat0.second_hatch_tick, Some(26));
+                assert_eq!(r_delayed_rush.seat1.second_hatch_tick, Some(22));
+                assert_eq!(r_delayed_rush.winner, MatchWinner::Seat1);
+            } else {
+                assert_eq!(r_delayed_rush.seat0.second_hatch_tick, Some(26));
+                assert_eq!(r_delayed_rush.seat1.second_hatch_tick, Some(29));
+                assert_eq!(r_delayed_rush.winner, MatchWinner::Seat0);
+            }
+
+            // 3. Passive scout + redirect: Seat1 (1 scout at M + 2 carriers @ t=1) redirects J->D.
+            let mut passive_scout = baseline.clone();
             passive_scout.seat1 = SeatConfig {
                 split: CarrierSplit::new(1, 0, 2),
-                start_delay: 0,
                 scout_at_migrant: true,
                 scout_denies_pickup: false,
                 redirect_at_junction: Some(Site::Daughter),
-                allow_migrant_backtrack_to_daughter: false,
-                carrier_can_gather_at_daughter: false,
+                ..baseline.seat1
             };
-            let r_passive = simulate(passive_scout.clone());
+            let r_passive = simulate(passive_scout);
             assert_eq!(r_passive.seat0.second_hatch_tick, Some(26));
-            assert_eq!(r_passive.seat1.second_hatch_tick, Some(28));
+            assert_eq!(
+                r_passive.seat1.second_hatch_tick,
+                Some(if jd == 5 { 28 } else { 29 })
+            );
             assert_eq!(r_passive.seat1.order_count, 2); // 1 initial split + 1 redirect.
+            assert_eq!(r_passive.winner, MatchWinner::Seat0);
 
-            // 2b. Active scout at M claims/denies the 1 last shared pickup AND reports before J
-            // for a single redirect of Seat1's 2 carriers to Daughter (Seat0 backtracks M->J->D).
-            no_scout.seat0.allow_migrant_backtrack_to_daughter = true;
-            let mut active_scout = no_scout.clone();
-            active_scout.seat1 = SeatConfig {
+            // 4. Same active scout WITHOUT redirection: denies 1 shared pickup at M,
+            //    carries it M->J->D, while Seat1's 2 carriers walk O->M->J->D (no J redirect).
+            let mut active_no_redirect = baseline.clone();
+            active_no_redirect.seat1 = SeatConfig {
                 split: CarrierSplit::new(1, 0, 2),
-                start_delay: 0,
                 scout_at_migrant: true,
                 scout_denies_pickup: true,
-                redirect_at_junction: Some(Site::Daughter),
-                allow_migrant_backtrack_to_daughter: false,
-                carrier_can_gather_at_daughter: false,
+                redirect_at_junction: None,
+                ..baseline.seat1
             };
-            let r_active = simulate(active_scout.clone());
-            assert_eq!(r_active.winner, MatchWinner::Seat1);
-            assert!(r_active.seat1.second_hatch_tick < r_active.seat0.second_hatch_tick);
+            let r_active_no_redir = simulate(active_no_redirect.clone());
+            assert_eq!(r_active_no_redir.seat1.order_count, 1);
+            if jd == 5 {
+                // Denying alone does NOT suffice on J->D=5s: Seat0 33s beats Seat1 34s.
+                assert_eq!(r_active_no_redir.seat0.second_hatch_tick, Some(33));
+                assert_eq!(r_active_no_redir.seat1.second_hatch_tick, Some(34));
+                assert_eq!(r_active_no_redir.winner, MatchWinner::Seat0);
+            } else {
+                // Denying alone DOES suffice on J->D=12s: Seat1 36s (scout @ 22s + D gatherer @ 24s)
+                // beats Seat0's 40s backtrack even without redirecting Seat1's 2 carriers.
+                assert_eq!(r_active_no_redir.seat0.second_hatch_tick, Some(40));
+                assert_eq!(r_active_no_redir.seat1.second_hatch_tick, Some(36));
+                assert_eq!(r_active_no_redir.winner, MatchWinner::Seat1);
+            }
+
+            // 5. Same active scout WITH redirection: claims/denies 1 shared pickup at M AND
+            //    redirects Seat1's 2 carriers at J->D (`t=5`).
+            let mut active_redirect = active_no_redirect.clone();
+            active_redirect.seat1.redirect_at_junction = Some(Site::Daughter);
+            let r_active_redir = simulate(active_redirect.clone());
+            assert_eq!(r_active_redir.seat1.order_count, 2);
+            assert_eq!(r_active_redir.winner, MatchWinner::Seat1);
+            if jd == 5 {
+                assert_eq!(r_active_redir.seat0.second_hatch_tick, Some(33));
+                assert_eq!(r_active_redir.seat1.second_hatch_tick, Some(27));
+            } else {
+                assert_eq!(r_active_redir.seat0.second_hatch_tick, Some(40));
+                assert_eq!(r_active_redir.seat1.second_hatch_tick, Some(29));
+                assert!(
+                    r_active_redir.seat1.second_hatch_tick
+                        < r_active_no_redir.seat1.second_hatch_tick
+                );
+            }
 
             // Verify mirrored-seat symmetry when Seat0 takes the active scout role instead.
-            let mut mirrored = active_scout.clone();
+            let mut mirrored = active_redirect.clone();
             std::mem::swap(&mut mirrored.seat0, &mut mirrored.seat1);
             let r_mirrored = simulate(mirrored);
             assert_eq!(r_mirrored.winner, MatchWinner::Seat0);
             assert_eq!(
                 r_mirrored.seat0.second_hatch_tick,
-                r_active.seat1.second_hatch_tick
+                r_active_redir.seat1.second_hatch_tick
             );
             assert_eq!(
                 r_mirrored.seat1.second_hatch_tick,
-                r_active.seat0.second_hatch_tick
+                r_active_redir.seat0.second_hatch_tick
             );
 
-            // 2c. Scout budget cost vs 3-carrier Daughter rush when J->D = 5s:
-            // Counting scout in budget (1 scout + 2 carriers) cannot beat 3 carriers straight to D (21s).
-            if jd == 5 {
-                let mut vs_d_rush = active_scout.clone();
-                vs_d_rush.seat0 = SeatConfig::pure(CarrierSplit::new(0, 3, 0));
-                let r_rush = simulate(vs_d_rush);
-                assert_eq!(r_rush.seat0.second_hatch_tick, Some(21));
-                assert!(r_rush.seat1.second_hatch_tick > Some(21));
-            }
+            // 6. Budget check vs undelayed 3-carrier Daughter rush at both distances:
+            //    Counting scout in 3-worker budget + 1s delay loses to Seat0's (0,3,0) @ t=0.
+            let mut vs_undelayed_d_rush = active_redirect.clone();
+            vs_undelayed_d_rush.seat0.split = CarrierSplit::new(0, 3, 0);
+            let r_undelayed_rush = simulate(vs_undelayed_d_rush);
+            assert_eq!(
+                r_undelayed_rush.seat0.second_hatch_tick,
+                Some(if jd == 5 { 21 } else { 28 })
+            );
+            assert_eq!(
+                r_undelayed_rush.seat1.second_hatch_tick,
+                Some(if jd == 5 { 27 } else { 29 })
+            );
+            assert_eq!(r_undelayed_rush.winner, MatchWinner::Seat0);
 
             println!(
-                "  J->D={jd:2}s | No-scout losing start: S0={} vs S1={} ({:?})",
+                "  J->D={jd:2}s | No-scout (delay=1):          S0={} vs S1={} ({:?})",
                 fmt_hatch(&r_no_scout.seat0),
                 fmt_hatch(&r_no_scout.seat1),
                 r_no_scout.winner
             );
             println!(
-                "          | Passive scout+redir:   S0={} vs S1={} ({:?}, orders={})",
+                "          | Delayed direct D (delay=1):  S0={} vs S1={} ({:?})",
+                fmt_hatch(&r_delayed_rush.seat0),
+                fmt_hatch(&r_delayed_rush.seat1),
+                r_delayed_rush.winner
+            );
+            println!(
+                "          | Passive scout+redir (d=1):   S0={} vs S1={} ({:?}, orders={})",
                 fmt_hatch(&r_passive.seat0),
                 fmt_hatch(&r_passive.seat1),
                 r_passive.winner,
                 r_passive.seat1.order_count
             );
             println!(
-                "          | Active scout+redir:    S0={} vs S1={} ({:?}, orders={})",
-                fmt_hatch(&r_active.seat0),
-                fmt_hatch(&r_active.seat1),
-                r_active.winner,
-                r_active.seat1.order_count
+                "          | Active scout NO redir (d=1): S0={} vs S1={} ({:?}, orders={})",
+                fmt_hatch(&r_active_no_redir.seat0),
+                fmt_hatch(&r_active_no_redir.seat1),
+                r_active_no_redir.winner,
+                r_active_no_redir.seat1.order_count
             );
-            assert!(replay_matches(active_scout));
+            println!(
+                "          | Active scout+redir (d=1):    S0={} vs S1={} ({:?}, orders={})",
+                fmt_hatch(&r_active_redir.seat0),
+                fmt_hatch(&r_active_redir.seat1),
+                r_active_redir.winner,
+                r_active_redir.seat1.order_count
+            );
+            println!(
+                "          | Undelayed D rush vs scout:   S0={} vs S1={} ({:?})",
+                fmt_hatch(&r_undelayed_rush.seat0),
+                fmt_hatch(&r_undelayed_rush.seat1),
+                r_undelayed_rush.winner
+            );
+            assert!(replay_matches(active_redirect));
         }
+    }
+
+    #[test]
+    fn pinned_trace_records_sighting_redirect_claim_loads_and_arrivals() {
+        let mut cfg = contested_baseline(5);
+        cfg.horizon = 35;
+        cfg.seat1 = SeatConfig {
+            split: CarrierSplit::new(1, 0, 2),
+            scout_at_migrant: true,
+            scout_denies_pickup: true,
+            redirect_at_junction: Some(Site::Daughter),
+            ..cfg.seat1
+        };
+        let res = simulate(cfg.clone());
+        let formatted: Vec<String> = res.trace.iter().map(fmt_trace_event).collect();
+
+        let expected = vec![
+            "t=00 Seat0 w4(Carrier) ROUTE Origin->Junction (final=Migrant) cargo=1 timer=4",
+            "t=00 Seat0 w5(Carrier) ROUTE Origin->Junction (final=Migrant) cargo=1 timer=4",
+            "t=00 Seat0 w6(Carrier) ROUTE Origin->Junction (final=Migrant) cargo=1 timer=4",
+            "t=00 Seat1 w7 SIGHT Migrant patch=1",
+            "t=00 Seat0 w1 BROOD_START Origin hatch_eta=12",
+            "t=00 Seat1 w8 BROOD_START Origin hatch_eta=12",
+            "t=01 Seat1 w11(Carrier) ROUTE Origin->Junction (final=Migrant) cargo=1 timer=4",
+            "t=01 Seat1 w12(Carrier) ROUTE Origin->Junction (final=Migrant) cargo=1 timer=4",
+            "t=02 Seat1 w7(Scout) CLAIM Migrant cargo=1 patch_left=0 ret_eta=2",
+            "t=04 Seat0 w4(Carrier) ARRIVE Origin->Junction (final=Migrant) cargo=1",
+            "t=04 Seat0 w4(Carrier) ROUTE Junction->Migrant (final=Migrant) cargo=1 timer=6",
+            "t=04 Seat0 w5(Carrier) ARRIVE Origin->Junction (final=Migrant) cargo=1",
+            "t=04 Seat0 w5(Carrier) ROUTE Junction->Migrant (final=Migrant) cargo=1 timer=6",
+            "t=04 Seat0 w6(Carrier) ARRIVE Origin->Junction (final=Migrant) cargo=1",
+            "t=04 Seat0 w6(Carrier) ROUTE Junction->Migrant (final=Migrant) cargo=1 timer=6",
+            "t=04 Seat1 w7(Scout) ROUTE Migrant->Junction (final=Daughter) cargo=1 timer=6",
+            "t=04 Seat0 w3(Gatherer) CLAIM Daughter cargo=1 patch_left=99 ret_eta=4",
+            "t=04 Seat1 w10(Gatherer) CLAIM Daughter cargo=1 patch_left=99 ret_eta=4",
+            "t=05 Seat1 w11(Carrier) ARRIVE Origin->Junction (final=Migrant) cargo=1",
+            "t=05 Seat1 w11 REDIRECT Migrant->Daughter cargo=1 eta=5",
+            "t=05 Seat1 w11(Carrier) ROUTE Junction->Daughter (final=Daughter) cargo=1 timer=5",
+            "t=05 Seat1 w12(Carrier) ARRIVE Origin->Junction (final=Migrant) cargo=1",
+            "t=05 Seat1 w12 REDIRECT Migrant->Daughter cargo=1 eta=5",
+            "t=05 Seat1 w12(Carrier) ROUTE Junction->Daughter (final=Daughter) cargo=1 timer=5",
+            "t=08 Seat0 w3 UNLOAD Daughter +1 food=1",
+            "t=08 Seat1 w10 UNLOAD Daughter +1 food=1",
+            "t=10 Seat0 w4(Carrier) ARRIVE Junction->Migrant (final=Migrant) cargo=1",
+            "t=10 Seat0 w5(Carrier) ARRIVE Junction->Migrant (final=Migrant) cargo=1",
+            "t=10 Seat0 w6(Carrier) ARRIVE Junction->Migrant (final=Migrant) cargo=1",
+            "t=10 Seat1 w7(Scout) ARRIVE Migrant->Junction (final=Daughter) cargo=1",
+            "t=10 Seat1 w7(Scout) ROUTE Junction->Daughter (final=Daughter) cargo=1 timer=5",
+            "t=10 Seat1 w11(Carrier) ARRIVE Junction->Daughter (final=Daughter) cargo=1",
+            "t=10 Seat1 w12(Carrier) ARRIVE Junction->Daughter (final=Daughter) cargo=1",
+            "t=10 Seat0 w4 UNLOAD Migrant +1 food=1",
+            "t=10 Seat0 w5 UNLOAD Migrant +1 food=2",
+            "t=10 Seat0 w6 UNLOAD Migrant +1 food=3",
+            "t=10 Seat1 w11 UNLOAD Daughter +1 food=2",
+            "t=10 Seat1 w12 UNLOAD Daughter +1 food=3",
+            "t=10 Seat0 w4(Carrier) ROUTE Migrant->Junction (final=Daughter) cargo=1 timer=6",
+            "t=10 Seat0 w5(Carrier) ROUTE Migrant->Junction (final=Daughter) cargo=1 timer=6",
+            "t=10 Seat0 w6(Carrier) ROUTE Migrant->Junction (final=Daughter) cargo=1 timer=6",
+            "t=12 Seat0 w3(Gatherer) CLAIM Daughter cargo=1 patch_left=98 ret_eta=4",
+            "t=12 Seat1 w10(Gatherer) CLAIM Daughter cargo=1 patch_left=98 ret_eta=4",
+            "t=12 Seat0 HATCH#1 Origin new=w13",
+            "t=12 Seat1 HATCH#1 Origin new=w14",
+            "t=12 Seat0 SPAWN Origin w13",
+            "t=12 Seat1 SPAWN Origin w14",
+            "t=15 Seat1 w7(Scout) ARRIVE Junction->Daughter (final=Daughter) cargo=1",
+            "t=15 Seat1 w7 UNLOAD Daughter +1 food=4",
+            "t=15 Seat1 w9 BROOD_START Daughter hatch_eta=27",
+            "t=16 Seat0 w4(Carrier) ARRIVE Migrant->Junction (final=Daughter) cargo=1",
+            "t=16 Seat0 w4(Carrier) ROUTE Junction->Daughter (final=Daughter) cargo=1 timer=5",
+            "t=16 Seat0 w5(Carrier) ARRIVE Migrant->Junction (final=Daughter) cargo=1",
+            "t=16 Seat0 w5(Carrier) ROUTE Junction->Daughter (final=Daughter) cargo=1 timer=5",
+            "t=16 Seat0 w6(Carrier) ARRIVE Migrant->Junction (final=Daughter) cargo=1",
+            "t=16 Seat0 w6(Carrier) ROUTE Junction->Daughter (final=Daughter) cargo=1 timer=5",
+            "t=16 Seat0 w3 UNLOAD Daughter +1 food=2",
+            "t=16 Seat1 w10 UNLOAD Daughter +1 food=1",
+            "t=20 Seat0 w3(Gatherer) CLAIM Daughter cargo=1 patch_left=97 ret_eta=4",
+            "t=20 Seat1 w10(Gatherer) CLAIM Daughter cargo=1 patch_left=97 ret_eta=4",
+            "t=21 Seat0 w4(Carrier) ARRIVE Junction->Daughter (final=Daughter) cargo=1",
+            "t=21 Seat0 w5(Carrier) ARRIVE Junction->Daughter (final=Daughter) cargo=1",
+            "t=21 Seat0 w6(Carrier) ARRIVE Junction->Daughter (final=Daughter) cargo=1",
+            "t=21 Seat0 w4 UNLOAD Daughter +1 food=3",
+            "t=21 Seat0 w5 UNLOAD Daughter +1 food=4",
+            "t=21 Seat0 w6 UNLOAD Daughter +1 food=5",
+            "t=21 Seat0 w2 BROOD_START Daughter hatch_eta=33",
+            "t=24 Seat0 w3 UNLOAD Daughter +1 food=2",
+            "t=24 Seat1 w10 UNLOAD Daughter +1 food=2",
+            "t=27 Seat1 HATCH#2 Daughter new=w15",
+            "t=27 Seat1 SPAWN Daughter w15",
+            "t=28 Seat0 w3(Gatherer) CLAIM Daughter cargo=1 patch_left=96 ret_eta=4",
+            "t=28 Seat1 w10(Gatherer) CLAIM Daughter cargo=1 patch_left=96 ret_eta=4",
+            "t=32 Seat0 w3 UNLOAD Daughter +1 food=3",
+            "t=32 Seat1 w10 UNLOAD Daughter +1 food=3",
+            "t=33 Seat0 HATCH#2 Daughter new=w16",
+            "t=33 Seat0 SPAWN Daughter w16",
+        ];
+        assert_eq!(formatted, expected);
+
+        // Pin key J->D=12s active scout without redirect events as well (sighting, claim,
+        // scout arrival @ 22s, gatherer @ 24s, hatch @ 36s vs Seat0 backtrack hatch @ 40s).
+        let mut no_redir_12 = contested_baseline(12);
+        no_redir_12.horizon = 42;
+        no_redir_12.seat1 = SeatConfig {
+            split: CarrierSplit::new(1, 0, 2),
+            scout_at_migrant: true,
+            scout_denies_pickup: true,
+            redirect_at_junction: None,
+            ..no_redir_12.seat1
+        };
+        let r12 = simulate(no_redir_12);
+        let f12: Vec<String> = r12.trace.iter().map(fmt_trace_event).collect();
+        for expected_line in [
+            "t=00 Seat1 w7 SIGHT Migrant patch=1",
+            "t=02 Seat1 w7(Scout) CLAIM Migrant cargo=1 patch_left=0 ret_eta=2",
+            "t=10 Seat1 w7(Scout) ROUTE Junction->Daughter (final=Daughter) cargo=1 timer=12",
+            "t=11 Seat1 w11(Carrier) ARRIVE Junction->Migrant (final=Migrant) cargo=1",
+            "t=11 Seat1 w11(Carrier) ROUTE Migrant->Junction (final=Daughter) cargo=1 timer=6",
+            "t=22 Seat1 w7(Scout) ARRIVE Junction->Daughter (final=Daughter) cargo=1",
+            "t=22 Seat1 w7 UNLOAD Daughter +1 food=3",
+            "t=24 Seat1 w10 UNLOAD Daughter +1 food=4",
+            "t=24 Seat1 w9 BROOD_START Daughter hatch_eta=36",
+            "t=28 Seat0 w4 UNLOAD Daughter +1 food=4",
+            "t=28 Seat0 w2 BROOD_START Daughter hatch_eta=40",
+            "t=36 Seat1 HATCH#2 Daughter new=w15",
+            "t=40 Seat0 HATCH#2 Daughter new=w16",
+        ] {
+            assert!(
+                f12.iter().any(|l| l == expected_line),
+                "missing pinned J->D=12s trace line: {expected_line}"
+            );
+        }
+
+        // Verify digest explicitly covers worker cargo, routes, and remaining timers.
+        let base_world = World::new(cfg.clone());
+        let mut cargo_world = World::new(cfg.clone());
+        cargo_world.workers[3].loc = WorkerLocation::InTransit {
+            origin: Site::Origin,
+            destination: Site::Junction,
+            final_target: Site::Migrant,
+            remaining: OJ_TICKS,
+            cargo: 0,
+            scout_returning: false,
+        };
+        let mut route_world = World::new(cfg.clone());
+        route_world.workers[3].loc = WorkerLocation::InTransit {
+            origin: Site::Origin,
+            destination: Site::Junction,
+            final_target: Site::Daughter,
+            remaining: OJ_TICKS,
+            cargo: 1,
+            scout_returning: false,
+        };
+        let mut timer_world = World::new(cfg);
+        timer_world.workers[3].loc = WorkerLocation::InTransit {
+            origin: Site::Origin,
+            destination: Site::Junction,
+            final_target: Site::Migrant,
+            remaining: OJ_TICKS - 1,
+            cargo: 1,
+            scout_returning: false,
+        };
+        let d_base = {
+            let mut w = base_world;
+            w.mix_digest(0);
+            w.state_digest
+        };
+        let d_cargo = {
+            let mut w = cargo_world;
+            w.mix_digest(0);
+            w.state_digest
+        };
+        let d_route = {
+            let mut w = route_world;
+            w.mix_digest(0);
+            w.state_digest
+        };
+        let d_timer = {
+            let mut w = timer_world;
+            w.mix_digest(0);
+            w.state_digest
+        };
+        assert_ne!(d_base, d_cargo);
+        assert_ne!(d_base, d_route);
+        assert_ne!(d_base, d_timer);
+    }
+
+    #[test]
+    fn contested_pickup_resolution_varies_order_and_is_fair() {
+        // 1. Simultaneous carrier-vs-carrier contention at t=12 for 1 shared pickup:
+        //    reversing seat + pickup resolution order must yield identical fair outcome & digest.
+        let mut carrier_tie = ScenarioConfig::single_seat(
+            12,
+            CarrierSplit::new(0, 0, 3),
+            NurseRule::PlasticNurseAfterGather,
+        );
+        carrier_tie.shared_migrant_patch = true;
+        carrier_tie.migrant_stock = 1;
+        let fwd = simulate(carrier_tie.clone());
+        carrier_tie.reverse_seat_iteration = true;
+        let rev = simulate(carrier_tie);
+        assert_eq!(fwd.winner, MatchWinner::Tie);
+        assert_eq!(fwd.seat0, fwd.seat1);
+        assert_eq!(fwd.final_digest, rev.final_digest);
+        assert!(fwd.trace.iter().any(|e| matches!(
+            e,
+            TraceEvent::PickupContested {
+                tick: 12,
+                site: Site::Migrant,
+                patch_remaining: 1,
+                contenders,
+            } if contenders.len() == 6
+        )));
+        assert!(!fwd.trace.iter().any(|e| matches!(
+            e,
+            TraceEvent::PickupClaimed {
+                site: Site::Migrant,
+                ..
+            }
+        )));
+
+        // 2. Asymmetric multi-seat contention (Seat0 2 carriers vs Seat1 1 carrier for 2 pickups):
+        //    `shared_migrant_pickups.len() == 3 > 2` triggers ContestedNoClaim symmetrically.
+        let mut asym = ScenarioConfig {
+            jd_ticks: 12,
+            daughter_stock: 100,
+            migrant_stock: 2,
+            nurse_rule: NurseRule::PlasticNurseAfterGather,
+            control_mode: ControlMode::PhysicalTravel,
+            tie_rule: TieRule::ContestedNoClaim,
+            horizon: 30,
+            shared_migrant_patch: true,
+            seat0: SeatConfig::pure(CarrierSplit::new(0, 1, 2)),
+            seat1: SeatConfig::pure(CarrierSplit::new(0, 2, 1)),
+            reverse_seat_iteration: false,
+        };
+        let asym_fwd = simulate(asym.clone());
+        asym.reverse_seat_iteration = true;
+        let asym_rev = simulate(asym);
+        assert_eq!(asym_fwd.final_digest, asym_rev.final_digest);
+        assert!(asym_fwd.trace.iter().any(|e| matches!(
+            e,
+            TraceEvent::PickupContested {
+                tick: 12,
+                site: Site::Migrant,
+                patch_remaining: 2,
+                contenders,
+            } if contenders.len() == 3
+        )));
+
+        // 3. Simultaneous scout-vs-scout contention at t=2 for 1 shared pickup:
+        //    both scouts contend at t=2 without either seat getting a seat-index steal.
+        let mut scout_tie = ScenarioConfig {
+            jd_ticks: 12,
+            daughter_stock: 100,
+            migrant_stock: 1,
+            nurse_rule: NurseRule::PlasticNurseAfterGather,
+            control_mode: ControlMode::PhysicalTravel,
+            tie_rule: TieRule::ContestedNoClaim,
+            horizon: 35,
+            shared_migrant_patch: true,
+            seat0: SeatConfig {
+                split: CarrierSplit::new(1, 0, 2),
+                scout_at_migrant: true,
+                scout_denies_pickup: true,
+                redirect_at_junction: Some(Site::Daughter),
+                allow_migrant_backtrack_to_daughter: true,
+                ..SeatConfig::pure(CarrierSplit::new(1, 0, 2))
+            },
+            seat1: SeatConfig {
+                split: CarrierSplit::new(1, 0, 2),
+                scout_at_migrant: true,
+                scout_denies_pickup: true,
+                redirect_at_junction: Some(Site::Daughter),
+                allow_migrant_backtrack_to_daughter: true,
+                ..SeatConfig::pure(CarrierSplit::new(1, 0, 2))
+            },
+            reverse_seat_iteration: false,
+        };
+        let scout_fwd = simulate(scout_tie.clone());
+        scout_tie.reverse_seat_iteration = true;
+        let scout_rev = simulate(scout_tie);
+        assert_eq!(scout_fwd.winner, MatchWinner::Tie);
+        assert_eq!(scout_fwd.seat0, scout_fwd.seat1);
+        assert_eq!(scout_fwd.final_digest, scout_rev.final_digest);
+        assert!(scout_fwd.trace.iter().any(|e| matches!(
+            e,
+            TraceEvent::PickupContested {
+                tick: 2,
+                site: Site::Migrant,
+                patch_remaining: 1,
+                contenders,
+            } if contenders.len() == 2
+        )));
     }
 
     #[test]
