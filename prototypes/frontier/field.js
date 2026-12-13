@@ -1,7 +1,15 @@
 // All marks, including radar and past food sightings, use the left seat's view.
-function makeField(canvas, mini) {
+function makeField(canvas, mini, plums) {
   const g = canvas.getContext('2d', { alpha: false });
-  const actors = makeActors();
+  function sizeBoard() {
+    const w = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2));
+    const h = Math.round(w / 1.5);
+    if (w !== canvas.width) canvas.width = w;
+    if (h !== canvas.height) canvas.height = h;
+    return w;
+  }
+  sizeBoard();
+  const actors = makeActors(canvas);
   const world = new Float32Array(704 + 6144);
   const tags = [],
     bodies = [];
@@ -44,9 +52,12 @@ function makeField(canvas, mini) {
     const gap = Math.max(34, 58 * z);
     const alternate = side ? [x0 + side * gap, y0] : [x0, y0 - gap];
     const candidates = [[x0, y0], alternate];
-    // When an entire column approaches Center, keep the report out of
-    // the path of the march and leave the bodies exposed for selection.
-    if (hit.site === 1) candidates.push([x0 - w / 2 - Math.max(60, 85 * z), y0]);
+    // If a column covers the approach, try the opposite side of Center
+    // before shifting the badge sideways over a neighboring food patch.
+    if (hit.site === 1) candidates.push(
+      [x0, y0 + 2 * (66 * z + 19)],
+      [x0 - w / 2 - Math.max(60, 85 * z), y0],
+    );
     const position = candidates.find(
       ([left, top]) =>
         left + w > cam.x * z &&
@@ -76,11 +87,7 @@ function makeField(canvas, mini) {
     g.restore();
   }
   function paint(s, cam, selected, pending, drag, memory) {
-    const w = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2));
-    if (w !== canvas.width) {
-      canvas.width = w;
-      canvas.height = Math.round(w / 1.5);
-    }
+    const w = sizeBoard();
     const { x, y, z } = cam;
     const k = w / cam.w;
     tags.length = 0;
@@ -90,7 +97,7 @@ function makeField(canvas, mini) {
     world[31] = world[32] = -1;
     world.set(s.fog, 704);
     s.patches.forEach((p, i) => {
-      if (!p) return;
+      if (!p || (plums && p.kind === 1)) return;
       const j = 40 + 16 * i;
       world.set([p.x, p.y, p.stock, 0, 1], j);
       world[j + 10] = p.kind;
@@ -98,6 +105,7 @@ function makeField(canvas, mini) {
     });
     if (field.naturalWidth) drawTerrain(g, world, 0, cam);
     drawObjects(g, world, s.tick / 30, cam);
+    if (plums) drawPlums(g, s, cam, plums);
     s.sites.forEach((p, i) => {
       if (p) drawShelter(g, p.x, p.y, i);
     });

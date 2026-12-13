@@ -105,6 +105,8 @@ async function check(browser) {
   assert.equal(lost.tick, 1740);
   assert(!lost.sites[1].visible && !lost.enemy.some(Boolean));
   assert.equal(await el('red1').innerText(), '');
+  assert(await el('past1').isVisible());
+  assert.equal(await el('past1').innerText(), '2 seen 8s ago');
   assert.match(await report(), /Center.*2 seen.*8s ago.*R$/i);
   assert.deepEqual(await camera(), trail, 'report moved the camera without being asked');
   await press('r');
@@ -116,6 +118,7 @@ async function check(browser) {
   // Restart with no report. Withdraw as soon as the scout sees a lone red.
   // Even a remembered contact should expire before any further sighting.
   await click('retry');
+  assert(await el('past1').isHidden());
   const leave = await watchClover();
   await frame(5000);
   await leave();

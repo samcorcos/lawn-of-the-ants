@@ -51,7 +51,7 @@ function march() {
         );
         return original.apply(this, args);
       };
-      const draw = makeActors();
+      const draw = makeActors(ctx.canvas);
       function read(s) {
         rows = null;
         const before = JSON.stringify(s);

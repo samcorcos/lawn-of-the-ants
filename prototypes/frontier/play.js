@@ -95,14 +95,13 @@ function observe(alert = false) {
   }
   lastSeen = movement ? { ...movement, tick: s.tick, site: -1 } : { xy, tick: s.tick, site, strength };
 }
-// Count red traffic without calling a moving party a defending garrison.
+// The motion report needs several observations. A shelter label only needs
+// this frame's visible workers, including lone passersby and mixed groups.
 function nearLabel(view, p, n) {
   if (!n) return '';
-  const moving =
-    lastSeen?.tick === view.tick &&
-    lastSeen.direction &&
-    Math.hypot(p.x - lastSeen.xy[0], p.y - lastSeen.xy[1]) <= 145;
-  return n + (moving ? ' nearby' : ' red');
+  const here = view.enemy.slice(1).filter((r) => r && r[0] === p.x && r[1] === p.y).length;
+  if (!here) return n + ' nearby';
+  return here + ' red' + (here < n ? ' +' + (n - here) + ' near' : '');
 }
 function reportText(age) {
   const seconds = Math.ceil(age / 30) + 's ago';
@@ -630,13 +629,24 @@ function orderAt(x, y, shift, right) {
       return;
     }
   }
+  // At overview zoom the enlarged shelter halo overlaps food. Keep both
+  // radii, but send a scout to the nearer visible target. Parties still deploy.
+  const patch = tag?.patch ?? s.patches.findIndex((p) => p && near(p.x, p.y, 65));
   const i = tag?.site ?? s.sites.findIndex((p) => p && near(p.x, p.y, Math.max(72, 34 / cam.z)));
-  if (i >= 0) return deploy(i);
+  if (i >= 0) {
+    const p = s.patches[patch];
+    const site = s.sites[i];
+    const preferFood =
+      (right || !selected) &&
+      (tag?.patch != null ||
+        (tag?.site == null && p && live(s, p) &&
+          Math.hypot(x - p.x, y - p.y) < Math.hypot(x - site.x, y - site.y)));
+    if (!preferFood) return deploy(i);
+  }
   if (tag?.home || near(...s.home, 56)) {
     if (selected) return recall();
     return move(...s.home);
   }
-  const patch = tag?.patch ?? s.patches.findIndex((p) => p && near(p.x, p.y, 65));
   if (patch >= 0) {
     if (right) return $('plus' + patch).click();
     if (selected) return hint('Select a shelter to deploy. Use + to staff a trail.');
@@ -790,9 +800,9 @@ window.onresize = () => {
 document.onvisibilitychange = () => {
   if (document.hidden && !paused) toggle();
 };
-function boot() {
+function boot(plums) {
   setup();
-  paint = makeField(board, mini);
+  paint = makeField(board, mini, plums);
   const query = new URLSearchParams(location.search);
   const rival = query.get('rival');
   if (document.documentElement.hasAttribute('data-ridge')) start([18, 560, 2, 0]);
@@ -812,5 +822,6 @@ function boot() {
   window.renderMode = paint.mode;
   requestAnimationFrame(frame);
 }
-if (field.naturalWidth) boot();
-else field.onload = boot;
+const terrainReady = field.naturalWidth ? Promise.resolve() : new Promise((done) => (field.onload = done));
+const plumTiles = typeof preparePlums === 'function' ? preparePlums().catch(() => null) : null;
+Promise.all([terrainReady, plumTiles]).then(([, tiles]) => boot(tiles));

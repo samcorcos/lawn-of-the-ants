@@ -1,10 +1,13 @@
 // Adapts the public Frontier view to the Grass worker mesh. Like Yard, this
 // board has its own terrain, so the Grass sunlight texture does not apply.
-function makeActors() {
+function makeActors(board) {
   const layer = document.createElement('canvas');
   let swarm;
   if (!new URLSearchParams(location.search).has('canvas')) {
     try {
+      // Avoid reallocating a default-sized drawing buffer on the first draw.
+      layer.width = board.width;
+      layer.height = board.height;
       swarm = createSwarm(layer);
     } catch (error) {
       console.warn('Using Canvas workers.', error);

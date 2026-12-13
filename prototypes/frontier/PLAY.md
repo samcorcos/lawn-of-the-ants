@@ -6,6 +6,8 @@ Can you read a rival's commitment in time to redirect workers without losing the
 
 Run `python3 play.py` here with stable Rust, the wasm32-unknown-unknown target, Python 3 and Git. The build reads local Git objects from the Yard (#20, 92a26dd and e27bae8) and Grass (#18, e20ac53) drafts. Fetch those branch histories first if missing. The full pins are in play.py. Open any generated HTML file directly in desktop Chrome. No server or network connection is needed to play.
 
+To compare the two [plum fragments](https://github.com/samcorcos/lawn-of-the-ants/blob/34fa058/assets/food/plum/README.md) from #90, fetch that revision and build with `python3 play.py --plums`. This embeds only two hash-checked PNGs. The default build uses the original fruit. Both versions keep the same public state, food types, yield and pickup radius. Open with `?rival=6` to compare both sides of Center at the same tick. Press M for the overview. The fragment on the left is skin and the one on the right is pulp. Neither grants a bonus.
+
 - **target/frontier.html** starts paused at the first sighting after 24 seconds of normal play. Check where red has gathered and who is still carrying food. Seven precommitted rivals share the opening field. Retry preserves the rival. New field rolls again.
 - **target/supply-run.html** starts at the nest on tuning map 1, with a roaming opponent. Discover protein, organize trails and decide when to leave them undefended. New field → From the nest varies the map and shelter spacing across the tuning set. Every field has a scripted win. Fairness for a new player is untested.
 - **target/second-wave.html** starts at the nest on map 18. A finished brood stays yours even if all the workers move. Weigh that spare labor against the risk of letting red use the same shelter. After losing or drawing, the game offers a second attempt if a funded brood stalled for at least two seconds. Resume at the next order window after that delay. It recreates the field from the orders you actually gave, stops before your next order and discards the later orders. This practice option is local to the match.
@@ -16,7 +18,7 @@ Run `python3 play.py` here with stable Rust, the wasm32-unknown-unknown target, 
 | Select a party | Toggle 1–6, click or drag a box. Shift adds to a box selection. A selects all six. Click Party or press Shift+N, Shift+C or Shift+D for everyone assigned to a shelter, including nurses and carriers still on the way. Toggle individual workers out before leaving a site. |
 | Send or recall | Click a shelter or its row. X recalls to forage. Loaded workers deliver first. |
 | Feed the colony | Use + or − on a trail. Right click a food patch to add a worker. Zero sugar for 20 seconds costs the match. |
-| Raise brood | Spend 8 sugar and 6 protein with two workers present. One nurses. Helpers must outnumber red guards for 12 cumulative seconds. Passing workers can appear in the nearby count. Check the progress bar. |
+| Raise brood | Spend 8 sugar and 6 protein with two workers present. One nurses. Helpers must outnumber red guards for 12 cumulative seconds. The red count marks workers at the entrance. Nearby workers may only be passing through. Watch the progress bar. |
 | Navigate | M toggles the map. Wheel zooms. Middle drag or arrow keys pan. H goes home. N, C and D inspect known shelters. |
 | Time an order | Space pauses. Period advances to the next two-second order window. Only the last pending order is kept. Escape cancels it. |
 
@@ -47,7 +49,7 @@ The other six combinations lose at those timings. **Counterexample** — a blind
 
 Two additional rivals split six workers between North and Center. With two north and four center, sending the first trio north and the second south wins at tick 1740. With four north and two center, send the first trio to Center. Choosing the stronger garrison instead loses both games at 2160. The two player views at handoff match except for visible enemies. The test changes only the first destination. Other timetables and site combinations remain open.
 
-The old 4+2 regroup loses against the four-worker North defense. Reversing the destination defeats that rival and loses against its counterpart. A single blind North and Center response can still defeat both new rivals while losing to all four original openings. See [reinforcement.test.cjs](reinforcement.test.cjs). No general need for scouting follows from this comparison.
+The old 4+2 regroup loses against the four-worker North defense. Reversing the destination defeats that rival and loses against its counterpart. A single blind North and Center response can still defeat both new rivals while losing to all four original openings. With the same four order times, the shared reply takes 60 seconds from first contact. Choosing the lighter defense and South takes 34 seconds. Choosing the heavier one and South loses. See [reinforcement.test.cjs](reinforcement.test.cjs). No general need for scouting follows from this comparison.
 
 ### A rival changing course
 

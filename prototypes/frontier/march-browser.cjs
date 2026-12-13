@@ -21,8 +21,8 @@ async function check(browser, rival, common) {
     performance.now = () => now;
     window.requestAnimationFrame = (fn) => callbacks.push(fn);
     window.playFrames = (seconds) => {
-      for (let i = 0; i < seconds * 2 && window.state().result === null; i++) {
-        now += 500;
+      for (let ms = seconds * 1000; ms > 0 && window.state().result === null; ms -= 500) {
+        now += Math.min(ms, 500);
         for (const fn of callbacks.splice(0)) fn(now);
       }
       return window.state();
@@ -59,7 +59,13 @@ async function check(browser, rival, common) {
       }
     }
     await key('.');
-    const sight = await run(2);
+    // Just after departure the moving group has not yet qualified for a
+    // direction report, but the North label must already reflect its position.
+    const leaving = await run(0.2);
+    assert.equal(leaving.tick, 846);
+    assert.equal(await el('report').innerText(), stay);
+    assert.equal(await el('red0').innerText(), rival === 8 ? '5 nearby' : '5 red');
+    const sight = await run(1.8);
     assert.equal(sight.tick, 900);
     assert(await el('report').isVisible());
     const report = await el('report').innerText();
@@ -86,7 +92,11 @@ async function check(browser, rival, common) {
       await click('site1');
     }
     await key('Space');
-    const arrived = await run(14);
+    const settled = await run(2);
+    assert.equal(settled.tick, 960);
+    assert.equal(await el('red1').innerText(), moving ? '5 red' : '');
+    assert.equal(await el('red0').innerText(), moving ? '' : '5 red');
+    const arrived = await run(12);
     assert.equal(arrived.tick, 1320);
     await key('Space');
     await run(1);

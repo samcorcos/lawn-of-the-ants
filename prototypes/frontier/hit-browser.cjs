@@ -32,6 +32,33 @@ async function exercise(browser, canvas) {
   const advance = (ms = 0) => page.evaluate((t) => window.advanceFrames(t), ms);
   const key = (k) => page.keyboard.press(k);
   const button = (id) => page.locator('#' + id).click({ force: true });
+  // On the inner edge of both plums the overview shelter halo also
+  // catches the pointer. Scout and staffing clicks still target the fruit.
+  const board = await page.locator('#board').boundingBox();
+  for (const view of ['normal', 'overview', 'close']) {
+    if (view === 'overview') await key('m');
+    if (view === 'close') {
+      await key('c');
+      await button('in');
+      await button('in');
+    }
+    await advance();
+    const cam = await page.evaluate(() => window.camera());
+    for (const [x, id, dx] of [[1662, 11, 45], [1938, 3, -45]]) {
+      for (const click of ['left', 'right']) {
+        await page.mouse.click(
+          board.x + board.width * (x + dx - cam.x) / cam.w,
+          board.y + board.height * (1200 - cam.y) / cam.h,
+          { button: click },
+        );
+        const order = await page.evaluate(() => pending?.cmd);
+        assert.deepEqual(order, click === 'left' ? [1, x, 1200] : [2, id, 0], view);
+        await key('Escape');
+      }
+    }
+  }
+  await button('retry');
+  await advance();
   await key('a');
   await button('site2');
   await key('Space');

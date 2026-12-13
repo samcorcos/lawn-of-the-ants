@@ -1,5 +1,7 @@
 """Package the standalone desktop test using local, pinned renderer sources."""
+import argparse
 import base64
+import hashlib
 from pathlib import Path
 import subprocess
 
@@ -19,7 +21,22 @@ def encode(blob):
     return base64.b64encode(blob).decode('ascii')
 
 
-def build():
+def plum_script():
+    # Only inert, hash-checked PNGs from the independent asset draft.
+    commit = '34fa058a80be587eaabdb6a23745cd6117630d86'
+    js = (ROOT / 'plum.js').read_text()
+    for token, file, digest in [
+        ('PLUM_SKIN', 'crescent-skin', '4b246daf4b2de6b440dc36261971831822c85de4ed546f508e44857f2903d70f'),
+        ('PLUM_WEDGE', 'bruised-wedge', 'a70d2360ef42bd4ae2e3c0bbe48885f27df5ed8c03e78317dfa4a0f4fc01860f'),
+    ]:
+        data = source(commit, f'assets/food/plum/plum-{file}.png')
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError(f'Unexpected plum fragment: {file}')
+        js = js.replace(token, encode(data))
+    return js
+
+
+def build(plums):
     for part in ['layout', 'roaming']:
         (TARGET / f'{part}.rs').write_bytes(source(LAYOUT, f'prototypes/yard/{part}.rs'))
     flags = ['rustc', '--edition=2024', '--target=wasm32-unknown-unknown', '-Dwarnings',
@@ -32,6 +49,8 @@ def build():
     scripts = [source(YARD, f'prototypes/yard/{name}.js').decode()
                for name in ['terrain', 'objects', 'mist']]
     scripts.append(source(GRASS, 'crates/grass/tactical/swarm.js').decode())
+    if plums:
+        scripts.append(plum_script())
     scripts.extend((ROOT / name).read_text() for name in ['actors.js', 'shelter.js', 'radar.js', 'field-audio.js', 'field.js', 'reports.js', 'march.js', 'play.js'])
     html = (ROOT / 'play.html').read_text()
     html = html.replace('/*STYLE*/', (ROOT / 'play.css').read_text())
@@ -45,4 +64,6 @@ def build():
 
 
 if __name__ == '__main__':
-    build()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--plums', action='store_true', help='Use the two PNGs from #90')
+    build(parser.parse_args().plums)

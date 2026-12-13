@@ -1,6 +1,6 @@
 # Three shelters
 
-[Play the desktop experiment](PLAY.md) from first contact or start at the nest. A short blind regroup still beats every preset on the practice map.
+[Play the desktop experiment](PLAY.md) from first contact or start at the nest. A short blind regroup beats the four original presets. A different shared reply beats the two split defenses, but takes 26 seconds longer than responding to the lighter defense in the matched four-order test.
 
 This is the isolated [two-seat experiment](https://github.com/samcorcos/lawn-of-the-ants/issues/81#issuecomment-7680468615). It tests whether discovering a rival changes where to send a reserve. The strongest counterexample is a blind split across all three shelters with no scouting decision after deployment. If it wins just as often, cut the complexity. No campaign rules or saves change.
 

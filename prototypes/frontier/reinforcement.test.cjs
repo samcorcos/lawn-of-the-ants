@@ -87,7 +87,23 @@ const blind = new Map([
   [1320, fund(NORTH)],
   [1380, fund(CENTER)],
 ]);
-for (const rival of [6, 7]) replay(rival, blind, 1, 2520);
+// Hold the number and timing of orders fixed. The opening report alone
+// chooses the first shelter. Both wins take 26 fewer seconds than blind.
+for (const rival of [6, 7]) {
+  replay(rival, blind, 1, 2520);
+  const counts = reports(rival);
+  const lighter = counts[NORTH] < counts[CENTER] ? NORTH : CENTER;
+  for (const first of [NORTH, CENTER]) {
+    const reply = new Map([
+      [720, deploy(7, first)],
+      [780, deploy(56, SOUTH)],
+      [1320, fund(first)],
+      [1380, fund(SOUTH)],
+    ]);
+    if (first === lighter) replay(rival, reply, 1, 1740);
+    else replay(rival, reply, -1, 2160);
+  }
+}
 for (const [rival, end] of [
   [0, 1860],
   [1, 2160],
