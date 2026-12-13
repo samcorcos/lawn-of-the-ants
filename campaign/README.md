@@ -14,6 +14,12 @@ Open **lawn.html** in a desktop browser. The entire [five-mission playtest](http
 
 **Each mission starts a fresh world.** The journal connects the races. Workers, trails, food and terrain reset between missions. Both nests live in the same world during the fifth mission. Founding time and daughter deliveries stay in the journal. Continuing that world into the garden and winning a species campaign remain future work.
 
+## Visit your colony atlas
+
+Choose **Colony atlas** to revisit a first recorded win. Select a nest, worker or food trail to locate it on the map. The atlas uses only what you discovered during that race. Select **First recorded win** to review the action or try a different plan. Earlier journal entries without recordings still show milestones.
+
+Use Tab to reach the replay controls. Within the journal recordings or turning points, use Up, Down, Home and End to choose a button, then Enter to activate it. Escape returns from the replay.
+
 ## Review a race
 
 Choose **Review race** at the finish or use **Colony journal** to reopen the latest finish and the first recorded win per mission. Choose a turning point or drag the timeline. Watch your scout, crews and supply lines on the field map. Dashed outlines mark old sightings. The graph shows sugar (solid) and protein (dashed) over the full race. A warning marks an observed setback, without claiming it caused the loss.
@@ -58,7 +64,8 @@ node campaign/review.test-browser.cjs
 node campaign/rescue.cjs
 node campaign/recovery.cjs
 node campaign/resume.cjs
-node campaign/journey.cjs
+node campaign/atlas.test-browser.cjs  # includes journey.cjs
+node campaign/focus.test-browser.cjs
 ```
 
 When building across checkouts, pass both client directories to both builds. Set `YARD_DIR` and `GRASS_DIR` to those directories for tests. The recovery check uses isolated Chromium storage to test damaged saves, incompatible replays and stale tabs. The other checks cover command bounds and replay, restored versus uninterrupted grass play, and five scripted wins with three mid-race reloads, including a paused order during an expedition. The playthroughs use a controlled frame clock. Human difficulty and the conditions in [#13](https://github.com/samcorcos/lawn-of-the-ants/issues/13) and [#17](https://github.com/samcorcos/lawn-of-the-ants/issues/17) remain separate checks before adopting these rules in the shared simulation.

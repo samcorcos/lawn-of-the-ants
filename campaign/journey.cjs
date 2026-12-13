@@ -307,19 +307,22 @@ async function journey(browser) {
   assert.match(entries[4], /daughter nest founded/i);
   assert.deepEqual(errors, []);
   console.log('PASS — five wins, three mid-race reloads and a saved daughter nest milestone');
+  return page;
 }
 
-(async () => {
-  const browser = await chromium.launch({
-    headless: true,
-    executablePath: process.env.CHROMIUM_PATH,
+module.exports = journey;
+if (require.main === module)
+  (async () => {
+    const browser = await chromium.launch({
+      headless: true,
+      executablePath: process.env.CHROMIUM_PATH,
+    });
+    try {
+      await journey(browser);
+    } finally {
+      await browser.close();
+    }
+  })().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
   });
-  try {
-    await journey(browser);
-  } finally {
-    await browser.close();
-  }
-})().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});

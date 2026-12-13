@@ -504,6 +504,7 @@
     name();
     persist();
   };
+  $('atlas').onclick = () => Atlas.open(book.name, chapters, book.records);
   $('journal').onclick = () => {
     name();
     persist();
