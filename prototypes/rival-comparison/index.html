@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:;">
+  <title>Lawn of the Ants · Rival Comparison</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="page">
+    <header class="page-header">
+      <span class="kicker">Yard prototype · Offline comparison</span>
+      <h1>Compare your finish against a different rival</h1>
+      <p>
+        Inspect a JSON report produced locally by <code>node replay_case.cjs --home &lt; race.json</code>.
+        Everything stays in browser memory with zero network requests, uploads, or saved storage.
+      </p>
+    </header>
+
+    <section class="panel controls-grid" aria-label="Report input and synthetic fixtures">
+      <div>
+        <span class="kicker">Synthetic fixtures (no player recordings)</span>
+        <div id="fixture-list" class="fixture-bar"></div>
+      </div>
+      <p id="fixture-description" class="fixture-desc"></p>
+
+      <div class="input-row">
+        <label class="file-label" for="report-file">
+          <span>Load local <code>--home</code> JSON file:</span>
+          <input id="report-file" type="file" accept=".json,application/json">
+        </label>
+        <button id="compare-btn" type="button" class="primary">Compare JSON</button>
+        <button id="clear-btn" type="button">Clear</button>
+      </div>
+
+      <label for="report-json" class="kicker">Or paste <code>replay_case.cjs --home</code> JSON output</label>
+      <textarea id="report-json" spellcheck="false" aria-label="Paste replay_case.cjs --home JSON report"></textarea>
+    </section>
+
+    <div id="comparison-output" aria-live="polite"></div>
+  </main>
+
+  <script src="compare.js"></script>
+  <script src="fixtures.js"></script>
+  <script src="view.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
