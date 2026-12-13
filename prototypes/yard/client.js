@@ -1,3 +1,4 @@
+const yardMotion = LawnMotion.createMotionPreference();
 (() => {
   const run = window.expedition;
   const querySeed = new URLSearchParams(location.search).get('planter');
@@ -59,6 +60,13 @@
       cue(...args);
     },
   }) : null;
+  // The camera already snaps to its target. Refresh cues even during pause
+  // without changing the camera, command buffer or simulation clock.
+  yardMotion.syncDocument();
+  yardMotion.subscribe(() => {
+    yardMotion.syncDocument();
+    dirty = true;
+  });
   const plan = practice ? new CrewPlan() : null;
   const crewUI = plan
     ? new CrewUI(plan, {

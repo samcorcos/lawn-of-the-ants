@@ -107,6 +107,7 @@ class CrewUI {
     });
   }
   flash(i) {
+    if (yardMotion.reduced) return;
     const trail = this.trails.get(i);
     if (!trail) return;
     clearTimeout(trail.timer);

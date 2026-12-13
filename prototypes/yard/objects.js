@@ -485,7 +485,7 @@ const drawObjects = (() => {
       if (spent) c.globalAlpha *= 0.53;
       const image = kind >= 4 && nestTile?.naturalWidth ? nestTile : images[kind][far][spent ? 1 : 0];
       c.drawImage(image, -w / 2, -w / 2, w, w);
-      if (kind === 0 && !spent) glint(-8, -6, t + 0.003 * x);
+      if (kind === 0 && !spent) glint(-8, -6, yardMotion.ambientLightTime(t) + 0.003 * x);
       end();
     }
 

@@ -46,9 +46,14 @@ function createYardRenderer(redraw) {
   function scoutRing(g, s, t, z) {
     if (poses[109] === 3) return;
     const r = 25 * Math.max(1, 0.78 / z);
-    const pulse = 0.5 + 0.5 * Math.sin(3.6 * t);
     g.save();
     g.translate(s[296], s[297]);
+    if (yardMotion.reduced) {
+      yardMotion.drawScoutFocus(g, t, { scale: Math.max(1, 0.78 / z) });
+      g.restore();
+      return;
+    }
+    const pulse = 0.5 + 0.5 * Math.sin(3.6 * t);
     const glow = g.createRadialGradient(0, 0, r * 0.62, 0, 0, r * 1.28);
     glow.addColorStop(0, 'rgba(91,255,205,0)');
     glow.addColorStop(0.56, 'rgba(91,255,205,' + (0.26 + 0.13 * pulse) + ')');

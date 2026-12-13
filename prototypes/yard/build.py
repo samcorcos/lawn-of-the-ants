@@ -20,13 +20,18 @@ subprocess.run([
 html = (root / "game.html").read_text()
 for token, asset in [("WASM_BYTES", wasm), ("GRASS_BYTES", root / "habitat.png")]:
     html = html.replace(token, base64.b64encode(asset.read_bytes()).decode("ascii"))
-scripts = ["terrain", "objects", "trails", "ants", "mist", "minimap", "planter", "sound", "client"]
+# One shared system preference for every yard renderer, including offline builds.
+scripts = ["../motion/motion", "terrain", "objects", "trails", "ants", "mist", "minimap", "planter", "sound", "client"]
 code = "\n;\n".join((root / f"{name}.js").read_text() for name in scripts)
 # Keep the experimental planner out of ordinary and hosted builds.
 crew = "\n;\n".join((root / f"{name}.js").read_text() for name in ["crew", "crew_ui"])
 practice = html.replace('<html lang="en">', '<html lang="en" data-planter data-crews>', 1)
 (out / "crews.html").write_text(practice.replace("/*GAME*/", crew + "\n;\n" + code))
 html = html.replace("/*GAME*/", code)
+# The campaign injects a session into the one inline script. A duplicate
+# opening tag, even in a JS comment, would break its string replacement.
+if html.count("<script>") != 1 or html.count("</script>") != 1:
+    raise ValueError("The yard must have a single inline script for campaign assembly")
 (out / "yard.html").write_text(html)
 (out / "planters.html").write_text(html.replace('<html lang="en">', '<html lang="en" data-planter>', 1))
 print(out / "yard.html")

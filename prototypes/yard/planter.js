@@ -230,7 +230,11 @@ const planterLayer = (() => {
       c.lineTo(returning ? s[27] : s[b + 1], returning ? s[28] : s[b + 2]);
       c.lineCap = 'round';
       c.setLineDash([4 / cam.z, 9 / cam.z]);
-      c.lineDashOffset = -((t * 18) % 13) / cam.z;
+      c.lineDashOffset = yardMotion.routeDisplaySpec(t, true, {
+        k: 1 / cam.z,
+        dashPeriod: 13,
+        speed: -18,
+      }).dashOffset;
       c.lineWidth = 4 / cam.z;
       c.strokeStyle = '#173523a0';
       c.stroke();
@@ -262,6 +266,7 @@ const planterLayer = (() => {
       places.push({
         x: s[555],
         y: s[556],
+        kind: 'expedition',
         color: colors[1],
         name: s[553] === 2 ? 'Expedition' : 'Returning',
         age: null,
@@ -271,6 +276,7 @@ const planterLayer = (() => {
       places.push({
         x: s[566],
         y: s[567],
+        kind: 'rival',
         color: colors[2],
         name: s[565] === 1 ? 'Reds gathering' : s[565] === 2 ? 'Red expedition' : 'Reds returning',
         age: null,
@@ -304,7 +310,11 @@ const planterLayer = (() => {
       const { x, y, color, name, age, pot } = p;
       const stale = age !== null;
       if (x < cam.x || y < cam.y || x > cam.x + cam.w || y > cam.y + cam.h) continue;
-      const text = stale ? name + ' · ' + age + 's ago' : name;
+      const cue = p.kind ? yardMotion.alertCueSpec(p.kind, t) : null;
+      // Include the badge when measuring the label so it respects occupied
+      // food controls and never floats over an unrelated target.
+      const prefix = cue?.doubleBorder ? cue.badgeGlyph + ' ' : '';
+      const text = stale ? name + ' · ' + age + 's ago' : prefix + name;
       const w = Math.ceil(c.measureText(text).width) + 24;
       const hw = (w * k) / 2,
         hh = 15 * k;
@@ -313,7 +323,7 @@ const planterLayer = (() => {
       if (stale) c.setLineDash([4 * k, 5 * k]);
       c.beginPath();
       for (let i = 0; i < 4; i++) {
-        const a = (i * tau) / 4 + (pot ? 0 : stale ? 0 : t * 0.52);
+        const a = (i * tau) / 4 + (cue?.rotation ?? 0);
         const margin = radius * 0.47 + 3 * k;
         if (yardMarkers.occupied(x + Math.cos(a) * radius, y + Math.sin(a) * radius, margin, margin))
           continue;

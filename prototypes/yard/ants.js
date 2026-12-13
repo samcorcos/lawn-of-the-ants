@@ -116,8 +116,9 @@ function drawAnts(ctx, s, t, cam) {
 
   function focus() {
     const r = 24;
-    ctx.save();
     const focusScale = Math.max(1, 0.78 / screenSize);
+    if (yardMotion.reduced) return yardMotion.drawScoutFocus(ctx, t, { radius: r, scale: focusScale });
+    ctx.save();
     ctx.scale(focusScale, focusScale);
     ctx.fillStyle = 'rgba(131,255,224,.15)';
     circle(ctx, 0, 0, r);

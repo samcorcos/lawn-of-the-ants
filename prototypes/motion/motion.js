@@ -2,7 +2,7 @@
 
 // Shared reduced-motion preference, camera-snap, and stable-cue helper for
 // both the Grass (crates/grass) and Backyard (prototypes/yard) clients.
-// Zero dependencies; works as a browser <script> global or Node CommonJS module.
+// Zero dependencies; works as a browser global or Node CommonJS module.
 const LawnMotion = (() => {
   const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
   const TAU = Math.PI * 2;

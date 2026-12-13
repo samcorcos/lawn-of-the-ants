@@ -689,7 +689,14 @@
     [data-crews] .crew-risk .crew-release {
       border-color: var(--gold);
     }
-    [data-crews] .crew-pulse {
+    [data-reduced-motion="true"] #toast {
+      border-color: var(--cream);
+      color: white;
+    }
+    [data-reduced-motion="true"] #alert {
+      color: #ffc1b3;
+    }
+    [data-crews]:not([data-reduced-motion="true"]) .crew-pulse {
       background: #94efd531;
       box-shadow: inset 3px 0 var(--mint);
     }

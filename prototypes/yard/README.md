@@ -6,6 +6,8 @@
 
 Your nest knows one source of sugar. The richest areas lie in contested ground. Put your scout on a supply run, or send workers directly and keep exploring. The reds have to find food too. Look for their traffic, then decide whether to rush their patch or leave them waiting in a queue while you exploit a quieter route.
 
+The backyard, planters, crew practice and skirmish use [the shared helper](../motion/motion.js). Keep both directories together. The system reduced-motion preference replaces pulsing markers and sweeping trail highlights with steady cues. Changes apply while paused too. After building, run `node motion.test-browser.cjs` with Playwright to compare actual orders, camera positions and simulation snapshots.
+
 ## Play offline
 
 With stable Rust, rustup and Python 3, run from this directory.

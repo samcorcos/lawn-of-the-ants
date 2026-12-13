@@ -49,12 +49,30 @@ const yardMarkers = (() => {
       c.lineWidth = (3 + 5 * scent) * k;
       c.stroke();
       c.setLineDash([5 * k, 13 * k]);
-      c.lineDashOffset = busy ? ((t * 27) % 18) * k : 0;
+      const traffic = yardMotion.routeDisplaySpec(t, busy, { k });
+      c.lineDashOffset = traffic.dashOffset;
       c.lineWidth = 2.75 * k;
       c.globalAlpha = strength;
       c.strokeStyle = '#dffff4';
       c.stroke();
-      if (busy) {
+      if (traffic.chevronsVisible) {
+        // The return hub is left in this local frame. Keep the cue inside
+        // the trail, clear of both the nest and the food.
+        const mid = (40 + end) / 2;
+        const d = Math.min(7 * k, (end - 40) / 3);
+        c.setLineDash([]);
+        c.beginPath();
+        c.moveTo(mid + d, -d);
+        c.lineTo(mid - d, 0);
+        c.lineTo(mid + d, d);
+        c.strokeStyle = '#13281d';
+        c.lineWidth = 5 * k;
+        c.stroke();
+        c.strokeStyle = cream;
+        c.lineWidth = 2.5 * k;
+        c.stroke();
+      }
+      if (traffic.showGlowSweep) {
         c.setLineDash([]);
         const middle = end - ((t * 135) % (end - 40));
         const width = Math.min(middle - 40, end - middle, 34 * k);
@@ -75,42 +93,11 @@ const yardMarkers = (() => {
     }
   }
 
-  function flag(c, x, y, t, k) {
-    c.save();
-    c.translate(x, y);
-    c.scale(k, k);
-    const wave = (t * 1.25) % 1;
-    c.lineWidth = 2;
-    c.strokeStyle = 'rgba(255,251,210,' + (1 - wave) + ')';
-    c.beginPath();
-    c.arc(0, 0, 8 + wave * 14, 0, tau);
-    c.stroke();
-    c.beginPath();
-    c.arc(0, 0, 5, 0, tau);
-    c.moveTo(0, -5);
-    c.lineTo(0, -31);
-    c.lineWidth = 4;
-    c.strokeStyle = '#20332b';
-    c.stroke();
-    c.lineWidth = 1.9;
-    c.strokeStyle = cream;
-    c.stroke();
-    c.beginPath();
-    c.moveTo(0, -31);
-    c.lineTo(19, -24 + Math.sin(t * 6));
-    c.lineTo(0, -16);
-    c.closePath();
-    c.fillStyle = mint;
-    c.fill();
-    c.strokeStyle = '#20332b';
-    c.stroke();
-    c.restore();
-  }
-
   function halo(c, x, y, kind, t, k) {
+    const r = [59, 65, 54, 62][kind];
+    if (yardMotion.reduced) return yardMotion.drawSiteHalo(c, x, y, r, tints[kind], t, k);
     c.save();
     c.translate(x, y);
-    const r = [59, 65, 54, 62][kind];
     c.beginPath();
     c.arc(0, 0, r, 0, tau);
     c.strokeStyle = '#18241eab';
@@ -313,7 +300,7 @@ const yardMarkers = (() => {
       c.restore();
     }
     // A scout can be sent into unknown ground, so its order must survive fog.
-    if (s[18] >= 0 && s[19] >= 0) flag(c, s[18], s[19], t, k);
+    if (s[18] >= 0 && s[19] >= 0) yardMotion.drawWaypointFlag(c, s[18], s[19], t, k);
     c.restore();
   }
 
