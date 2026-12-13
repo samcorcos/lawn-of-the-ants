@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
     <title>Lawn of the Ants · Reduced-Motion Preview</title>
     <style>
       :root {
@@ -128,7 +129,8 @@
           <button id="modeSystem" class="active">Follow system</button>
           <button id="modeNormal">Preview normal</button>
           <button id="modeReduced">Preview reduced</button>
-          <button id="toggleCam">Toggle zoom / pan</button>
+          <button id="toggleCam">Toggle zoom / focus</button>
+          <button id="panInstant">Pan +90px (instant)</button>
         </div>
       </header>
       <div class="layout">
@@ -139,10 +141,12 @@
           <div class="stat">Active cue shapes: <b id="shapeLabel"></b></div>
           <div class="badge" id="warnBanner">! Starving · 12s remaining (steady warning)</div>
           <div class="stat">
-            Simulated order parity: <b id="orderLabel">scout(420,210), +clover, +fly</b>
+            Pointer-derived orders: <b id="orderLabel">Click canvas to target world coordinates</b>
           </div>
           <p class="stat">
-            Workers stay in motion with sugar (gold), protein (pink), and rival (silver) loads
+            Click anywhere on the scene to derive a world-space order from pointer coordinates.
+            Panning stays instant in both modes; zoom/focus snaps under reduced motion.
+            Workers keep moving with sugar (gold), protein (pink), and rival (silver) loads
             visible in both modes.
           </p>
         </aside>
@@ -161,7 +165,9 @@
         const previewHost = {
           matchMedia() {
             return {
-              matches: override === null ? systemPref.isReduced() : override,
+              get matches() {
+                return override === null ? systemPref.isReduced() : override;
+              },
               addEventListener(_type, fn) {
                 previewListeners.add(fn);
               },
@@ -172,18 +178,57 @@
           },
         };
         const motion = LawnMotion.createMotionPreference(previewHost);
+        motion.subscribe(() => {
+          motion.syncDocument(document);
+        });
+
+        let zoomed = false;
+        let panX = 0;
+        let cam = { x: 0, y: 0, z: 1 };
+        const baseClose = { x: 180, y: 110, z: 1.55 };
+        const baseWide = { x: 0, y: 0, z: 1 };
+        const foodSite = { x: 520, y: 220, radius: 48, name: 'clover' };
+        let waypoint = { x: 680, y: 360 };
+        const orders = [];
+        let frameCount = 0;
+        let notifyCount = 0;
+        let lastMarkers = null;
+
+        function currentTarget() {
+          const base = zoomed ? baseClose : baseWide;
+          return { x: base.x + panX, y: base.y, z: base.z };
+        }
+
+        function syncPreviewState() {
+          const reduced = motion.isReduced();
+          const target = currentTarget();
+          window.__motionPreview = {
+            reduced,
+            override,
+            dataReducedMotion: document.documentElement.getAttribute('data-reduced-motion'),
+            cam: { ...cam },
+            target,
+            waypoint: { ...waypoint },
+            orders: orders.slice(),
+            markers: lastMarkers,
+            frameCount,
+            notifyCount,
+          };
+          document.getElementById('prefLabel').textContent = reduced
+            ? 'reduced (prefers-reduced-motion: reduce)'
+            : 'normal';
+          document.getElementById('camLabel').textContent =
+            `x=${cam.x.toFixed(1)}, y=${cam.y.toFixed(1)}, z=${cam.z.toFixed(2)}`;
+        }
 
         function notifyPreview() {
+          notifyCount += 1;
           const matches = override === null ? systemPref.isReduced() : override;
           for (const fn of previewListeners) fn({ matches });
           motion.syncDocument(document);
+          syncPreviewState();
         }
         systemPref.subscribe(notifyPreview);
-
-        let zoomed = false;
-        let cam = { x: 0, y: 0, z: 1 };
-        const targetClose = { x: 180, y: 110, z: 1.55 };
-        const targetWide = { x: 0, y: 0, z: 1 };
 
         const btnSys = document.getElementById('modeSystem');
         const btnNorm = document.getElementById('modeNormal');
@@ -202,6 +247,56 @@
         document.getElementById('toggleCam').onclick = () => {
           zoomed = !zoomed;
         };
+        document.getElementById('panInstant').onclick = () => {
+          panX = panX >= 180 ? 0 : panX + 90;
+          // Panning snaps cam.x immediately in both modes (matching Backyard pan semantics).
+          const target = currentTarget();
+          cam = { ...cam, x: target.x };
+          syncPreviewState();
+        };
+
+        function updateOrderLabel() {
+          const el = document.getElementById('orderLabel');
+          if (!orders.length) {
+            el.textContent = 'Click canvas to target world coordinates';
+            return;
+          }
+          el.textContent = orders
+            .slice(-3)
+            .map((o) => `${o.kind}(${o.worldX},${o.worldY})[${o.reduced ? 'reduce' : 'normal'}]`)
+            .join(', ');
+        }
+
+        function pointerToWorld(clientX, clientY) {
+          const rect = canvas.getBoundingClientRect();
+          const sx = ((clientX - rect.left) * canvas.width) / rect.width;
+          const sy = ((clientY - rect.top) * canvas.height) / rect.height;
+          return {
+            sx: Math.round(sx * 100) / 100,
+            sy: Math.round(sy * 100) / 100,
+            worldX: Math.round(cam.x + sx / cam.z),
+            worldY: Math.round(cam.y + sy / cam.z),
+          };
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          const pt = pointerToWorld(e.clientX, e.clientY);
+          const hitFood = Math.hypot(pt.worldX - foodSite.x, pt.worldY - foodSite.y) <= foodSite.radius + 8;
+          const targetX = hitFood ? foodSite.x : pt.worldX;
+          const targetY = hitFood ? foodSite.y : pt.worldY;
+          waypoint = { x: targetX, y: targetY };
+          orders.push({
+            kind: hitFood ? 'target-clover' : 'scout',
+            worldX: pt.worldX,
+            worldY: pt.worldY,
+            targetX,
+            targetY,
+            reduced: motion.isReduced(),
+            cam: { x: Number(cam.x.toFixed(2)), y: Number(cam.y.toFixed(2)), z: Number(cam.z.toFixed(2)) },
+          });
+          updateOrderLabel();
+        });
 
         notifyPreview();
 
@@ -237,8 +332,9 @@
           const dt = Math.min(0.1, (now - last) / 1000);
           last = now;
           simT += dt;
+          frameCount += 1;
 
-          const target = zoomed ? targetClose : targetWide;
+          const target = currentTarget();
           cam = motion.stepCamera(cam, target, dt, { rate: 6 }).camera;
           const reduced = motion.isReduced();
 
@@ -255,7 +351,7 @@
           ctx.save();
           ctx.beginPath();
           ctx.moveTo(170, 280);
-          ctx.lineTo(520, 220);
+          ctx.lineTo(foodSite.x, foodSite.y);
           ctx.strokeStyle = 'rgba(113,245,211,0.45)';
           ctx.lineWidth = 7;
           ctx.stroke();
@@ -266,19 +362,19 @@
           ctx.stroke();
           ctx.setLineDash([]);
           if (routeSpec.showGlowSweep) {
-            const gx = 170 + (520 - 170) * (1 - routeSpec.glowPhase);
-            const gy = 280 + (220 - 280) * (1 - routeSpec.glowPhase);
+            const gx = 170 + (foodSite.x - 170) * (1 - routeSpec.glowPhase);
+            const gy = 280 + (foodSite.y - 280) * (1 - routeSpec.glowPhase);
             ctx.fillStyle = '#fff5dc';
             ctx.beginPath();
             ctx.arc(gx, gy, 5, 0, Math.PI * 2);
             ctx.fill();
           } else if (routeSpec.chevronsVisible) {
             for (const f of [0.33, 0.66]) {
-              const cx = 170 + (520 - 170) * f;
-              const cy = 280 + (220 - 280) * f;
+              const cx = 170 + (foodSite.x - 170) * f;
+              const cy = 280 + (foodSite.y - 280) * f;
               ctx.save();
               ctx.translate(cx, cy);
-              ctx.rotate(Math.atan2(220 - 280, 520 - 170));
+              ctx.rotate(Math.atan2(foodSite.y - 280, foodSite.x - 170));
               ctx.beginPath();
               ctx.moveTo(-5, -6);
               ctx.lineTo(5, 0);
@@ -294,12 +390,12 @@
           // Food site + selected halo
           ctx.fillStyle = '#ffca62';
           ctx.beginPath();
-          ctx.arc(520, 220, 18, 0, Math.PI * 2);
+          ctx.arc(foodSite.x, foodSite.y, 18, 0, Math.PI * 2);
           ctx.fill();
-          const halo = motion.drawSiteHalo(ctx, 520, 220, 48, '#ffca62', simT, 1);
+          const halo = motion.drawSiteHalo(ctx, foodSite.x, foodSite.y, foodSite.radius, '#ffca62', simT, 1);
 
-          // Waypoint flag
-          const flag = motion.drawWaypointFlag(ctx, 680, 360, simT, 1);
+          // Waypoint flag (reflects latest pointer-derived order)
+          const flag = motion.drawWaypointFlag(ctx, waypoint.x, waypoint.y, simT, 1);
 
           // Rival caravan alert marker
           const rivalX = 700 + Math.cos(simT * 0.6) * 28;
@@ -333,11 +429,8 @@
 
           ctx.restore();
 
-          document.getElementById('prefLabel').textContent = reduced
-            ? 'reduced (prefers-reduced-motion: reduce)'
-            : 'normal';
-          document.getElementById('camLabel').textContent =
-            `x=${cam.x.toFixed(1)}, y=${cam.y.toFixed(1)}, z=${cam.z.toFixed(2)}`;
+          lastMarkers = { focus, halo, flag, alert: alertSpec, route: routeSpec };
+          syncPreviewState();
           document.getElementById('shapeLabel').textContent =
             `${focus.shape} / ${halo.shape} / ${flag.shape} / ${alertSpec.shape}`;
 

@@ -169,6 +169,64 @@ test('tracks live preference changes across modern and legacy listeners and clea
   assert.equal(legacy.listenerCount(), 0);
 });
 
+test('polling isReduced or snapshot before media change event does not drop subscriber notifications', () => {
+  for (const mode of ['modern', 'legacy']) {
+    // false -> true with isReduced() read before change event
+    const mockRead = createMockMatchMedia(false, mode);
+    const prefRead = LawnMotion.createMotionPreference(mockRead.host);
+    const readEvents = [];
+    prefRead.subscribe((reduced, state) => readEvents.push({ reduced, available: state.available }));
+
+    mockRead.mql.matches = true;
+    assert.equal(prefRead.isReduced(), true);
+
+    mockRead.dispatch(true, false);
+    assert.deepEqual(readEvents, [{ reduced: true, available: true }]);
+    // Duplicate change event after notification stays deduplicated
+    mockRead.dispatch(true, false);
+    assert.deepEqual(readEvents, [{ reduced: true, available: true }]);
+
+    // true -> false with snapshot() read before change event
+    mockRead.mql.matches = false;
+    assert.equal(prefRead.snapshot().reduced, false);
+
+    mockRead.dispatch(false, false);
+    assert.deepEqual(readEvents, [
+      { reduced: true, available: true },
+      { reduced: false, available: true },
+    ]);
+    prefRead.destroy();
+    assert.equal(mockRead.listenerCount(), 0);
+
+    // false -> true with snapshot() read before change event
+    const mockSnap = createMockMatchMedia(false, mode);
+    const prefSnap = LawnMotion.createMotionPreference(mockSnap.host);
+    const snapEvents = [];
+    prefSnap.subscribe((reduced) => snapEvents.push(reduced));
+
+    mockSnap.mql.matches = true;
+    assert.deepEqual(prefSnap.snapshot(), {
+      reduced: true,
+      query: LawnMotion.REDUCED_MOTION_QUERY,
+      available: true,
+    });
+
+    mockSnap.dispatch(true, false);
+    assert.deepEqual(snapEvents, [true]);
+
+    // immediate subscription after a polled flip fires the new listener once
+    mockSnap.mql.matches = false;
+    const immediateEvents = [];
+    prefSnap.subscribe((reduced) => immediateEvents.push(reduced), { immediate: true });
+    mockSnap.dispatch(false, false);
+    assert.deepEqual(immediateEvents, [false]);
+    assert.deepEqual(snapEvents, [true, false]);
+
+    prefSnap.destroy();
+    assert.equal(mockSnap.listenerCount(), 0);
+  }
+});
+
 test('syncDocument updates data-reduced-motion safely', () => {
   const mock = createMockMatchMedia(false, 'modern');
   const pref = LawnMotion.createMotionPreference(mock.host);

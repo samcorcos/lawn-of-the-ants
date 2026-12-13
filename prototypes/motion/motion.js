@@ -490,23 +490,37 @@ const LawnMotion = (() => {
     let current = lastMqlMatches;
     let listenerMode = null;
 
-    function syncFromMql() {
-      if (!mql) return current;
-      const next = Boolean(mql.matches);
-      if (next !== lastMqlMatches) {
-        lastMqlMatches = next;
-        current = next;
-      }
-      return current;
-    }
-
-    function snapshot() {
-      const reduced = syncFromMql();
+    function buildState(reduced) {
       return {
         reduced,
         query: REDUCED_MOTION_QUERY,
         available: Boolean(mql),
       };
+    }
+
+    function publish(next) {
+      const normalized = Boolean(next);
+      if (normalized === current) return false;
+      current = normalized;
+      const state = buildState(current);
+      for (const fn of [...listeners]) {
+        fn(current, state);
+      }
+      return true;
+    }
+
+    function syncFromMql() {
+      if (!mql) return current;
+      const next = Boolean(mql.matches);
+      if (next !== lastMqlMatches) {
+        lastMqlMatches = next;
+        publish(next);
+      }
+      return current;
+    }
+
+    function snapshot() {
+      return buildState(syncFromMql());
     }
 
     function onMediaChange(event) {
@@ -515,16 +529,7 @@ const LawnMotion = (() => {
       if (mql && typeof mql.matches === 'boolean') {
         lastMqlMatches = Boolean(mql.matches);
       }
-      if (next === current) return;
-      current = next;
-      const state = {
-        reduced: current,
-        query: REDUCED_MOTION_QUERY,
-        available: Boolean(mql),
-      };
-      for (const fn of [...listeners]) {
-        fn(current, state);
-      }
+      publish(next);
     }
 
     if (mql) {
@@ -545,10 +550,12 @@ const LawnMotion = (() => {
       if (typeof listener !== 'function') {
         throw new TypeError('Motion preference listener must be a function');
       }
-      listeners.add(listener);
       if (options && options.immediate) {
         const state = snapshot();
+        listeners.add(listener);
         listener(state.reduced, state);
+      } else {
+        listeners.add(listener);
       }
       let active = true;
       return () => {
