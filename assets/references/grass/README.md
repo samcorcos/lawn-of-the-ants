@@ -40,7 +40,7 @@ The art-direction brief specifies equal-sized monomorphic workers across both co
 
 Checked against public myrmecological accounts for both free starter species (keeping equal ~4 mm worker scale strictly as an **art-direction and 3D rig target**, with physical measurements taken from taxonomic/museum specimens when authoring meshes):
 
-- ***Lasius niger* (Formicinae):** Monomorphic workers (3–5 mm per BWARS); six jointed legs attached strictly to the mesosoma; single upright petiolar node; elbowed (geniculate) antennae; smooth rounded propodeum; dense fine pubescence on gaster.
+- ***Lasius niger* (Formicinae):** Monomorphic workers (size kept as an equal-scale art target here; measure from primary taxonomic references when rigging); six jointed legs attached strictly to the mesosoma; single upright petiolar node; elbowed (geniculate) antennae; smooth rounded propodeum; dense fine pubescence on gaster.
 - ***Myrmica rubra* (Myrmicinae):** Monomorphic workers (size kept as an equal-scale art target here; measure from primary taxonomic references when rigging); six jointed legs attached strictly to the mesosoma; **two-node waist** (stalked petiole with small anteroventral process + bulbous postpetiole); longitudinal rugose sculpture on head and mesosoma; paired posterior **propodeal spines** with smooth cuticle between them; gently curved antennal scapes without basal lobes.
 - **Observed biology vs. visual convention:** External translucent amber droplet carriage is a shared readability convention from [docs/rendering.md](../../../docs/rendering.md), not a claim about crop-transporting *Lasius niger* carrying rigid exterior spheres in nature.
 
@@ -48,7 +48,7 @@ Checked against public myrmecological accounts for both free starter species (ke
 
 - Seifert, B. (1992). "A taxonomic revision of the Palaearctic members of the ant subgenus *Lasius* s. str. (Hymenoptera: Formicidae)." *Abhandlungen und Berichte des Naturkundemuseums Görlitz*, 66(5): 1–67.
 - Bees, Wasps & Ants Recording Society (BWARS) — *Myrmica rubra* morphology and diagnostic characters (two-node waist, propodeal spines, smooth area between spines; no worker length listed): <https://bwars.com/ant/formicidae/myrmicinae/myrmica-rubra>
-- Bees, Wasps & Ants Recording Society (BWARS) — *Lasius niger* species account (diagnostic characters and 3–5 mm worker length): <https://www.bwars.com/ant/formicidae/formicinae/lasius-niger>
+- Bees, Wasps & Ants Recording Society (BWARS) — *Lasius niger* species account (diagnostic characters; no worker length listed): <https://www.bwars.com/ant/formicidae/formicinae/lasius-niger>
 - Crowding and trail laying in *Lasius niger* ([PubMed 23365196](https://pubmed.ncbi.nlm.nih.gov/23365196/)) and *Myrmica rubra* recruitment dynamics ([PubMed 32257309](https://pubmed.ncbi.nlm.nih.gov/32257309/), [PubMed 32455587](https://pubmed.ncbi.nlm.nih.gov/32455587/)) cited in [docs/design.md](../../../docs/design.md).
 
 ## Provenance, rights, and limitations
