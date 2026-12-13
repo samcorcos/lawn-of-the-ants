@@ -1,0 +1,372 @@
+/* Keep the map at its native aspect. The trail column follows the map's
+   height so a new discovery never nudges the field or the camera controls. */
+#live {
+  --rule: #f6c67347;
+  --space: clamp(12px, 1.5svh, 20px);
+  --gap: clamp(14px, 1.5vw, 25px);
+  width: min(97vw, calc(143svh + 156px), 1650px);
+  max-width: 98vw;
+  max-height: 97svh;
+  padding: clamp(14px, 2.25svh, 28px);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  background:
+    radial-gradient(ellipse at 3% -15%, #33513a, transparent 62%),
+    linear-gradient(145deg, #1b382b, #0c241f);
+  border: 1px solid var(--rule);
+  box-shadow: inset 0 1px #fff1bd17, 0 24px 100px #030e0bab;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #61836a transparent;
+}
+#live::backdrop {
+  background: #061711c9;
+  backdrop-filter: blur(6px);
+}
+#live .liveHead,
+#live .liveTools,
+#live .liveSub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+}
+#live .liveHead {
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: var(--space);
+  padding: 0 0 var(--space);
+}
+#live .liveHead > :first-child {
+  min-width: 0;
+}
+#liveMission,
+#liveStocks dt {
+  font: 700 10px/1.3 system-ui, sans-serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+#liveMission {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 3px;
+  color: var(--gold);
+}
+#liveMission::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-left: 2px;
+  transform: rotate(45deg);
+  border: 1px solid currentColor;
+  box-shadow: inset 0 0 0 2px #294735;
+  background: currentColor;
+}
+#live h2,
+#live h3 {
+  margin: 0;
+  font: 400 clamp(28px, 4.6svh, 46px)/1 Georgia, serif;
+  letter-spacing: -.035em;
+}
+#live h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#live h3 {
+  font-size: clamp(21px, 2.85svh, 28px);
+}
+#live .liveTools {
+  flex: none;
+}
+#liveTime {
+  color: var(--gold);
+  font-size: clamp(16px, 2.5svh, 24px);
+  font-weight: 650;
+  margin-right: 8px;
+}
+#live button,
+#live select {
+  min-width: 0;
+  padding: 8px 13px;
+  min-height: 36px;
+  font: 600 13px/1.25 system-ui, sans-serif;
+  border: 1px solid #d1e7bc36;
+  border-radius: 8px;
+  color: var(--ink);
+  background: linear-gradient(#355a48, #254536);
+  box-shadow: inset 0 1px #ffffff0c, 0 2px 2px #0b1a1540;
+}
+#live button:hover:enabled,
+#live select:hover {
+  background: #3a614c;
+  border-color: #bde5b890;
+}
+#live button:active:enabled {
+  background: #203c31;
+  box-shadow: inset 0 2px 3px #07190f50;
+}
+#live button:disabled {
+  box-shadow: none;
+  background: #0d221b52;
+  border-color: #b3dac01f;
+  color: #84988e;
+}
+#live :is(button, select):focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+#live #livePause {
+  min-width: 82px;
+}
+#live #liveClose {
+  border-color: var(--rule);
+  color: var(--gold);
+  background: #152e24;
+}
+#live #liveClose:hover {
+  background: #284236;
+  border-color: var(--gold);
+}
+#live .liveLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(338px, 28vw, 405px);
+  gap: var(--gap);
+}
+#liveField {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  outline: 1px solid #d8b97e6b;
+  border-radius: 11px;
+  background: #10251f;
+  box-shadow: 0 5px 14px #0618114d;
+}
+#live .liveInspect {
+  display: grid;
+  grid-template-columns: minmax(115px, 26%) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  margin-top: var(--space);
+}
+#live #liveWorker {
+  width: 100%;
+  cursor: pointer;
+  color: var(--mint);
+  background-color: #1d392e;
+  padding-inline: 9px;
+}
+#liveActivity {
+  line-height: 1.3;
+  color: var(--sub);
+  font-size: 13px;
+}
+#live #liveFollow:enabled {
+  color: #1d2c1c;
+  background: linear-gradient(#ffda94, var(--gold));
+  border-color: #ffdd92;
+  padding-inline: 20px;
+}
+#live #liveFollow:enabled:hover {
+  background: #ffe4aa;
+}
+#live .liveEast {
+  min-width: 0;
+  contain: size;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+#liveStocks {
+  margin: 0;
+  padding: 12px 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #0b211a80;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+  text-align: center;
+}
+#liveStocks > div + div {
+  border-left: 1px solid var(--border);
+}
+#liveStocks dd {
+  margin: 5px 0 0;
+  font-size: clamp(17px, 1.45vw, 22px);
+  line-height: 1.12;
+}
+#liveSugar {
+  color: var(--gold);
+}
+#liveProtein {
+  color: #ffa990;
+}
+#live .liveSub {
+  margin: clamp(14px, 2.4svh, 28px) 1px 9px;
+}
+#liveFree {
+  color: var(--mint);
+  font-size: 13px;
+  font-weight: 600;
+}
+#liveTrails {
+  border-block: 1px solid var(--rule);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #64856d #102a21;
+  scroll-padding: 4px;
+  padding: 0 3px;
+}
+#live .liveRow {
+  --food: var(--gold);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 35px 28px 35px;
+  align-items: center;
+  gap: 4px;
+  padding: clamp(5px, .9svh, 11px) 0;
+}
+#live .liveRow + .liveRow {
+  border-top: 1px solid #c7e9cb22;
+}
+#live .liveRow[data-food='protein'] {
+  --food: #ffa990;
+}
+#live .liveSite {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr);
+  align-items: center;
+  justify-items: start;
+  gap: 3px 10px;
+  padding: 5px 6px;
+  margin-right: 4px;
+  text-align: left;
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+}
+#live .liveSite::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--food);
+  border-radius: 50%;
+  background: var(--food);
+}
+#live [data-food='protein'] .liveSite::before {
+  transform: rotate(45deg) scale(.84);
+  border-radius: 1px;
+}
+#live [data-stale='true'] .liveSite::before {
+  background: transparent;
+}
+#live .liveSite strong {
+  font-size: 14px;
+  font-weight: 650;
+}
+#live .liveSite small {
+  grid-column: 2;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--sub);
+  font: 500 12px/1.25 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#live .liveMinus,
+#live .livePlus {
+  padding: 0;
+  font: 500 19px/1 system-ui, sans-serif;
+}
+#live .liveCount {
+  text-align: center;
+  font-size: 17px;
+  color: var(--ink);
+}
+#live .liveBottom {
+  padding-top: var(--space);
+  font-size: 13px;
+  color: var(--sub);
+}
+#liveNests:not(:empty) {
+  color: var(--mint);
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+#liveNote {
+  min-height: 2.7em;
+  line-height: 1.35;
+}
+@media (max-width: 940px) {
+  #live .liveLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #live .liveEast {
+    contain: none;
+    grid-template-rows: auto auto auto auto;
+  }
+  #liveTrails {
+    max-height: 47svh;
+    overscroll-behavior: auto;
+  }
+  #live .liveRow {
+    grid-template-columns: minmax(0, 1fr) 42px 30px 42px;
+  }
+  #live .liveMinus,
+  #live .livePlus {
+    min-height: 42px;
+  }
+}
+@media (max-width: 600px) {
+  #live {
+    --space: 10px;
+    --gap: 12px;
+    padding: 12px;
+    border-radius: 14px;
+  }
+  #live .liveHead {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  #live h2 {
+    font-size: 27px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #liveTime {
+    margin-right: auto;
+    font-size: 15px;
+  }
+  #live button,
+  #live select {
+    padding-inline: 9px;
+  }
+  #live .liveInspect {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 8px;
+  }
+  #liveActivity {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    font-size: 12px;
+  }
+  #liveStocks {
+    padding-block: 8px;
+  }
+  #live .liveSub {
+    margin-top: 12px;
+  }
+  #liveTrails {
+    max-height: clamp(208px, calc(90svh - 550px), 370px);
+  }
+  #live .liveRow {
+    padding-block: 2px;
+  }
+  #live .liveSite {
+    gap: 2px 7px;
+    padding-inline: 3px;
+  }
+  #liveNote {
+    min-height: 0;
+  }
+}

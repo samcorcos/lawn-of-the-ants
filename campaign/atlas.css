@@ -1,0 +1,299 @@
+#colonyAtlas {
+  width: min(1500px, 97vw, calc(142svh + 285px));
+  max-width: 98vw;
+  max-height: 97svh;
+  padding: clamp(16px, 2vw, 34px);
+  background: radial-gradient(ellipse at 0 0, #284b38, transparent 55%), #102720;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+#colonyAtlas small {
+  color: var(--gold);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+}
+#colonyAtlas h2 {
+  font-size: clamp(26px, 4.8vh, 50px);
+  overflow-wrap: anywhere;
+}
+#colonyAtlas h3 {
+  margin: 0;
+  font: normal clamp(22px, 3.6vh, 34px) / 1.08 Georgia;
+  letter-spacing: -0.035em;
+}
+#colonyAtlas button,
+#colonyAtlas select {
+  font:
+    600 13px system-ui,
+    sans-serif;
+  padding: 8px 12px;
+}
+#colonyAtlas select {
+  max-width: 100%;
+  color: var(--ink);
+  background: #213f34;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+#colonyAtlas select:focus-visible {
+  outline: 3px solid var(--mint);
+  outline-offset: 3px;
+}
+.atlasHead,
+.atlasTop,
+.atlasActions,
+.atlasToggles,
+.atlasStats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.atlasHead {
+  padding-bottom: clamp(12px, 2vh, 25px);
+  margin-bottom: clamp(12px, 2vh, 25px);
+  border-bottom: 1px solid var(--border);
+}
+.atlasStats {
+  margin: 0 2vw 0 auto;
+  column-gap: clamp(12px, 2vw, 30px);
+}
+.atlasStats > span {
+  color: var(--sub);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.atlasStats b {
+  display: block;
+  color: var(--mint);
+  font: normal clamp(22px, 3.6vh, 32px) / 1.1 Georgia;
+}
+.atlasLayout {
+  display: grid;
+  grid-template-columns: clamp(215px, 20vw, 290px) minmax(0, 1fr);
+  gap: clamp(14px, 2vw, 30px);
+}
+.atlasList {
+  display: grid;
+  align-content: start;
+  gap: clamp(7px, 1.2vh, 15px);
+}
+#colonyAtlas .atlasList button {
+  display: grid;
+  grid-template-columns: 38% 1fr;
+  align-items: center;
+  text-align: left;
+  padding: 6px;
+  gap: 10px;
+  background: #061b173b;
+}
+#colonyAtlas .atlasList button:enabled:hover {
+  background: #244b39;
+}
+#colonyAtlas .atlasList button[aria-pressed='true'] {
+  border-color: var(--mint);
+  background: #36644e;
+}
+.atlasList canvas,
+.atlasNumber {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3/2;
+  border-radius: 6px;
+  background: #09251e6b;
+}
+.atlasNumber {
+  display: grid;
+  place-items: center;
+  font: normal 26px Georgia;
+  color: var(--sub);
+}
+.atlasLabel b {
+  font: normal clamp(16px, 1.5vw, 22px) / 1.08 Georgia;
+}
+.atlasLabel span {
+  display: block;
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--sub);
+}
+.atlasTop {
+  justify-content: space-between;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.atlasActions,
+.atlasToggles {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#colonyAtlas .atlasActions button:first-child:enabled {
+  color: #163328;
+  background: var(--gold);
+}
+#colonyAtlas .atlasActions button:first-child:enabled:hover {
+  background: #ffda94;
+}
+.atlasView {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(219px, 20vw, 286px);
+  gap: clamp(12px, 1.6vw, 24px);
+  align-items: start;
+}
+.atlasPlate {
+  position: relative;
+}
+.atlasPlate canvas {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+  outline: 1px solid var(--border);
+}
+.atlasPlate canvas + canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#colonyAtlas .atlasNotes h3 {
+  font-size: clamp(20px, 1.65vw, 26px);
+  margin: 4px 0;
+}
+.atlasNotes,
+.atlasCaption,
+.atlasFoot {
+  color: var(--sub);
+  font-size: 13px;
+}
+.atlasNotes h3 {
+  color: var(--ink);
+}
+.atlasToggles {
+  margin: 12px 0;
+}
+#colonyAtlas .atlasToggles > * {
+  font-size: 12px;
+  padding: 7px;
+  flex: auto;
+}
+.atlasReadout {
+  border-left: 2px solid var(--mint);
+  margin: 10px 0 16px;
+  padding-left: 10px;
+}
+.atlasReadout strong {
+  color: var(--mint);
+}
+.atlasTrails {
+  margin-top: 7px;
+  max-height: clamp(120px, 20svh, 210px);
+  overflow: auto;
+  padding: 4px;
+}
+#colonyAtlas .atlasTrails button {
+  position: relative;
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  margin-bottom: 5px;
+  padding: 6px 10px;
+  color: var(--ink);
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+#colonyAtlas .atlasTrails button:focus-visible {
+  outline-offset: 0;
+}
+.atlasTrails span,
+.atlasTrails b {
+  position: relative;
+}
+.atlasTrails span:first-child {
+  position: absolute;
+  inset: 0;
+  background: #90eabd26;
+}
+.atlasCaption {
+  margin-top: 10px;
+}
+.atlasFoot {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.atlasEmpty {
+  grid-column: 1/-1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  min-height: clamp(210px, 38vh, 420px);
+  background: repeating-linear-gradient(-45deg, #9edeb608 0 1px, transparent 1px 10px), #0e201b;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+}
+.atlasEmpty p {
+  max-width: 46ch;
+}
+@media (max-width: 1080px) {
+  .atlasLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .atlasList {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+  #colonyAtlas .atlasList button {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .atlasLabel b {
+    font:
+      600 12px system-ui,
+      sans-serif;
+  }
+  .atlasLabel span {
+    font-size: 10px;
+  }
+}
+@media (max-width: 740px) {
+  .atlasHead {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .atlasStats {
+    order: 3;
+    margin: 0;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .atlasStats > span {
+    font-size: 11px;
+  }
+  .atlasView {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .atlasList {
+    display: flex;
+    overflow-x: auto;
+    scroll-padding: 8px;
+    padding: 8px;
+  }
+  #colonyAtlas .atlasList button {
+    flex: 0 0 112px;
+  }
+  .atlasNotes {
+    margin-top: 5px;
+  }
+}
+@media (min-width: 1380px) and (min-height: 860px) {
+  .atlasTrails {
+    max-height: 270px;
+  }
+  #colonyAtlas .atlasTrails button {
+    padding-block: 4px;
+  }
+}
