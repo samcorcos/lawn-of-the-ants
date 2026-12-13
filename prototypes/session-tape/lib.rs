@@ -159,40 +159,155 @@ mod tests {
     #[test]
     fn early_terminal_states_and_post_terminal_regression() {
         let golden = golden_two_seat_bytes();
+        let initial_sink: Vec<(u32, [Cmd; SEATS])> = vec![(999, [WAIT, WAIT])];
 
-        // Early terminal state matching the exact final committed frame (tick 4 of 5) succeeds.
-        let mut seen_ticks = Vec::new();
-        let (tape, ended_at) = decode_and_replay_checked(&golden, |tick, _cmds| {
-            seen_ticks.push(tick);
-            if tick == 4 {
-                StepOutcome::Terminal
-            } else {
-                StepOutcome::Continue
-            }
-        })
+        // 1. Early terminal state matching the exact final committed frame (tick 4 of 5)
+        //    replays in scratch state and commits all frames once.
+        let mut committed_sink = initial_sink.clone();
+        let mut scratch_ticks = Vec::new();
+        let (tape, ended_at) = decode_and_replay_checked(
+            &golden,
+            |seed| {
+                assert_eq!(seed, 7);
+                Vec::new()
+            },
+            |scratch, tick, cmds| {
+                scratch_ticks.push(tick);
+                scratch.push((tick, cmds));
+                if tick == 4 {
+                    StepOutcome::Terminal
+                } else {
+                    StepOutcome::Continue
+                }
+            },
+            |staged| committed_sink.extend(staged),
+        )
         .expect("terminal on final frame succeeds");
         assert_eq!(tape.terminal_tick(), 5);
         assert_eq!(ended_at, Some(5));
-        assert_eq!(seen_ticks, vec![0, 1, 2, 3, 4]);
+        assert_eq!(scratch_ticks, vec![0, 1, 2, 3, 4]);
+        assert_eq!(
+            committed_sink,
+            vec![
+                (999, [WAIT, WAIT]),
+                (0, [WAIT, WAIT]),
+                (1, [(810, 995, 0), (-1, -1, 13)]),
+                (2, [WAIT, WAIT]),
+                (3, [WAIT, (-1, -1, 29)]),
+                (4, [WAIT, WAIT]),
+            ]
+        );
 
-        // Consumer never terminating (partial recording snapshot) succeeds with None.
-        let (_, ended_none) = decode_and_replay_checked(&golden, |_, _| StepOutcome::Continue)
-            .expect("non-terminal replay succeeds");
-        assert_eq!(ended_none, None);
-
-        // Trailing frames after the consumer hits a terminal state (e.g. tick 2 of 5) are rejected
-        // and emission stops immediately without running ticks 3 or 4.
-        let mut emitted = Vec::new();
-        let err = decode_and_replay_checked(&golden, |tick, _cmds| {
-            emitted.push(tick);
-            if tick == 2 {
-                StepOutcome::Terminal
-            } else {
+        // 2. Consumer never terminating (partial recording snapshot) commits and returns None.
+        let mut partial_sink = Vec::new();
+        let (_, ended_none) = decode_and_replay_checked(
+            &golden,
+            |_seed| Vec::new(),
+            |scratch, tick, cmds| {
+                scratch.push((tick, cmds));
                 StepOutcome::Continue
-            }
-        });
+            },
+            |staged| partial_sink.extend(staged),
+        )
+        .expect("non-terminal replay succeeds");
+        assert_eq!(ended_none, None);
+        assert_eq!(partial_sink.len(), 5);
+
+        // 3. Trailing frames after the consumer hits a terminal state (e.g. tick 2 of 5)
+        //    abort scratch replay immediately without running ticks 3..5 and leave the
+        //    committed sink completely unchanged.
+        let mut committed_sink = initial_sink.clone();
+        let mut scratch_ticks = Vec::new();
+        let mut commit_calls = 0usize;
+        let err = decode_and_replay_checked(
+            &golden,
+            |_seed| Vec::new(),
+            |scratch, tick, cmds| {
+                scratch_ticks.push(tick);
+                scratch.push((tick, cmds));
+                if tick == 2 {
+                    StepOutcome::Terminal
+                } else {
+                    StepOutcome::Continue
+                }
+            },
+            |staged| {
+                commit_calls += 1;
+                committed_sink.extend(staged);
+            },
+        );
         assert_eq!(err, Err(Reject::PostTerminalFrames));
-        assert_eq!(emitted, vec![0, 1, 2]);
+        assert_eq!(scratch_ticks, vec![0, 1, 2]);
+        assert_eq!(commit_calls, 0);
+        assert_eq!(committed_sink, initial_sink);
+
+        // 4. Mid-stream consumer rejection (e.g. UnknownSite at tick 1) also aborts
+        //    scratch replay without mutating the committed sink.
+        let mut committed_sink = initial_sink.clone();
+        let mut scratch_ticks = Vec::new();
+        let mut commit_calls = 0usize;
+        let err = decode_and_replay_checked(
+            &golden,
+            |_seed| Vec::new(),
+            |scratch, tick, cmds| {
+                scratch_ticks.push(tick);
+                scratch.push((tick, cmds));
+                if tick == 1 {
+                    StepOutcome::Reject
+                } else {
+                    StepOutcome::Continue
+                }
+            },
+            |staged| {
+                commit_calls += 1;
+                committed_sink.extend(staged);
+            },
+        );
+        assert_eq!(err, Err(Reject::ConsumerRejected));
+        assert_eq!(scratch_ticks, vec![0, 1]);
+        assert_eq!(commit_calls, 0);
+        assert_eq!(committed_sink, initial_sink);
+
+        // 5. Direct Tape::replay_checked on skirmish (early terminal at tick 10 of 64)
+        //    leaves committed sink untouched; zero-tick tape commits empty scratch cleanly.
+        let skirmish = two_seat_yard_skirmish();
+        let mut committed_sink = initial_sink.clone();
+        let mut commit_calls = 0usize;
+        let err = skirmish.replay_checked(
+            |seed| {
+                assert_eq!(seed, 7);
+                Vec::new()
+            },
+            |scratch, tick, cmds| {
+                scratch.push((tick, cmds));
+                if tick == 10 {
+                    StepOutcome::Terminal
+                } else {
+                    StepOutcome::Continue
+                }
+            },
+            |staged| {
+                commit_calls += 1;
+                committed_sink.extend(staged);
+            },
+        );
+        assert_eq!(err, Err(Reject::PostTerminalFrames));
+        assert_eq!(commit_calls, 0);
+        assert_eq!(committed_sink, initial_sink);
+
+        let mut zero_committed = false;
+        let zero_ended = zero_tick_match()
+            .replay_checked(
+                |seed| seed,
+                |_scratch, _tick, _cmds| StepOutcome::Continue,
+                |seed| {
+                    assert_eq!(seed, 0);
+                    zero_committed = true;
+                },
+            )
+            .expect("zero-tick replay succeeds");
+        assert_eq!(zero_ended, None);
+        assert!(zero_committed);
     }
 
     #[test]
@@ -568,9 +683,36 @@ mod tests {
                 sink.is_empty(),
                 "error {expected_err:?} must emit zero commands"
             );
+
+            let initial_sink = vec![(999, [WAIT, WAIT])];
+            let mut committed_sink = initial_sink.clone();
+            let mut init_calls = 0usize;
+            let mut step_calls = 0usize;
+            let mut commit_calls = 0usize;
+            let checked = decode_and_replay_checked(
+                bad_bytes,
+                |_seed| {
+                    init_calls += 1;
+                    Vec::new()
+                },
+                |scratch, tick, cmds| {
+                    step_calls += 1;
+                    scratch.push((tick, cmds));
+                    StepOutcome::Continue
+                },
+                |staged| {
+                    commit_calls += 1;
+                    committed_sink.extend(staged);
+                },
+            );
+            assert_eq!(checked, Err(*expected_err));
+            assert_eq!(init_calls, 0);
+            assert_eq!(step_calls, 0);
+            assert_eq!(commit_calls, 0);
+            assert_eq!(committed_sink, initial_sink);
         }
 
-        // In-memory invalid tape also emits zero commands in replay_with.
+        // In-memory invalid tape also emits zero commands in replay_with and replay_checked.
         let mut invalid_in_memory = golden_two_seat_tape();
         invalid_in_memory.frames[3][1] = Some(Order {
             sequence: 2,
@@ -583,5 +725,33 @@ mod tests {
             Err(Reject::MalformedCoords)
         );
         assert!(sink.is_empty());
+
+        let initial_sink = vec![(999, [WAIT, WAIT])];
+        let mut committed_sink = initial_sink.clone();
+        let mut init_calls = 0usize;
+        let mut step_calls = 0usize;
+        let mut commit_calls = 0usize;
+        assert_eq!(
+            invalid_in_memory.replay_checked(
+                |_seed| {
+                    init_calls += 1;
+                    Vec::new()
+                },
+                |scratch, tick, cmds| {
+                    step_calls += 1;
+                    scratch.push((tick, cmds));
+                    StepOutcome::Continue
+                },
+                |staged| {
+                    commit_calls += 1;
+                    committed_sink.extend(staged);
+                },
+            ),
+            Err(Reject::MalformedCoords)
+        );
+        assert_eq!(init_calls, 0);
+        assert_eq!(step_calls, 0);
+        assert_eq!(commit_calls, 0);
+        assert_eq!(committed_sink, initial_sink);
     }
 }

@@ -73,9 +73,12 @@ pub type Cmd = (i32, i32, u32);
 /// Canonical per-tick frame indexed by seat (`0` then `1`). `None` means `WAIT`.
 pub type Frame = [Option<Order>; SEATS];
 
-/// Validation and codec rejection reasons.
+/// Validation and replay rejection reasons.
 ///
-/// All errors are returned atomically before allocating frames or emitting commands.
+/// Structural and `yard-session-v1` errors are returned before allocating frames,
+/// initializing scratch state, or emitting commands. Mid-stream consumer rejections
+/// (`PostTerminalFrames`, `ConsumerRejected`) abort disposable scratch replay before
+/// committing to live state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reject {
     Truncated,
@@ -91,6 +94,7 @@ pub enum Reject {
     Reordered,
     DuplicateSequence,
     PostTerminalFrames,
+    ConsumerRejected,
 }
 
 impl fmt::Display for Reject {
@@ -109,6 +113,7 @@ impl fmt::Display for Reject {
             Self::Reordered => "non-monotonic tick or out-of-order/duplicate seat in frame",
             Self::DuplicateSequence => "duplicate sequence number on the same seat",
             Self::PostTerminalFrames => "tape contains frames after consumer terminal state",
+            Self::ConsumerRejected => "consumer rejected a command frame during scratch replay",
         };
         f.write_str(msg)
     }
@@ -116,19 +121,21 @@ impl fmt::Display for Reject {
 
 impl std::error::Error for Reject {}
 
-/// Consumer status returned after applying one frame during checked replay.
+/// Consumer status returned after stepping one frame in disposable scratch state.
 ///
 /// Because the codec is independent of the game engine, it validates the
 /// `0..=7_200` ruleset frame ceiling without simulating `World` rules.
-/// An authoritative `Session` stops committing frames on the first terminal tick
-/// (`end != 0`), so a consuming engine can return `StepOutcome::Terminal` to
-/// verify no trailing post-terminal frames remain in the tape.
+/// During `replay_checked`, the consumer steps a disposable scratch state and
+/// returns `StepOutcome::Terminal` when `end != 0` or `StepOutcome::Reject` if
+/// an engine rule rejects a frame (such as `UnknownSite`), preventing live commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StepOutcome {
     /// Match remains active after applying this frame (`end == 0`).
     Continue,
     /// Match reached a terminal state on this frame (`end != 0`).
     Terminal,
+    /// Consumer engine rejected a command in this frame (for example `UnknownSite`).
+    Reject,
 }
 
 /// Single committed seat command matching `prototypes/yard/session.rs::Order`.
@@ -568,27 +575,45 @@ impl Tape {
         Ok(())
     }
 
-    /// Validates the entire tape first, then emits frames while checking consumer terminal state.
+    /// Validates the entire tape, replays all frames into a disposable scratch
+    /// state created by `init_scratch(self.seed)`, and invokes `commit(scratch)`
+    /// only when every frame passes without `PostTerminalFrames` or `ConsumerRejected`.
     ///
     /// Returns `Ok(Some(committed_ticks))` if the consumer reports `StepOutcome::Terminal`
-    /// on the final committed frame, `Err(Reject::PostTerminalFrames)` if frames remain after
-    /// the consumer reaches a terminal state, or `Ok(None)` if the tape ends before termination.
-    pub fn replay_checked<F>(&self, mut apply_frame: F) -> Result<Option<u32>, Reject>
+    /// on the final committed frame, `Err(Reject::PostTerminalFrames)` if frames remain
+    /// after a terminal frame, `Err(Reject::ConsumerRejected)` if the consumer returns
+    /// `StepOutcome::Reject`, or `Ok(None)` if the tape ends before termination.
+    /// On any error, `commit` is never called and live state remains untouched.
+    pub fn replay_checked<S, Init, Step, Commit>(
+        &self,
+        init_scratch: Init,
+        mut step_scratch: Step,
+        commit: Commit,
+    ) -> Result<Option<u32>, Reject>
     where
-        F: FnMut(u32, [Cmd; SEATS]) -> StepOutcome,
+        Init: FnOnce(u32) -> S,
+        Step: FnMut(&mut S, u32, [Cmd; SEATS]) -> StepOutcome,
+        Commit: FnOnce(S),
     {
         self.validate()?;
+        let mut scratch = init_scratch(self.seed);
         let total = self.frames.len();
+        let mut ended_at = None;
         for (tick, frame) in self.frames.iter().enumerate() {
             let cmds = frame.map(|slot| slot.map_or(WAIT, |order| order.cmd));
-            if apply_frame(tick as u32, cmds) == StepOutcome::Terminal {
-                if tick + 1 < total {
-                    return Err(Reject::PostTerminalFrames);
+            match step_scratch(&mut scratch, tick as u32, cmds) {
+                StepOutcome::Continue => {}
+                StepOutcome::Terminal => {
+                    if tick + 1 < total {
+                        return Err(Reject::PostTerminalFrames);
+                    }
+                    ended_at = Some((tick + 1) as u32);
                 }
-                return Ok(Some((tick + 1) as u32));
+                StepOutcome::Reject => return Err(Reject::ConsumerRejected),
             }
         }
-        Ok(None)
+        commit(scratch);
+        Ok(ended_at)
     }
 }
 
@@ -602,15 +627,24 @@ where
     Ok(tape)
 }
 
-/// Atomically decodes and validates `bytes`, checking consumer terminal-state alignment.
-pub fn decode_and_replay_checked<F>(
+/// Atomically decodes and validates `bytes`, replays into disposable scratch state,
+/// and invokes `commit` only if decoding, ruleset validation, and consumer checks pass.
+///
+/// On decode or ruleset validation errors, neither `init_scratch` nor `commit` is called.
+/// On `Reject::PostTerminalFrames` or `Reject::ConsumerRejected`, the scratch state is
+/// dropped and `commit` is never called, leaving live state untouched.
+pub fn decode_and_replay_checked<S, Init, Step, Commit>(
     bytes: &[u8],
-    apply_frame: F,
+    init_scratch: Init,
+    step_scratch: Step,
+    commit: Commit,
 ) -> Result<(Tape, Option<u32>), Reject>
 where
-    F: FnMut(u32, [Cmd; SEATS]) -> StepOutcome,
+    Init: FnOnce(u32) -> S,
+    Step: FnMut(&mut S, u32, [Cmd; SEATS]) -> StepOutcome,
+    Commit: FnOnce(S),
 {
     let tape = Tape::decode(bytes)?;
-    let ended_at = tape.replay_checked(apply_frame)?;
+    let ended_at = tape.replay_checked(init_scratch, step_scratch, commit)?;
     Ok((tape, ended_at))
 }

@@ -6,7 +6,7 @@ Standalone Rust codec and deterministic two-seat recording fixtures for Issue #4
 
 - `codec.rs`: Two-stage wire container parser (`ParsedTape::parse`) and authoritative `yard-session-v1` validator/codec (`Tape`, `Order`, `StepOutcome`), plus atomic replay helpers (`decode_and_apply`, `decode_and_replay_checked`).
 - `fixtures.rs`: Host-admissible `seed = 7` two-seat recordings (`two_seat_yard_skirmish`, `all_quiet_match`, `zero_tick_match`, `max_duration_match`, `golden_two_seat_tape`, `golden_two_seat_bytes`) and a separate `invalid` module for quarantined invalid wire fixtures.
-- `lib.rs`: Module root and unit tests covering wire compatibility, structural vs. authoritative separation, 7,200 vs. 7,201 tick bounds, early terminal state handling, and atomic rejection.
+- `lib.rs`: Module root and unit tests covering wire compatibility, structural vs. authoritative separation, 7,200 vs. 7,201 tick bounds, transactional early-terminal/consumer-rejection handling, and atomic rejection.
 
 ## Structural Parsing vs. Authoritative Validation
 
@@ -26,10 +26,14 @@ The codec explicitly separates version-agnostic wire framing from `yard-session-
 Because `session-tape` stays independent of the game engine (`World`), it cannot evaluate fog-of-war discovery (`UnknownSite`) or game-rule termination (`end != 0`) from orders alone:
 
 - Under `yard-session-v1`, a match can end at any `terminal_tick` in `0..=7_200` (early brood victory or starvation, sunset at `7_200`, or an empty `0`-tick snapshot). Once `Session` reaches `end != 0`, it stops committing frames (`Session::advance` and `Session::submit` return `Closed`), and future admitted orders become `Receipt::Canceled`.
-- On the consumer side, `Tape::replay_with` / `decode_and_apply` emit all `0..terminal_tick` frames (with `WAIT` on quiet slots) only after full validation passes.
-- Consumers stepping a live `World` can use `Tape::replay_checked` / `decode_and_replay_checked` and return `StepOutcome::Terminal` when `end != 0`:
-  - Returning `StepOutcome::Terminal` on the final frame (`tick + 1 == terminal_tick`) confirms an exact early terminal tape (`Ok(Some(terminal_tick))`).
-  - Returning `StepOutcome::Terminal` with remaining frames (`tick + 1 < terminal_tick`) halts immediately with `Err(Reject::PostTerminalFrames)`.
+- On the consumer side, `Tape::replay_with` / `decode_and_apply` emit all `0..terminal_tick` frames (with `WAIT` on quiet slots) only after structural and `yard-session-v1` validation passes, without evaluating engine (`World`) rules.
+- When engine-level terminal or command validation is required before mutating live state, consumers use `Tape::replay_checked(init_scratch, step_scratch, commit)` or `decode_and_replay_checked(bytes, init_scratch, step_scratch, commit)`:
+  - `init_scratch(seed)` is called only after structural and `yard-session-v1` validation succeeds; `step_scratch(&mut scratch, tick, cmds)` replays into that disposable scratch state.
+  - Returning `StepOutcome::Terminal` on the final frame (`tick + 1 == terminal_tick`) confirms an exact early terminal tape and calls `commit(scratch)` (`Ok(Some(terminal_tick))`).
+  - Returning `StepOutcome::Continue` on all frames commits `scratch` and returns `Ok(None)`.
+  - Returning `StepOutcome::Terminal` with remaining frames (`tick + 1 < terminal_tick`) halts immediately with `Err(Reject::PostTerminalFrames)`, drops `scratch`, and never calls `commit`.
+  - Returning `StepOutcome::Reject` on any frame (for example `UnknownSite`) halts immediately with `Err(Reject::ConsumerRejected)`, drops `scratch`, and never calls `commit`.
+  - On any decode, validation, early-terminal, or consumer error, `commit` is never called and the live state remains unchanged.
 
 ## Host-Admissible Fixtures (`seed = 7`)
 
