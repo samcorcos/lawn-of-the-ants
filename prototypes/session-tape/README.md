@@ -55,26 +55,57 @@ Checked before allocating `Vec<Frame>`:
 Standalone codec tests (no Yard checkout required):
 
 ```sh
-rustfmt --edition 2024 --check prototypes/session-tape/*.rs
-rustc --edition=2024 --crate-type lib -D warnings prototypes/session-tape/lib.rs -o /tmp/libsession_tape.rlib
-rustc --edition=2024 --test -D warnings prototypes/session-tape/lib.rs -o /tmp/session-tape-test && /tmp/session-tape-test
-rm -f /tmp/libsession_tape.rlib /tmp/session-tape-test
+(
+  set -euo pipefail
+  WORK_DIR="$(mktemp -d)"
+  trap 'rm -rf "$WORK_DIR"' EXIT
+  test -f prototypes/session-tape/lib.rs
+  rustfmt --edition 2024 --check prototypes/session-tape/*.rs
+  rustc --edition=2024 --crate-type lib -D warnings prototypes/session-tape/lib.rs -o "$WORK_DIR/libsession_tape.rlib"
+  rustc --edition=2024 --test -D warnings prototypes/session-tape/lib.rs -o "$WORK_DIR/session-tape-test"
+  "$WORK_DIR/session-tape-test"
+)
 ```
 
 Real two-seat Yard session round-trip integration test (Issue #73; pinned against `master` `bc78ab3` and `#20` `eebf9f8` at a supplied local `YARD_DIR` checkout, e.g. a detached worktree at `eebf9f8`):
 
+The pipeline uses a fresh temporary directory with `set -euo pipefail`, fails immediately if any input file is missing or compilation fails, and verifies via `--list` that both integration test names (`yard_roundtrip::real_two_seat_yard_session_round_trips_through_binary_tape` and `yard_roundtrip::invalid_tapes_and_post_terminal_frames_reject_atomically_without_mutating_world`) are compiled into the binary before running it:
+
 ```sh
 REPO_DIR="$(pwd)"
 YARD_DIR="/path/to/yard-at-eebf9f8"
-rustc --edition=2024 -O --crate-type rlib --crate-name session_tape -D warnings \
-  "$REPO_DIR/prototypes/session-tape/lib.rs" -o /tmp/libsession_tape.rlib
 (
-  cd "$YARD_DIR/prototypes/yard" && \
-  cat session.rs "$REPO_DIR/prototypes/session-tape/yard_roundtrip.rs" | \
-  rustc --edition=2024 -O --test - --extern session_tape=/tmp/libsession_tape.rlib -o /tmp/yard-roundtrip-test
+  set -euo pipefail
+  WORK_DIR="$(mktemp -d)"
+  trap 'rm -rf "$WORK_DIR"' EXIT
+
+  SESSION_RS="$YARD_DIR/prototypes/yard/session.rs"
+  LIB_RS="$REPO_DIR/prototypes/session-tape/lib.rs"
+  ROUNDTRIP_RS="$REPO_DIR/prototypes/session-tape/yard_roundtrip.rs"
+  test -f "$SESSION_RS"
+  test -f "$LIB_RS"
+  test -f "$ROUNDTRIP_RS"
+
+  rustc --edition=2024 -O --crate-type rlib --crate-name session_tape -D warnings \
+    "$LIB_RS" -o "$WORK_DIR/libsession_tape.rlib"
+
+  (
+    cd "$YARD_DIR/prototypes/yard"
+    cat "$SESSION_RS" "$ROUNDTRIP_RS" | \
+      rustc --edition=2024 -O --test - \
+        --extern session_tape="$WORK_DIR/libsession_tape.rlib" \
+        -o "$WORK_DIR/yard-roundtrip-test"
+  )
+
+  TEST_LIST="$("$WORK_DIR/yard-roundtrip-test" --list)"
+  printf '%s\n' "$TEST_LIST"
+  printf '%s\n' "$TEST_LIST" | grep -Fxq \
+    'yard_roundtrip::real_two_seat_yard_session_round_trips_through_binary_tape: test'
+  printf '%s\n' "$TEST_LIST" | grep -Fxq \
+    'yard_roundtrip::invalid_tapes_and_post_terminal_frames_reject_atomically_without_mutating_world: test'
+
+  "$WORK_DIR/yard-roundtrip-test" --test-threads=1
 )
-/tmp/yard-roundtrip-test --test-threads=1
-rm -f /tmp/libsession_tape.rlib /tmp/yard-roundtrip-test
 ```
 
 This tests the local `yard-session-v1` authority against `session_tape` in memory only (no sockets, listeners, external dependencies, or live multiplayer claims; planter commands are deferred).

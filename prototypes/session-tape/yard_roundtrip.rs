@@ -88,7 +88,8 @@ mod yard_roundtrip {
         let mut next_seq: [u32; SEATS] = [1, 1];
         let mut idle_ticks = 0usize;
         let mut tested_rejects = false;
-        let mut tested_reconnect = false;
+        let mut tick15_reconnect_order: Option<YardOrder> = None;
+        let mut verified_post_commit_reconnect = false;
         let mut canceled_future_seq = None;
 
         let mut tick = 0u32;
@@ -163,8 +164,13 @@ mod yard_roundtrip {
                         host.submit(seat, &encode_packet(order)).unwrap();
                         submitted_seqs[side].push(seq);
 
-                        if tick == 15 && side == 0 && !tested_reconnect {
-                            tested_reconnect = true;
+                        if tick == 15 && side == 0 && tick15_reconnect_order.is_none() {
+                            let expected_yard_order = YardOrder {
+                                sequence: seq,
+                                tick,
+                                cmd,
+                            };
+                            tick15_reconnect_order = Some(expected_yard_order);
                             // Duplicate sequence with same or altered payload is rejected.
                             assert_eq!(
                                 host.submit(seat, &encode_packet(order)),
@@ -185,15 +191,10 @@ mod yard_roundtrip {
                             let recon = host.reconnect(seat).unwrap();
                             assert_eq!(recon.view, views[0]);
                             assert_eq!(recon.highest_sequence, Some(seq));
-                            assert_eq!(recon.pending.len(), 1);
-                            assert_eq!(to_codec_order(recon.pending[0]), order);
+                            assert_eq!(recon.pending, vec![expected_yard_order]);
                             assert_eq!(
                                 host.receipt(seat, seq),
-                                Ok(Receipt::Admitted(YardOrder {
-                                    sequence: seq,
-                                    tick,
-                                    cmd,
-                                }))
+                                Ok(Receipt::Admitted(expected_yard_order))
                             );
                         }
                     }
@@ -201,18 +202,20 @@ mod yard_roundtrip {
             }
 
             // Immediately after tick 15 commits (at tick 16), verify reconnect clears pending
-            // while retaining highest_sequence and Receipt::Applied for seat 0.
-            if tick == 16 && tested_reconnect {
+            // while retaining the exact tick-15 highest_sequence and Receipt::Applied order.
+            if tick == 16 {
+                let expected_order = tick15_reconnect_order
+                    .expect("tick 15 must submit a non-WAIT order for seat 0");
+                assert_eq!(expected_order.tick, 15);
+                verified_post_commit_reconnect = true;
                 let recon_after = host.reconnect(&seats[0]).unwrap();
                 assert!(recon_after.pending.is_empty());
-                assert!(recon_after.highest_sequence.is_some());
+                assert_eq!(recon_after.highest_sequence, Some(expected_order.sequence));
                 assert_eq!(recon_after.view, views[0]);
-                if let Some(&first_seq) = submitted_seqs[0].first() {
-                    assert!(matches!(
-                        host.receipt(&seats[0], first_seq),
-                        Ok(Receipt::Applied(_))
-                    ));
-                }
+                assert_eq!(
+                    host.receipt(&seats[0], expected_order.sequence),
+                    Ok(Receipt::Applied(expected_order))
+                );
             }
 
             // If a probe tick is provided (one tick before real termination), admit a legal
@@ -224,19 +227,20 @@ mod yard_roundtrip {
                     tick: tick + 2,
                     cmd: (1800, 1200, 0),
                 };
+                let expected_future = YardOrder {
+                    sequence: future_seq,
+                    tick: tick + 2,
+                    cmd: (1800, 1200, 0),
+                };
                 host.submit(&seats[0], &encode_packet(future_order))
                     .unwrap();
                 assert_eq!(
                     host.receipt(&seats[0], future_seq),
-                    Ok(Receipt::Admitted(YardOrder {
-                        sequence: future_seq,
-                        tick: tick + 2,
-                        cmd: (1800, 1200, 0),
-                    }))
+                    Ok(Receipt::Admitted(expected_future))
                 );
                 let recon = host.reconnect(&seats[0]).unwrap();
                 assert_eq!(recon.highest_sequence, Some(future_seq));
-                assert!(recon.pending.iter().any(|o| o.sequence == future_seq));
+                assert!(recon.pending.contains(&expected_future));
                 canceled_future_seq = Some(future_seq);
             }
 
@@ -254,7 +258,9 @@ mod yard_roundtrip {
         }
 
         let terminal_tick = tick;
-        assert!(tested_rejects && tested_reconnect);
+        assert!(
+            tested_rejects && tick15_reconnect_order.is_some() && verified_post_commit_reconnect
+        );
         assert!(idle_ticks > 0);
 
         // Once terminal, both advance() and submit() must reject with Closed.
