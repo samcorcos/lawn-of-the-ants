@@ -106,6 +106,36 @@ async function check(browser, width) {
     await frame(1);
     assert.equal(await revision(), second, 'Deep link selected wrong revision');
     await layout();
+    const filter = page.locator('#filter');
+    await page.click('#latest');
+    await filter.selectOption('changes');
+    assert(Number(await slider.getAttribute('max')) < last);
+    assert.equal(await page.locator('#metrics').innerText(), latest);
+    await filter.selectOption('visual');
+    const visualLast = Number(await slider.getAttribute('max'));
+    assert(visualLast >= 3 && visualLast < last);
+    await page.locator('.visual').evaluate((el) => el.scrollIntoView());
+    const strip = await page.locator('.timeline').boundingBox();
+    assert(strip.y >= 0 && strip.y < 5 && strip.height < 210);
+    await layout();
+    await page.locator('#art summary').first().click();
+    assert.equal(await page.locator('#art a[href$=".jpg"]:visible').count(), 4);
+    await slider.press('Home');
+    await slider.press('ArrowRight');
+    await frame(1);
+    assert.match(await page.locator('#artNote').innerText(), /Flowerpot/);
+    assert.equal(await page.locator('#art a[href$=".jpg"]:visible').count(), 2);
+    const visualLink = new URL(await page.locator('#permalink').getAttribute('href'));
+    const artRevision = await revision();
+    assert.equal(visualLink.searchParams.get('show'), 'visual');
+    await page.goto(visualLink.href);
+    assert.equal(await filter.inputValue(), 'visual');
+    assert.equal(await revision(), artRevision);
+    await filter.selectOption('all');
+    assert.equal(await revision(), artRevision);
+    await page.click('#latest');
+    await frame(last);
+    await layout();
     assert.deepEqual(errors, []);
     console.log(
       'PASS',

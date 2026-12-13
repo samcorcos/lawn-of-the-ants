@@ -37,7 +37,11 @@
       >
       <section class="timeline" aria-label="Commit history">
         <div class="line">
-          <h2>Commit history</h2>
+          <select id="filter" aria-label="History to replay">
+            <option value="all">All commits</option>
+            <option value="changes">Changes only</option>
+            <option value="visual">Art &amp; graphics</option>
+          </select>
           <span id="when"></span><span id="counter"></span>
         </div>
         <div class="transport">
@@ -113,16 +117,19 @@
         <h2>How estimates work</h2>
         <p>
           Open any row to see its checks and the commits behind them. Each check has equal weight within
-          its row. Percentages include draft work. They estimate coverage of the plan. Time remaining and the
-          release date are unknown. Unassessed quality stays open. The trial count includes recorded grass,
-          backyard, timing, crew, settlement and food layout experiments. Trials reuse maps and include
-          mirrored seats. Human difficulty remains untested.
+          its row. Percentages include draft work. They estimate coverage of the plan. Time remaining and
+          the release date are unknown. Unassessed quality stays open. The trial count includes recorded
+          grass, backyard, timing, crew, settlement and food layout experiments. Trials reuse maps and
+          include mirrored seats. Human difficulty remains untested.
         </p>
         <p>
-          Replay includes master commits and selected prototype revisions in commit order. Taller ticks
-          indicate more changed files. Recent master commits without an assessment use short ticks. Each
-          frame carries prior results forward until new evidence changes them. The live pull request list
-          stays separate from playback. <a id="permalink">Link to this frame ↗</a>
+          Replay includes master commits and selected prototype revisions in commit order. Choose Changes
+          only for updates to checks, totals or assessments. Art &amp; graphics isolates visual changes.
+          Each replay starts with the initial state. Taller ticks indicate more changed files. Dense
+          histories group nearby ticks by the largest change. Recent master commits without an assessment
+          use short ticks. Each frame carries prior results forward until new evidence changes them. The
+          live pull request list stays separate from playback.
+          <a id="permalink">Link to this frame ↗</a>
         </p>
       </section>
     </main>

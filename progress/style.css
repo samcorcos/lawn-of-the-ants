@@ -112,9 +112,14 @@ small,
 }
 .timeline .line {
   border: 0;
-  padding: 16px 0 11px;
+  padding: 10px 0;
 }
-.timeline h2 {
+#filter {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid;
+  padding: 4px 3px;
+  cursor: pointer;
   font: 700 13px var(--mono);
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -222,7 +227,7 @@ button:disabled {
 #metrics {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  border-block: 2px solid;
+  border-bottom: 2px solid;
 }
 .metric {
   padding: 14px 17px;
@@ -457,7 +462,7 @@ footer {
     padding-bottom: 9px;
     gap: 5px;
   }
-  .timeline h2,
+  #filter,
   .line span {
     font-size: 10px;
   }
@@ -549,5 +554,35 @@ footer {
 @media (min-width: 601px) and (max-width: 720px) {
   .summary {
     min-height: 70px;
+  }
+}
+
+.timeline {
+  background: var(--paper);
+  border-bottom: 2px solid;
+}
+@media (min-height: 560px) {
+  html {
+    scroll-padding-top: 196px;
+  }
+  .timeline {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
+}
+@media (max-width: 415px) {
+  #when {
+    font-size: 9px;
+    letter-spacing: 0;
+  }
+  #filter {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+}
+@media (max-width: 355px) {
+  #when {
+    display: none;
   }
 }

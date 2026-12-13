@@ -231,5 +231,21 @@
     "title": "Both planter strategies won in browser tests. The rival still expands too often.",
     "pr": 24,
     "files": 1
+  },
+  {
+    "sha": "0f1d905847c35459edf4d3e013bd4b76dbf8a655",
+    "time": 1797179335,
+    "title": "Standing orders saved clicks but could delay an expedition.",
+    "pr": 20,
+    "files": 10,
+    "games": 768,
+    "graphics": "2D crew test · Keyboard focus and warnings stayed visible at 1280 × 720. The trail list still requires scrolling. Live 3D and the 16.7 ms frame target remain untested."
+  },
+  {
+    "sha": "692301c69ee0ee2dd1432c6496b6ec80bf1e4ce1",
+    "time": 1797179361,
+    "title": "At two-second intervals, one-time and standing orders each won 6 of 96 races.",
+    "pr": 24,
+    "files": 1
   }
 ]

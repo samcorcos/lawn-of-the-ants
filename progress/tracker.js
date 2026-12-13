@@ -245,6 +245,12 @@ const make = (tag, text, cls) => {
 };
 const commit = (sha) => github + '/commit/' + sha;
 const pad = (n) => String(n).padStart(2, '0');
+const concepts = {
+  concept1: 'flowerpot/flowerpot-macro-worker',
+  concept2: 'flowerpot/flowerpot-tactical-rts',
+  concept3: 'grass/grass-macro-contest',
+  concept4: 'grass/grass-tactical-rts',
+};
 const ids = new Set();
 const elements = [];
 for (const [group, list] of Object.entries(rows)) {
@@ -308,11 +314,47 @@ function compile(input) {
   });
 }
 const embedded = JSON.parse($('data').textContent);
-let frames = compile(embedded),
+let allFrames = compile(embedded),
+  frames = allFrames,
   cursor = 0,
   timer = null,
   interacted = false;
-const startAt = new URL(location.href).searchParams.get('at');
+const params = new URL(location.href).searchParams;
+const startAt = params.get('at');
+const filter = $('filter');
+if (['changes', 'visual'].includes(params.get('show'))) filter.value = params.get('show');
+const visualIds = new Set(
+  elements.filter((e) => ['art', 'graphics'].includes(e.group)).flatMap((e) => e.cells.map((c) => c.id)),
+);
+function include(f, i) {
+  if (!i || filter.value === 'all') return true;
+  const prev = allFrames[i - 1];
+  if (prev.art !== f.art || prev.graphics !== f.graphics) return true;
+  if (filter.value === 'changes' && (prev.games !== f.games || prev.missions !== f.missions))
+    return true;
+  const tracked = filter.value === 'visual' ? visualIds : ids;
+  for (const key of tracked) {
+    if (prev.states.get(key)?.pr !== f.states.get(key)?.pr) return true;
+  }
+  return false;
+}
+// Keep the complete ledger for seeking. The ruler alone uses pixel-sized buckets.
+function ticks() {
+  const count = Math.min(frames.length, Math.max(1, Math.floor($('ticks').clientWidth / 5)));
+  const marks = [];
+  for (let i = 0; i < count; i++) {
+    const start = Math.floor((i * frames.length) / count);
+    const end = Math.floor(((i + 1) * frames.length) / count);
+    const t = make('b');
+    t.dataset.start = start;
+    const files = frames.slice(start, end).reduce((n, f) => Math.max(n, f.files || 0), 0);
+    t.style.height = Math.min(32, 7 + Math.sqrt(files) * 4) + 'px';
+    t.classList.toggle('hot', start <= cursor);
+    marks.push(t);
+  }
+  $('ticks').replaceChildren(...marks);
+}
+new ResizeObserver(ticks).observe($('ticks'));
 function metric(name, total, denominator) {
   const tile = make('div', null, 'metric'),
     value = make('strong', total.toLocaleString('en-US'));
@@ -325,6 +367,7 @@ function render(n, write = true) {
   const f = frames[cursor],
     s = f.states;
   $('scrub').value = cursor;
+  $('play').disabled = frames.length < 2;
   $('previous').disabled = cursor === 0;
   $('next').disabled = $('latest').disabled = cursor === frames.length - 1;
   $('revision').textContent = f.sha.slice(0, 7);
@@ -335,7 +378,9 @@ function render(n, write = true) {
   $('when').textContent = new Date(f.time * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
   $('counter').textContent = pad(cursor + 1) + ' / ' + pad(frames.length);
   $('scrub').setAttribute('aria-valuetext', $('counter').textContent + ' · ' + f.title);
-  [...$('ticks').children].forEach((tick, i) => tick.classList.toggle('hot', i <= cursor));
+  [...$('ticks').children].forEach((tick) =>
+    tick.classList.toggle('hot', Number(tick.dataset.start) <= cursor),
+  );
   let phase = 0,
     stages = 0;
   for (const { cells, group, label, summary, count } of elements) {
@@ -354,6 +399,10 @@ function render(n, write = true) {
         source.href = commit(event.sha);
         source.textContent = event.sha.slice(0, 7) + ' ↗';
         source.title = event.title;
+        if (concepts[id]) {
+          source.href = github + '/blob/' + event.sha + '/assets/references/' + concepts[id] + '.jpg';
+          source.textContent = 'View art ↗';
+        }
       } else {
         source.removeAttribute('href');
         source.textContent = '';
@@ -376,6 +425,8 @@ function render(n, write = true) {
   $('artNote').textContent = f.art;
   $('liveNote').textContent = f.graphics;
   const link = new URL(location.href);
+  if (filter.value === 'all') link.searchParams.delete('show');
+  else link.searchParams.set('show', filter.value);
   link.searchParams.set('at', f.sha.slice(0, 7));
   $('permalink').href = link.href;
   if (write && location.protocol !== 'file:') {
@@ -383,18 +434,20 @@ function render(n, write = true) {
     history.replaceState(null, '', link.href);
   }
 }
-function setup(at) {
+function setup(at, write = false) {
+  frames = allFrames.filter(include);
   $('scrub').max = frames.length - 1;
-  $('ticks').replaceChildren(
-    ...frames.map((f) => {
-      const t = make('b');
-      t.style.height = Math.min(32, 7 + Math.sqrt(f.files || 0) * 4) + 'px';
-      return t;
-    }),
-  );
-  const i = at ? frames.findIndex((f) => f.sha.startsWith(at)) : -1;
-  render(i >= 0 ? i : frames.length - 1, false);
+  ticks();
+  const selected = at && allFrames.find((f) => f.sha.startsWith(at));
+  // The preceding assessment was still in effect on an unassessed commit.
+  const index = selected ? frames.findLastIndex((f) => f.time <= selected.time) : frames.length - 1;
+  render(selected && frames.includes(selected) ? frames.indexOf(selected) : index, write);
 }
+filter.onchange = () => {
+  interacted = true;
+  stop();
+  setup(cursor === frames.length - 1 ? null : frames[cursor].sha, true);
+};
 function stop() {
   clearInterval(timer);
   timer = null;
@@ -436,7 +489,7 @@ function tickets(list, caption) {
   $('sync').textContent = caption;
 }
 const snapshot = new Map();
-for (const f of frames) if (f.pr) snapshot.set(f.pr, [f.pr, f.title, 'Draft']);
+for (const f of allFrames) if (f.pr) snapshot.set(f.pr, [f.pr, f.title, 'Draft']);
 tickets(
   [...snapshot.values()].reverse(),
   'Recorded drafts at the last checkpoint. Live GitHub data unavailable.',
@@ -490,7 +543,7 @@ async function refresh() {
   if (extra.length || ledger !== embedded) {
     const selected = interacted ? frames[cursor].sha : startAt;
     const merged = [...ledger, ...extra].sort((a, b) => a.time - b.time);
-    frames = compile(merged);
+    allFrames = compile(merged);
     setup(selected);
   }
 
