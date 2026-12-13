@@ -12,7 +12,7 @@ mod rival;
 
 mod authority {
     use super::engine::{Cmd, WAIT, World};
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
     use std::rc::Rc;
 
     const LEAD: u32 = 6; // 200 ms at 30 Hz. The host alone closes each tick.
@@ -40,6 +40,17 @@ mod authority {
         pub sequence: u32,
         pub tick: u32,
         pub cmd: Cmd,
+    }
+
+    /// Private result for a sequence on the authenticated seat. Compare the
+    /// returned order with the original intent, including tick and payload.
+    /// Applied means the frame ran, even if game rules made the action a no-op.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Receipt {
+        Absent,
+        Admitted(Order),
+        Applied(Order),
+        Canceled(Order),
     }
 
     impl Order {
@@ -104,8 +115,9 @@ mod authority {
         world: World,
         views: [Vec<f32>; 2],
         pending: BTreeMap<u32, Frame>,
-        // At most one accepted ID per seat per tick plus the lead window.
-        accepted: [BTreeSet<u32>; 2],
+        // One entry per admitted seat/tick including at most LEAD future ticks.
+        // Keep the original intent even if the match closes before it runs.
+        accepted: [BTreeMap<u32, Order>; 2],
         tape: Tape,
     }
 
@@ -141,7 +153,22 @@ mod authority {
             Ok(Reconnect {
                 view: self.views[i].clone(),
                 pending: self.pending.values().filter_map(|frame| frame[i]).collect(),
-                highest_sequence: self.accepted[i].last().copied(),
+                highest_sequence: self.accepted[i].keys().next_back().copied(),
+            })
+        }
+
+        pub fn receipt(&self, handle: &Seat, sequence: u32) -> Result<Receipt, Reject> {
+            let i = self.index(handle)?;
+            let Some(&order) = self.accepted[i].get(&sequence) else {
+                return Ok(Receipt::Absent);
+            };
+            // The final frame counts as applied. Only later ticks are canceled.
+            Ok(if (order.tick as usize) < self.tape.frames.len() {
+                Receipt::Applied(order)
+            } else if self.views[i][2] != 0. {
+                Receipt::Canceled(order)
+            } else {
+                Receipt::Admitted(order)
             })
         }
 
@@ -153,7 +180,7 @@ mod authority {
             }
             let order = Order::decode(bytes)?;
             let now = self.tape.frames.len() as u32;
-            if self.accepted[i].contains(&order.sequence) {
+            if self.accepted[i].contains_key(&order.sequence) {
                 return Err(Reject::Duplicate);
             }
             if order.tick < now {
@@ -172,7 +199,7 @@ mod authority {
             if slot.is_some() {
                 return Err(Reject::Occupied);
             }
-            self.accepted[i].insert(order.sequence);
+            self.accepted[i].insert(order.sequence, order);
             *slot = Some(order);
             Ok(())
         }
@@ -207,7 +234,7 @@ mod authority {
 
 #[cfg(test)]
 mod sessions {
-    use super::authority::{Reject::*, Seat, Session};
+    use super::authority::{Order, Receipt, Reject::*, Seat, Session};
     use super::engine::{Cmd, WAIT, World};
     use super::rival;
 
@@ -224,6 +251,38 @@ mod sessions {
         let v = host.reconnect(seat).unwrap().view;
         let i = (0..16).find(|i| v[44 + 16 * i] == 1.).unwrap();
         (v[40 + 16 * i] as i32, v[41 + 16 * i] as i32, i as u32 + 1)
+    }
+
+    #[test]
+    fn receipts_are_seat_local_and_preserve_original_intent() {
+        let (mut host, [left, right]) = Session::new(7);
+        let (_, [outsider, _]) = Session::new(7);
+        let id = u32::MAX;
+        let a = Order {
+            sequence: id,
+            tick: 0,
+            cmd: (100, 100, 0),
+        };
+        let b = Order {
+            sequence: id,
+            tick: 1,
+            cmd: (900, 900, 0),
+        };
+        assert_eq!(host.receipt(&outsider, id), Err(WrongSession));
+        host.submit(&left, &packet(id, a.tick, a.cmd)).unwrap();
+        assert_eq!(host.receipt(&right, id), Ok(Receipt::Absent));
+        host.submit(&right, &packet(id, b.tick, b.cmd)).unwrap();
+        assert_eq!(
+            host.submit(&left, &packet(id, b.tick, b.cmd)),
+            Err(Duplicate)
+        );
+        assert_eq!(host.receipt(&left, id), Ok(Receipt::Admitted(a)));
+        assert_eq!(host.receipt(&right, id), Ok(Receipt::Admitted(b)));
+        host.advance().unwrap();
+        assert_eq!(host.receipt(&left, id), Ok(Receipt::Applied(a)));
+        assert_eq!(host.receipt(&right, id), Ok(Receipt::Admitted(b)));
+        host.advance().unwrap();
+        assert_eq!(host.receipt(&right, id), Ok(Receipt::Applied(b)));
     }
 
     #[test]

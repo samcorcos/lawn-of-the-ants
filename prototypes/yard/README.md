@@ -90,3 +90,9 @@ When the [offline campaign](https://github.com/samcorcos/lawn-of-the-ants/issues
 ## Provenance
 
 The original field backdrop `habitat.png` was generated for the grass experiment using OpenAI ImageGen. Canvas recomposes it into the larger field at runtime with procedural landmarks, worker motion, fog and labels. Web Audio synthesizes the sounds. There is no third-party game media. See [code terms](../../LICENSE) and [art terms](../../LICENSE-ART). This 2D prototype is a test of discovery, camera control and rival pressure. The production 3D quality check remains open.
+
+## Follow a worker and check a race
+
+Following the scout leaves room for its marker at the boundary. Dark space beyond the yard ignores orders. The [camera check](follow_check.md) compares the same winning delivery with and without camera movement.
+
+[Compare a local campaign replay](replay_case.md) against a home-only rival without sharing the recording. For local multiplayer tests the [delivery study](transport.md) covers late and lost orders. A returning player can check a particular order with a seat receipt while the session is in memory. Live networking remains open.
