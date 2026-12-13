@@ -1,5 +1,7 @@
 # When is it worth taking the lead?
 
+**Design status.** [Independent review](https://github.com/samcorcos/lawn-of-the-ants/issues/65#issuecomment-7677543764) requested a simpler control. The [revised comparison](https://github.com/samcorcos/lawn-of-the-ants/issues/65#issuecomment-7677624532) tests staffing and a waypoint before escort. After [budget and timing corrections](https://github.com/samcorcos/lawn-of-the-ants/issues/65#issuecomment-7677800424), [the independent design verdict](https://github.com/samcorcos/lawn-of-the-ants/issues/65#issuecomment-7677822189) approved an isolated experiment only. The original experiment below records the hypothesis. Do not implement it as written.
+
 **The missing moment is changing your mind halfway there.** You left home to bring back food. At the bend you see red workers already carrying it away. Can you do something useful with the ants beside you, right here? Can you see the result on your next trip past this spot?
 
 I sampled [GamerZakhXL’s SimAnt playthrough](https://www.youtube.com/watch?v=MQTze0CF6kg) across its 89 minutes, using the automatic captions to find changes of plan and revisiting sequences at several points. This is a study of one player's decisions. The timestamps link to the relevant sequences. The interpretations below are hypotheses for Lawn of the Ants. Nothing here establishes a general preference, the reference game's internal rules or a biological fact.
