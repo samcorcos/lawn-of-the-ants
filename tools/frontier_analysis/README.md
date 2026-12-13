@@ -34,7 +34,11 @@ split,map,d,rival,seat,mirror,variant,score2,freeze
   - **Scout-only diagnostics (reported separately):** `live - no_scout` and `no_scout - blind`.
   - **Blocking-deletion diagnostics (reported separately):** `open_live - open_blind` and `contest_reduction = (live - blind) - (open_live - open_blind)`.
   - **Slices:** Reported for `aggregate`, `per_spacing` (`360`, `560`, `760`), and `per_rival`.
-- **Production gate:** `production_pass` requires at least `32` tuning maps and `128` test maps per spacing (with disjoint splits and complete pairing) **in addition** to passing the statistical gates. Small fixtures never return a production pass.
+- **Production gate:** `production_pass` evaluates **primary statistical gates only** (`live - blind`, `live - fixed`, and `live` ordinary freeze) and requires:
+  - Exact sample sizes (`32` tuning maps and `128` test maps per spacing, disjoint and completely paired),
+  - Exact declared production rivals (`mobile`, `parked`, overridable via `--expected-rivals` for explicit non-default suites), and
+  - The predeclared bootstrap protocol (`B = 10,000`, `seed = 82026121301`).
+  Exploratory `--bootstrap-samples` / `--seed` overrides and small generic fixtures remain supported for diagnostics, while a 1-draw interval (`B = 1`) cannot pass any CI gate and non-predeclared settings never return `production_pass = True`. Demonstrating an actual decision reversal, scout contribution, and blocking value remains with `#81`.
 
 ## Usage
 
@@ -46,8 +50,9 @@ python3 -m tools.frontier_analysis.analyze tools/frontier_analysis/fixture.csv -
 ```
 
 Optional strict flags:
-- `--strict-gates`: exit `1` if `statistical_gates_passed` is false.
-- `--strict-production`: exit `1` if `production_pass` is false.
+- `--expected-rivals`: comma-separated declared production rivals (default `mobile,parked`).
+- `--strict-gates`: exit `1` if primary statistical gates fail.
+- `--strict-production`: exit `1` unless `production_pass` is true.
 
 ## Hand-Calculated Expectations for `fixture.csv`
 
@@ -60,7 +65,7 @@ Optional strict flags:
   - `live - no_scout = +37.50 pp` (`no_scout - blind = +25.00 pp`)
   - `open_live - open_blind = +6.25 pp`, `contest_reduction = +56.25 pp`
 - `test` freeze counts (`live`): `1/96 = 1.0417%` ordinary (`mirror = 0`, passes `<= 10%`); `1/96` reflected (`mirror = 1`, informational).
-- Verdicts: `statistical_gates_passed = True`, `production_sample_ok = False`, `production_pass = False`.
+- Verdicts: `statistical_gates_passed = True` (primary statistical gates only), `production_sample_ok = False` (`4 != 32` tune, `8 != 128` test), `production_rivals_ok = False`, `production_bootstrap_ok = True`, `production_pass = False`.
 
 ## Running Tests
 

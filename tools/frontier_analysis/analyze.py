@@ -44,8 +44,9 @@ VARIANTS = (
     "open_blind",
 )
 
-MIN_TUNE_MAPS = 32
-MIN_TEST_MAPS = 128
+PRODUCTION_TUNE_MAPS = 32
+PRODUCTION_TEST_MAPS = 128
+DEFAULT_PRODUCTION_RIVALS = ("mobile", "parked")
 THRESHOLD_PP = 5
 MAX_FREEZE_PCT = 10
 DEFAULT_BOOTSTRAP_SAMPLES = 10_000
@@ -371,7 +372,7 @@ def _summarize_delta(
         ci_high = delta_pp
         min_lomo = delta_pp
         max_drop = 0.0
-        ci_low_positive = total_sum > 0
+        ci_low_positive = bootstrap_samples >= 2 and total_sum > 0
     else:
         rng = SplitMix64(rng_seed)
         boot_sums = [0] * bootstrap_samples
@@ -386,18 +387,23 @@ def _summarize_delta(
         ci_low = _percentile(boot_pps, 25, 1000)
         ci_high = _percentile(boot_pps, 975, 1000)
 
-        # Exact strict > 0 check via linear interpolation on exact integer boot_sums.
-        pos = Fraction(25 * (bootstrap_samples - 1), 1000)
-        lo_i = math.floor(pos)
-        hi_i = math.ceil(pos)
-        if lo_i == hi_i:
-            ci_low_positive = boot_sums[lo_i] > 0
+        if bootstrap_samples < 2:
+            # A single bootstrap draw produces a degenerate point (ci_low == ci_high),
+            # not a 95% confidence interval, so it cannot satisfy CI_low > 0.
+            ci_low_positive = False
         else:
-            frac = pos - lo_i
-            exact_lo_sum = Fraction(boot_sums[lo_i]) + frac * (
-                boot_sums[hi_i] - boot_sums[lo_i]
-            )
-            ci_low_positive = exact_lo_sum > 0
+            # Exact strict > 0 check via linear interpolation on exact integer boot_sums.
+            pos = Fraction(25 * (bootstrap_samples - 1), 1000)
+            lo_i = math.floor(pos)
+            hi_i = math.ceil(pos)
+            if lo_i == hi_i:
+                ci_low_positive = boot_sums[lo_i] > 0
+            else:
+                frac = pos - lo_i
+                exact_lo_sum = Fraction(boot_sums[lo_i]) + frac * (
+                    boot_sums[hi_i] - boot_sums[lo_i]
+                )
+                ci_low_positive = exact_lo_sum > 0
 
         lomo_denom = (m_count - 1) * rows_per_map
         lomo_vals = [
@@ -547,14 +553,28 @@ def _variant_mean_pct(
     return float(Fraction(total * 50, count))
 
 
+def _normalize_expected_rivals(expected_rivals: Sequence[str] | None) -> list[str]:
+    if expected_rivals is None:
+        return []
+    cleaned = []
+    for raw in expected_rivals:
+        slug = raw.strip()
+        if not slug or not _SLUG_RE.match(slug):
+            raise ValidationError(f"Invalid declared rival slug {raw!r}")
+        cleaned.append(slug)
+    return sorted(set(cleaned))
+
+
 def analyze_rows(
     rows: Sequence[Row],
     bootstrap_samples: int = DEFAULT_BOOTSTRAP_SAMPLES,
     bootstrap_seed: int = DEFAULT_BOOTSTRAP_SEED,
+    expected_rivals: Sequence[str] | None = DEFAULT_PRODUCTION_RIVALS,
 ) -> dict[str, object]:
     if bootstrap_samples <= 0:
         raise ValueError("bootstrap_samples must be positive")
 
+    declared_rivals = _normalize_expected_rivals(expected_rivals)
     tune_table, test_table, tune_maps, test_maps, rivals = load_and_validate(rows)
 
     aggregate = _evaluate_slice(
@@ -599,9 +619,19 @@ def analyze_rows(
         and aggregate.live_ordinary_freeze.meets_10pct
     )
     production_sample_ok = (
-        len(tune_maps) >= MIN_TUNE_MAPS and len(test_maps) >= MIN_TEST_MAPS
+        len(tune_maps) == PRODUCTION_TUNE_MAPS and len(test_maps) == PRODUCTION_TEST_MAPS
     )
-    production_pass = production_sample_ok and statistical_gates_passed
+    production_rivals_ok = bool(declared_rivals) and rivals == declared_rivals
+    production_bootstrap_ok = (
+        bootstrap_samples == DEFAULT_BOOTSTRAP_SAMPLES
+        and bootstrap_seed == DEFAULT_BOOTSTRAP_SEED
+    )
+    production_pass = (
+        statistical_gates_passed
+        and production_sample_ok
+        and production_rivals_ok
+        and production_bootstrap_ok
+    )
 
     tune_summary = {
         "map_count": len(tune_maps),
@@ -622,8 +652,11 @@ def analyze_rows(
         "bootstrap_samples": bootstrap_samples,
         "bootstrap_seed": bootstrap_seed,
         "thresholds": {
-            "min_tune_maps": MIN_TUNE_MAPS,
-            "min_test_maps": MIN_TEST_MAPS,
+            "exact_tune_maps": PRODUCTION_TUNE_MAPS,
+            "exact_test_maps": PRODUCTION_TEST_MAPS,
+            "declared_production_rivals": declared_rivals,
+            "required_bootstrap_samples": DEFAULT_BOOTSTRAP_SAMPLES,
+            "required_bootstrap_seed": DEFAULT_BOOTSTRAP_SEED,
             "min_delta_pp": THRESHOLD_PP,
             "require_ci_low_gt_zero": True,
             "max_live_ordinary_freeze_pct": MAX_FREEZE_PCT,
@@ -636,10 +669,14 @@ def analyze_rows(
         "verdict": {
             "statistical_gates_passed": statistical_gates_passed,
             "production_sample_ok": production_sample_ok,
+            "production_rivals_ok": production_rivals_ok,
+            "production_bootstrap_ok": production_bootstrap_ok,
             "production_pass": production_pass,
             "note": (
-                "Synthetic or small fixtures test analysis mechanics only; "
-                "not evidence of gameplay balance or human fun."
+                "Verdict evaluates primary statistical gates only (live - blind, "
+                "live - fixed, and live ordinary freeze); demonstrating an actual "
+                "decision reversal, scout contribution, and blocking value remains "
+                "with #81. Synthetic or small fixtures test analysis mechanics only."
             ),
         },
     }
@@ -649,6 +686,7 @@ def analyze_csv_file(
     path: str | Path,
     bootstrap_samples: int = DEFAULT_BOOTSTRAP_SAMPLES,
     bootstrap_seed: int = DEFAULT_BOOTSTRAP_SEED,
+    expected_rivals: Sequence[str] | None = DEFAULT_PRODUCTION_RIVALS,
 ) -> dict[str, object]:
     with Path(path).open("r", encoding="utf-8", newline="") as handle:
         rows = parse_csv_lines(handle)
@@ -656,6 +694,7 @@ def analyze_csv_file(
         rows,
         bootstrap_samples=bootstrap_samples,
         bootstrap_seed=bootstrap_seed,
+        expected_rivals=expected_rivals,
     )
 
 
@@ -677,10 +716,11 @@ def format_report(report: dict[str, object]) -> str:
     open_diag = agg["blocking_deletion_diagnostics"]
     verdict = report["verdict"]
 
+    thresholds = report["thresholds"]
     lines = [
         f"Frontier Paired Analysis ({report['schema']})",
-        f"Tune maps: {tune['map_count']} (min {MIN_TUNE_MAPS}) | "
-        f"Test maps: {test['map_count']} (min {MIN_TEST_MAPS}) | "
+        f"Tune maps: {tune['map_count']} (exact {PRODUCTION_TUNE_MAPS}) | "
+        f"Test maps: {test['map_count']} (exact {PRODUCTION_TEST_MAPS}) | "
         f"Spacings: {test['spacings']} | Rivals: {test['rivals']}",
         f"Bootstrap: B={report['bootstrap_samples']} map-cluster resamples (seed={report['bootstrap_seed']})",
         "",
@@ -740,8 +780,14 @@ def format_report(report: dict[str, object]) -> str:
     lines.extend(
         [
             "",
-            f"Statistical gates: {'PASS' if verdict['statistical_gates_passed'] else 'FAIL'}",
-            f"Production sample requirement (32 tune / 128 test): {'PASS' if verdict['production_sample_ok'] else 'FAIL'}",
+            f"Primary statistical gates (live - blind, live - fixed, freeze): "
+            f"{'PASS' if verdict['statistical_gates_passed'] else 'FAIL'}",
+            f"Production sample requirement (exact 32 tune / 128 test): "
+            f"{'PASS' if verdict['production_sample_ok'] else 'FAIL'}",
+            f"Production declared rivals ({thresholds['declared_production_rivals']}): "
+            f"{'PASS' if verdict['production_rivals_ok'] else 'FAIL'}",
+            f"Production bootstrap protocol (B={DEFAULT_BOOTSTRAP_SAMPLES}, seed={DEFAULT_BOOTSTRAP_SEED}): "
+            f"{'PASS' if verdict['production_bootstrap_ok'] else 'FAIL'}",
             f"Production pass: {'PASS' if verdict['production_pass'] else 'FAIL'}",
             f"Note: {verdict['note']}",
         ]
@@ -772,9 +818,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Deterministic SplitMix64 seed",
     )
     parser.add_argument(
+        "--expected-rivals",
+        type=str,
+        default=",".join(DEFAULT_PRODUCTION_RIVALS),
+        help=(
+            "Comma-separated declared production rival slugs "
+            f"(default {','.join(DEFAULT_PRODUCTION_RIVALS)})"
+        ),
+    )
+    parser.add_argument(
         "--strict-gates",
         action="store_true",
-        help="Exit 1 if statistical gates fail",
+        help="Exit 1 if primary statistical gates fail",
     )
     parser.add_argument(
         "--strict-production",
@@ -784,10 +839,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        expected_rivals = [part.strip() for part in args.expected_rivals.split(",")]
+        if not expected_rivals or any(not r for r in expected_rivals):
+            raise ValidationError("--expected-rivals must contain non-empty rival slugs")
         report = analyze_csv_file(
             args.csv_path,
             bootstrap_samples=args.bootstrap_samples,
             bootstrap_seed=args.seed,
+            expected_rivals=expected_rivals,
         )
     except (OSError, ValidationError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

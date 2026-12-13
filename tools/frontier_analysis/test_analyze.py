@@ -9,6 +9,9 @@ import sys
 import unittest
 
 from tools.frontier_analysis.analyze import (
+    DEFAULT_BOOTSTRAP_SAMPLES,
+    DEFAULT_BOOTSTRAP_SEED,
+    DEFAULT_PRODUCTION_RIVALS,
     MIRRORS,
     SEATS,
     SPACINGS,
@@ -17,6 +20,7 @@ from tools.frontier_analysis.analyze import (
     ValidationError,
     analyze_csv_file,
     analyze_rows,
+    main as cli_main,
     parse_csv_lines,
 )
 
@@ -291,36 +295,131 @@ class FrontierAnalysisTests(unittest.TestCase):
         self.assertEqual(g1["ci_low_pp"], g2["ci_low_pp"])
         self.assertEqual(g1["ci_high_pp"], g2["ci_high_pp"])
 
-    def test_production_sample_thresholds(self) -> None:
+    def test_production_sample_rivals_and_bootstrap_protocol(self) -> None:
         def win_all(m, d, rival, seat, mirror, v):
             return 2 if v == "live" else 0
 
         # 31 tune + 128 test -> NOT production pass
         r_31_128 = analyze_rows(
-            make_balanced_rows(range(1, 32), range(1001, 1129), test_score_fn=win_all),
+            make_balanced_rows(
+                range(1, 32),
+                range(1001, 1129),
+                rivals=DEFAULT_PRODUCTION_RIVALS,
+                test_score_fn=win_all,
+            ),
             bootstrap_samples=500,
         )
         self.assertTrue(r_31_128["verdict"]["statistical_gates_passed"])
         self.assertFalse(r_31_128["verdict"]["production_sample_ok"])
         self.assertFalse(r_31_128["verdict"]["production_pass"])
 
+        # 33 tune + 128 test (extra tuning map) -> NOT production pass
+        r_33_128 = analyze_rows(
+            make_balanced_rows(
+                range(1, 34),
+                range(1001, 1129),
+                rivals=DEFAULT_PRODUCTION_RIVALS,
+                test_score_fn=win_all,
+            ),
+            bootstrap_samples=200,
+        )
+        self.assertTrue(r_33_128["verdict"]["statistical_gates_passed"])
+        self.assertFalse(r_33_128["verdict"]["production_sample_ok"])
+        self.assertFalse(r_33_128["verdict"]["production_pass"])
+
         # 32 tune + 127 test -> NOT production pass
         r_32_127 = analyze_rows(
-            make_balanced_rows(range(1, 33), range(1001, 1128), test_score_fn=win_all),
-            bootstrap_samples=500,
+            make_balanced_rows(
+                range(1, 33),
+                range(1001, 1128),
+                rivals=DEFAULT_PRODUCTION_RIVALS,
+                test_score_fn=win_all,
+            ),
+            bootstrap_samples=200,
         )
         self.assertTrue(r_32_127["verdict"]["statistical_gates_passed"])
         self.assertFalse(r_32_127["verdict"]["production_sample_ok"])
         self.assertFalse(r_32_127["verdict"]["production_pass"])
 
-        # 32 tune + 128 test -> production pass
-        r_32_128 = analyze_rows(
-            make_balanced_rows(range(1, 33), range(1001, 1129), test_score_fn=win_all),
-            bootstrap_samples=500,
+        # 32 tune + 129 test (extra test map) -> NOT production pass
+        r_32_129 = analyze_rows(
+            make_balanced_rows(
+                range(1, 33),
+                range(1001, 1130),
+                rivals=DEFAULT_PRODUCTION_RIVALS,
+                test_score_fn=win_all,
+            ),
+            bootstrap_samples=200,
         )
-        self.assertTrue(r_32_128["verdict"]["statistical_gates_passed"])
-        self.assertTrue(r_32_128["verdict"]["production_sample_ok"])
-        self.assertTrue(r_32_128["verdict"]["production_pass"])
+        self.assertTrue(r_32_129["verdict"]["statistical_gates_passed"])
+        self.assertFalse(r_32_129["verdict"]["production_sample_ok"])
+        self.assertFalse(r_32_129["verdict"]["production_pass"])
+
+        # Dropping one whole rival ("parked") from both tune and test -> NOT production pass
+        r_missing_rival = analyze_rows(
+            make_balanced_rows(
+                range(1, 33),
+                range(1001, 1129),
+                rivals=("mobile",),
+                test_score_fn=win_all,
+            ),
+            bootstrap_samples=200,
+        )
+        self.assertTrue(r_missing_rival["verdict"]["statistical_gates_passed"])
+        self.assertTrue(r_missing_rival["verdict"]["production_sample_ok"])
+        self.assertFalse(r_missing_rival["verdict"]["production_rivals_ok"])
+        self.assertFalse(r_missing_rival["verdict"]["production_pass"])
+
+        full_rows = make_balanced_rows(
+            range(1, 33),
+            range(1001, 1129),
+            rivals=DEFAULT_PRODUCTION_RIVALS,
+            test_score_fn=win_all,
+        )
+
+        # Exploratory bootstrap overrides work for diagnostics, but cannot pass production
+        r_exploratory_samples = analyze_rows(full_rows, bootstrap_samples=200)
+        self.assertTrue(r_exploratory_samples["verdict"]["statistical_gates_passed"])
+        self.assertFalse(r_exploratory_samples["verdict"]["production_bootstrap_ok"])
+        self.assertFalse(r_exploratory_samples["verdict"]["production_pass"])
+
+        r_exploratory_seed = analyze_rows(
+            full_rows,
+            bootstrap_samples=200,
+            bootstrap_seed=42,
+        )
+        self.assertTrue(r_exploratory_seed["verdict"]["statistical_gates_passed"])
+        self.assertFalse(r_exploratory_seed["verdict"]["production_bootstrap_ok"])
+        self.assertFalse(r_exploratory_seed["verdict"]["production_pass"])
+
+        # One-draw bootstrap interval can never pass statistical or production gates
+        r_one_draw = analyze_rows(full_rows, bootstrap_samples=1)
+        self.assertFalse(r_one_draw["verdict"]["statistical_gates_passed"])
+        self.assertFalse(r_one_draw["verdict"]["production_bootstrap_ok"])
+        self.assertFalse(r_one_draw["verdict"]["production_pass"])
+
+        # Exact 32 tune + 128 test + declared rivals + predeclared B=10000 & seed -> production pass
+        r_prod = analyze_rows(full_rows)
+        self.assertTrue(r_prod["verdict"]["statistical_gates_passed"])
+        self.assertTrue(r_prod["verdict"]["production_sample_ok"])
+        self.assertTrue(r_prod["verdict"]["production_rivals_ok"])
+        self.assertTrue(r_prod["verdict"]["production_bootstrap_ok"])
+        self.assertTrue(r_prod["verdict"]["production_pass"])
+
+        # CLI --bootstrap-samples 1 --strict-production on full 32/128 CSV must exit 1
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path = Path(tmp) / "prod.csv"
+            lines = ["split,map,d,rival,seat,mirror,variant,score2,freeze\n"]
+            lines.extend(
+                f"{r.split},{r.map_id},{r.d},{r.rival},{r.seat},{r.mirror},{r.variant},{r.score2},{r.freeze}\n"
+                for r in full_rows
+            )
+            csv_path.write_text("".join(lines), encoding="utf-8")
+            self.assertEqual(
+                cli_main([str(csv_path), "--bootstrap-samples", "1", "--strict-production"]),
+                1,
+            )
 
     def test_validation_rejects_missing_duplicate_leaking_unmatched(self) -> None:
         base_rows = make_balanced_rows([1, 2], [101, 102], rivals=("r1", "r2"))
