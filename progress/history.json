@@ -466,5 +466,44 @@
     "title": "Track the scouting evidence and the failed food queue proposal.",
     "pr": 24,
     "files": 1
+  },
+  {
+    "sha": "fd4c6727af176f39785fd946da2382929a662752",
+    "time": 1797192734,
+    "title": "Take over before settlement on two yards with opposite outcomes.",
+    "pr": 20,
+    "files": 12,
+    "games": 16128
+  },
+  {
+    "sha": "7b431f31c2c09f6a51a3ed9d942dfcd46a325bcd",
+    "time": 1797193684,
+    "title": "Track red carriers and redirect several food trails at once.",
+    "pr": 20,
+    "files": 22,
+    "games": 6245,
+    "graphics": "A Yard camera pan skipped seven of ten worker clears and copies on empty ground. The return view matched. Crowded areas still need frame timing."
+  },
+  {
+    "sha": "2b9f0c95ece6f1c92b2d89f1a8ae100ad67856d9",
+    "time": 1797193808,
+    "title": "Open four paused decisions from the title and return to the saved mission.",
+    "pr": 26,
+    "files": 5
+  },
+  {
+    "sha": "5fbe0640497e7fa4b6bf90480060458f5941cf01",
+    "time": 1797193901,
+    "title": "Check the two worker studies against scanned heads.",
+    "pr": 30,
+    "files": 4,
+    "art": "Across the eyes both models widen by about 7% compared with the cheeks. The two scanned workers measure about 0% and 12%. Check more specimens before revising the eyes and hips."
+  },
+  {
+    "sha": "b3193baac6ce5ef4cef5d4727a66c2cbab3a027e",
+    "time": 1797193953,
+    "title": "Record the cost of scouting, group controls and missing defense.",
+    "pr": 24,
+    "files": 1
   }
 ]
