@@ -3,6 +3,8 @@ on:
   push:
     branches: [main, master]
   pull_request:
+    # A completed CI run refreshes the trusted reviewer after PR metadata changes.
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled, ready_for_review, converted_to_draft]
     branches: [main, master]
 permissions:
   contents: read
