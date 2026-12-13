@@ -65,5 +65,10 @@ if swarm is not None:
     (out / "yard-tactical.html").write_text(tactical)
     print(out / "yard-tactical.html")
 path_orders = (root / "waypoints.js").read_text()
-(out / "skirmish.html").write_text(source.replace("/*GAME*/", "\n;\n".join([controls, path_orders, code])))
+decisions = (root / "decisions.js").read_text()
+game = source.replace("/*GAME*/", "\n;\n".join([controls, path_orders, decisions, code]))
+(out / "skirmish.html").write_text(game)
 print(out / "skirmish.html")
+for i in (1, 2):
+    page = game.replace(' data-skirmish>', f' data-skirmish data-decision="{i}">', 1)
+    (out / f"decision-{i}.html").write_text(page)

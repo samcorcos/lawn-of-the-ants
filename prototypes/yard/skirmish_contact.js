@@ -99,9 +99,23 @@ function drawSighting(g, report, cam) {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   const half = Math.ceil(g.measureText(label).width / 2) + 9;
-  const offset = Math.max(half - (x - cam.x) * cam.z, Math.min(0, (cam.x + cam.w - x) * cam.z - half));
-  const above = (y - cam.y) * cam.z >= radius + 32;
-  const top = above ? -radius - 30 : radius + 4;
+  const middle = Math.max(half - (x - cam.x) * cam.z, Math.min(0, (cam.x + cam.w - x) * cam.z - half));
+  // Food badges, nests and planter reports are already on the canvas.
+  // In a crowd, keep the brackets and let the HUD carry the text.
+  const side = radius + half + 5;
+  const position = [[middle, -radius - 30], [middle, radius + 4], [side, -13], [-side, -13]]
+    .find(([dx, dy]) => {
+      const u = x + dx / cam.z, v = y + (dy + 13) / cam.z;
+      const hw = half / cam.z, hh = 13 / cam.z;
+      return u - hw >= cam.x && u + hw <= cam.x + cam.w &&
+        v - hh >= cam.y && v + hh <= cam.y + cam.h &&
+        !yardMarkers.occupied(u, v, hw + 3 / cam.z, hh + 3 / cam.z);
+    });
+  if (!position) {
+    g.restore();
+    return;
+  }
+  const [offset, top] = position;
   g.fillStyle = '#2c1b16ef';
   g.beginPath();
   g.roundRect(offset - half, top, 2 * half, 26, 6);

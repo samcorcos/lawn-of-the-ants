@@ -21,6 +21,14 @@ python3 build.py --swarm ../../crates/grass/tactical/swarm.js
 
 Both builds write the same file. With the [campaign build](https://github.com/samcorcos/lawn-of-the-ants/pull/26) the same race opens directly from **Backyard skirmish**. Press **M** for the live map and **Menu → Back to campaign** to leave without overwriting a mission. The default uses Canvas. The optional build draws live WebGL 2 workers over a 2D field and falls back to Canvas if necessary. Append `?canvas=1` to compare. Terrain, shadows and footing do not simulate a fully 3D world.
 
+## Take over a race
+
+Choose **New yard** (or **Menu** inside the campaign) and select a practice start at 0:18 or 0:28. You can also open `target/decision-1.html` or `target/decision-2.html`, or append `?decision=1` or `?decision=2` to the standalone skirmish URL.
+
+Both races pause with the south planter available. Look at the pantry, the distance to food and the age of each sighting. Is a shorter route worth sending three workers, ten sugar and four protein? Use **Found here** or give another order, then **Space**. You control the rest of the race. **Retry** returns to the decision. These runs leave the win count and campaign untouched.
+
+The openings replay ordinary inputs under fog. There are no later orders or prescribed solutions. Run `node decision.test-browser.cjs` after building to check the handover and retries against a separate copy of the simulation. Read the [paired study and outcomes](found_choice.md) after playing.
+
 ## Play a first race
 
 1. **Find sugar.** Click clover to lead a run. The first delivery calls up to two workers. To keep exploring instead, right-click food, Shift-click or use **+** to assign one worker. If everyone is busy this can pull one from the largest other crew. **−** recalls one.

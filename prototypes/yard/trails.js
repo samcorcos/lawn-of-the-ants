@@ -280,8 +280,18 @@ const yardMarkers = (() => {
         y = s[index + 1];
       if (x < 0 || y < 0 || !inside(x, y)) continue;
       const color = index === 27 ? mint : coral;
+      const cx = centerX(x, 92);
+      let cy = above(y);
+      if (s[552]) {
+        // Keep nest badges off the clickable food counts, even at whole-yard zoom.
+        const free = [cy, 2 * y - cy].find(v =>
+          v >= cam.y + 18 * k && v <= cam.y + cam.h - 18 * k && !occupied(cx, v, 48 * k, 18 * k));
+        if (free === undefined) continue;
+        cy = free;
+        overlays.push([cx, cy, 46 * k, 17 * k]);
+      }
       c.save();
-      c.translate(centerX(x, 92), above(y));
+      c.translate(cx, cy);
       c.scale(k, k);
       pill(c, 92, 33, color, false);
       c.strokeStyle = color;
@@ -322,7 +332,7 @@ const yardMarkers = (() => {
       overlays.some(([u, v, w, h]) => Math.abs(x - u) < hw + w && Math.abs(y - v) < hh + h)
     );
   }
-  return { routes, labels, hit, occupied, returnNest };
+  return { routes, labels, hit, occupied, reserve: (...box) => overlays.push(box), returnNest };
 })();
 function drawRoutes(ctx, s, t, cam) {
   yardMarkers.routes(ctx, s, t, cam);

@@ -215,7 +215,17 @@ const yardMotion = LawnMotion.createMotionPreference();
       event.preventDefault();
       start(Number($('yardNumber').value) - 1);
     };
-    $('copy').append(form);
+    const starts = document.createElement('div');
+    starts.id = 'decisionStarts';
+    starts.textContent = 'Practice · Start before the expedition';
+    drills.forEach((scene, index) => {
+      const button = document.createElement('button');
+      button.id = 'drill' + (index + 1);
+      button.textContent = (index + 1) + ' · ' + fmt(scene.at / 30);
+      button.onclick = () => start(scene.yard - 1, scene);
+      starts.append(button);
+    });
+    $('copy').append(form, starts);
   }
   function close() {
     last = performance.now();
@@ -257,17 +267,34 @@ const yardMotion = LawnMotion.createMotionPreference();
     log('Your first order starts both colonies.');
     update();
   }
-  function start(n) {
+  let drill = null;
+  function start(n, scene = null) {
+    drill = scene;
     reset(n);
     close();
     running = true;
     if (run) return;
-    if (tactics) {
+    if (drill) {
+      // Reconstruct discovery order and last sightings from each legal view.
+      // Skip playback sounds, notifications and UI work until takeover.
+      const seen = new Set();
+      playOpening(drill, wasm, () => {
+        s = read();
+        if (tactics.observe(s) && firstContact === null) firstContact = s[0];
+        for (const i of sites.keys()) if (s[sites[i] + 4]) seen.add(i);
+      });
+      discover([...seen]);
+      waiting = false;
+      paused = true;
+      center(1800, 1200, levels[0]);
+      log('Practice · Found a second nest or keep the crew at home?');
+      update();
+    } else if (tactics) {
       following = true;
       followWorker();
     }
     soundscape.start();
-    soundscape.pause(false);
+    soundscape.pause(paused);
     soundscape.cue('mark');
   }
   // Only the Rust input stream advances the world. Pending commands and the
@@ -510,7 +537,7 @@ const yardMotion = LawnMotion.createMotionPreference();
     if (run) return run.finish(rawSnapshot());
     if (match) match.closeMap();
     const won = s[2] === 1;
-    if (won) {
+    if (won && !drill) {
       highest++;
       try {
         localStorage.setItem(victoryKey, String(highest));
@@ -580,7 +607,7 @@ const yardMotion = LawnMotion.createMotionPreference();
             : hint) +
         '</p>',
       [
-        ['Replay this yard', () => start(seed)],
+        [drill ? 'Retry decision' : 'Replay this yard', () => start(seed, drill)],
         newYard('New yard →'),
         ...backToCampaign,
       ],
@@ -979,7 +1006,10 @@ const yardMotion = LawnMotion.createMotionPreference();
                 : s[301] === 2
                   ? 'Scout returning · Click to queue its next trip'
                   : 'Explore new ground or contest the red trails';
-    if (paused) hint = 'Paused · Give orders, then press Space';
+    if (paused) hint = drill && s[30] === drill.at && !orders.length
+      ? 'Settle south or keep gathering? · Space to resume'
+      : 'Paused · Give orders, then press Space';
+    $('toast').classList.toggle('decision', !!drill && paused && s[30] === drill.at);
     txt('toast', hint);
   }
   const liveWorkers =
@@ -1265,7 +1295,7 @@ const yardMotion = LawnMotion.createMotionPreference();
     dirty = true;
   };
   $('guide').onclick = () => guide();
-  $('reset').onclick = () => start(seed);
+  $('reset').onclick = () => start(seed, drill);
   $('new').onclick = () => {
     show(
       match ? 'Leave this skirmish?' : 'Start a fresh yard?',
@@ -1353,7 +1383,11 @@ const yardMotion = LawnMotion.createMotionPreference();
   }
   if (run) mount();
   else {
-    brief();
+    const choice = skirmish && (document.documentElement.dataset.decision || new URLSearchParams(location.search).get('decision'));
+    if (choice === '1' || choice === '2') {
+      const scene = drills[Number(choice) - 1];
+      start(scene.yard - 1, scene);
+    } else brief();
     if (match) {
       txt('new', 'Menu');
       mountLens();

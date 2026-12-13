@@ -356,3 +356,18 @@
   border-radius: 5px;
   color: var(--cream);
 }
+[data-skirmish] #decisionStarts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  color: var(--cream);
+  padding-top: 12px;
+}
+[data-skirmish] #drill1 {
+  margin-left: auto;
+}
+[data-skirmish] #toast.decision {
+  justify-self: start;
+  max-width: 42%;
+}

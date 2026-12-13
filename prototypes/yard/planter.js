@@ -368,6 +368,7 @@ const planterLayer = (() => {
       if (!label) continue;
       const [u, v] = label;
       boxes.push([u, v, hw, hh]);
+      yardMarkers.reserve(u, v, hw, hh);
       c.save();
       const theta = Math.atan2(v - y, u - x);
       c.beginPath();
