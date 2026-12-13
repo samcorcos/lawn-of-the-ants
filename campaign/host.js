@@ -297,6 +297,7 @@
     $('menu').hidden = false;
   }
   function detach() {
+    Live.dismiss();
     active = null;
     window.campaignSession = null;
     $('stage').replaceChildren();
@@ -330,6 +331,9 @@
       tick: tape.tick,
       details: slot.details,
       speed: validSpeed(slot.details.speed) ? slot.details.speed : book.speed,
+      openMap() {
+        if (active === session) Live.open(frame, level, chapter[0], book.name);
+      },
       replay(wasm) {
         Tape.replay(tape, wasm);
       },
@@ -366,6 +370,7 @@
       },
       finish(s) {
         if (active !== session) return;
+        Live.dismiss();
         active = null;
         const won = s[2] === 1;
         const row = {

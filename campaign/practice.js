@@ -33,6 +33,7 @@ const Practice = (() => {
 
     function dispose() {
       if (disposed) return;
+      Live.dismiss();
       disposed = true;
       if (window.practiceSession === session) window.practiceSession = null;
       root.remove();
@@ -57,6 +58,7 @@ const Practice = (() => {
     root.addEventListener('keydown', escape, true);
 
     function report(s) {
+      Live.dismiss();
       const panel = document.createElement('div');
       panel.id = 'practiceResult';
       panel.style.cssText =
@@ -136,6 +138,9 @@ const Practice = (() => {
         tick,
         details: { known, following: level >= 4 && tick > 0 },
         speed: 1,
+        openMap() {
+          if (active()) Live.open(frame, level, "Practice", "Practice colony");
+        },
         replay(wasm) {
           try {
             ReplayMap.seek(wasm, tape, tick);

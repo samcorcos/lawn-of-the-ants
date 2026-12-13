@@ -14,6 +14,12 @@ Open **lawn.html** in a desktop browser. The entire [five-mission playtest](http
 
 **Each mission starts a fresh world.** The journal connects the races. Workers, trails, food and terrain reset between missions. Both nests live in the same world during the fifth mission. Founding time and daughter deliveries stay in the journal. Continuing that world into the garden and winning a species campaign remain future work.
 
+## Check the live colony
+
+Press **M** during a mission. The clock keeps running until you pause. Select a worker to see its job, then choose **Follow** to go back to the field with the camera on that worker. **F** returns to the scout. Following changes the camera only. You still steer the scout.
+
+Use the trail rows to direct your scout or adjust crews. These orders have the same costs and travel time as on the field. The backyard shows only what the colony has discovered. Check the age of a sighting before sending workers. **M** or **Escape** closes the map.
+
 ## Visit your colony atlas
 
 Choose **Colony atlas** to revisit a first recorded win. Select a nest, worker or food trail to locate it on the map. The atlas uses only what you discovered during that race. Select **First recorded win** to review the action or try a different plan. Earlier journal entries without recordings still show milestones.
@@ -47,7 +53,7 @@ rustup target add wasm32-unknown-unknown
 python3 campaign/build.py
 ```
 
-The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `994d2e7` for grass and `13937fc` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
+The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `b71911a` for grass and `64240da` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
 
 ```sh
 python3 campaign/build.py --grass /path/to/crates/grass --yard /path/to/prototypes/yard
@@ -70,6 +76,8 @@ node campaign/recovery.cjs
 node campaign/resume.cjs
 node campaign/atlas.test-browser.cjs  # includes journey.cjs
 node campaign/focus.test-browser.cjs
+node campaign/live.test-browser.cjs
+node campaign/live-yard.test-browser.cjs
 
 # Repeat the browser checks with the tactical build and check the camera.
 python3 campaign/build.py --tactical

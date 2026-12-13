@@ -385,6 +385,7 @@
     }
     /*REVIEW_CSS*/
     /*ATLAS_CSS*/
+    /*LIVE_CSS*/
   </style>
   <main id="menu">
     <header>
@@ -425,6 +426,39 @@
     </footer>
   </main>
   <div id="stage"></div>
+  <dialog id="live" aria-labelledby="liveTitle">
+    <div class="liveHead">
+      <div><small id="liveMission"></small><h2 id="liveTitle">Live map</h2></div>
+      <div class="liveTools">
+        <span id="liveTime"></span>
+        <button id="livePause">Pause</button>
+        <button id="liveClose" title="Return to the field (M or Esc)">Back to field ↗</button>
+      </div>
+    </div>
+    <div class="liveLayout">
+      <div class="liveWest">
+        <canvas id="liveField" role="img" width="1536" height="1024"></canvas>
+        <div class="liveInspect">
+          <select id="liveWorker" aria-label="Locate a worker"></select>
+          <span id="liveActivity"></span>
+          <button class="primary" id="liveFollow">Follow →</button>
+        </div>
+      </div>
+      <div class="liveEast">
+        <dl id="liveStocks">
+          <div><dt>Sugar</dt><dd id="liveSugar"></dd></div>
+          <div><dt>Protein</dt><dd id="liveProtein"></dd></div>
+          <div><dt>Broods</dt><dd id="liveBroods"></dd></div>
+        </dl>
+        <div class="liveSub"><h3>Foraging trails</h3><span id="liveFree"></span></div>
+        <div id="liveTrails"></div>
+        <div class="liveBottom">
+          <div id="liveNests"></div>
+          <p id="liveNote" role="status"></p>
+        </div>
+      </div>
+    </div>
+  </dialog>
   <dialog id="result" aria-labelledby="outcome">
     <div class="tag" id="caption"></div>
     <h2 id="outcome"></h2>

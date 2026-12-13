@@ -264,7 +264,7 @@ const Field = (() => {
 
   // Choose the least crowded placement around each point. Static landmark
   // positions have priority so moving ants don't shuffle the text around.
-  function annotate(c, places, yard, traffic, scout) {
+  function annotate(c, places, yard, traffic, scout, selected) {
     const boxes = places.map((p) => [p.x, p.y, p.r + 3, p.r + 3]);
     boxes.push([W - 37, 39, 22, 29], [...scout, 12, 12]);
     const size = yard ? 13 : 15;
@@ -291,6 +291,14 @@ const Field = (() => {
       ]) {
         const u = Math.min(W - hw - 4, Math.max(hw + 4, x + dx * (r + hw + 5)));
         const v = Math.min(H - hh - 4, Math.max(hh + 4, y + dy * (r + hh + 5)));
+        // Keep the live selection ring and its ant clear of label backgrounds.
+        // Other workers may pass behind labels without moving them.
+        if (
+          selected &&
+          Math.abs(u - selected.x) < hw + selected.r + 4 &&
+          Math.abs(v - selected.y) < hh + selected.r + 4
+        )
+          continue;
         let cost = 0;
         for (const [a, b, w, h] of boxes) {
           cost += Math.max(0, w + hw + 2 - Math.abs(u - a)) * Math.max(0, h + hh + 2 - Math.abs(v - b));
@@ -329,7 +337,7 @@ const Field = (() => {
     }
   }
 
-  function draw(canvas, level, s) {
+  function draw(canvas, level, s, worker = null) {
     if (canvas.width !== W * 2) canvas.width = W * 2;
     if (canvas.height !== H * 2) canvas.height = H * 2;
     const c = canvas.getContext('2d');
@@ -425,7 +433,7 @@ const Field = (() => {
     }
 
     for (const p of places) pin(c, p, yard ? 0.95 : 1.6);
-    let focus;
+    let focus, selected;
     for (let side = 1; side >= 0; side--) {
       const base = yard ? 296 + 128 * side : 104 + 360 * side;
       for (let i = (yard ? 16 : s[9 + 360 * side]) - 1; i >= 0; i--) {
@@ -433,15 +441,25 @@ const Field = (() => {
         if (yard && !s[a + 6]) continue;
         const state = s[a + 5],
           route = s[a + 4];
-        if (state === 3 || (state === 0 && i !== 0)) continue;
+        const chosen = side === 0 && worker === i;
+        if (!chosen && (state === 3 || (state === 0 && i !== 0))) continue;
         const kind = route < 0 ? -1 : yard ? s[50 + 16 * route] : route;
         const load = s[a + 3] ? (kind < 0 ? cream : kind < 2 ? gold : rose) : null;
-        if (!i && !side) focus = [s[a + 2], load];
+        if (chosen) {
+          const [x, y] = at(a);
+          selected = { x, y, r: yard ? 10.5 : 15, angle: s[a + 2], load };
+        } else if (!i && !side) focus = [s[a + 2], load];
         else ant(c, ...at(a), s[a + 2], side ? coral : jade, load, yard ? 0.68 : 0.98, false);
       }
     }
-    annotate(c, places, yard, traffic, scout);
+    annotate(c, places, yard, traffic, scout, selected);
     if (focus) ant(c, ...scout, focus[0], jade, focus[1], 1.15, true);
+    if (selected) {
+      const { x, y, r, angle, load } = selected;
+      disk(c, x, y, r, ink, ink, 4);
+      disk(c, x, y, r, null, '#ffda82', 2);
+      ant(c, x, y, angle, jade, load, yard ? 0.94 : 1.2, false);
+    }
     c.restore();
     canvas.setAttribute(
       'aria-label',
