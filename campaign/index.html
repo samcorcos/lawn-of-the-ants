@@ -266,6 +266,32 @@
     #warning {
       color: var(--gold);
     }
+    #fieldPractice {
+      padding: 8px 14px;
+      color: var(--gold);
+    }
+    #situations {
+      width: min(580px, 92vw);
+      background: #10251e;
+      border: 1px solid var(--border);
+      border-radius: 17px;
+      padding: 24px;
+      color: var(--ink);
+    }
+    #situations h2 {font: 32px Georgia; margin: 4px 0 0}
+    #situations p {color: var(--sub); font-size: 14px; margin: 10px 0 20px}
+    #situations [data-scene] {
+      display: grid;
+      grid-template-columns: 1fr max-content;
+      gap: 5px 16px;
+      text-align: left;
+      width: 100%;
+      padding: 14px 16px;
+      margin-top: 8px;
+    }
+    #situations [data-scene] small {color: var(--gold); align-self: center}
+    #situations [data-scene] span {grid-column: 1 / -1; font-weight: 400; color: var(--sub); font-size: 14px}
+    #situations :focus-visible {outline: 2px solid var(--mint); outline-offset: 2px}
     #skirmish {
       border-color: var(--mint);
       color: var(--mint);
@@ -406,6 +432,7 @@
           aria-label="Colony name" /></label
       ><small id="status"></small>
       <button id="skirmish" title="Play a separate five-minute race without changing the campaign">Backyard skirmish ↗</button>
+      <button id="fieldPractice" aria-haspopup="dialog">Practice a decision</button>
     </header>
     <section id="scene">
       <div>
@@ -433,6 +460,21 @@
       ><span>Space to pause · Colony to save and leave</span>
     </footer>
   </main>
+  <dialog id="situations" aria-labelledby="situationTitle" aria-describedby="situationIntro">
+    <div class="spread">
+      <div><small>Backyard skirmish</small><h2 id="situationTitle">Take command</h2></div>
+      <button id="closeSituations">Back</button>
+    </div>
+    <p id="situationIntro">Start paused. Give orders, then press Space. Retry any time without changing your campaign.</p>
+    <button data-scene="3" autofocus><b>Red carrier</b><small>0:24</small>
+      <span>Three reds in sight. Follow a carrier or stay with the food?</span></button>
+    <button data-scene="4"><b>Contested trails</b><small>1:22</small>
+      <span>Red workers have reached both southern patches. Move your crews?</span></button>
+    <button data-scene="1"><b>South planter · First yard</b><small>0:18</small>
+      <span>Send three workers to found a new nest or keep gathering?</span></button>
+    <button data-scene="2"><b>South planter · Second yard</b><small>0:28</small>
+      <span>The same choice on a different lawn. Is the shorter trip worth it?</span></button>
+  </dialog>
   <div id="stage"></div>
   <dialog id="live" aria-labelledby="liveTitle">
     <div class="liveHead">

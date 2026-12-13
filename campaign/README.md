@@ -18,6 +18,16 @@ In all five missions, hold **WASD** to walk your scout. Press **Q** to choose a 
 
 **Each mission starts a fresh world.** The journal connects the races. Workers, trails, food and terrain reset between missions. Both nests live in the same world during the fifth mission. Founding time and daughter deliveries stay in the journal. Continuing that world into the garden and winning a species campaign remain future work.
 
+## Practice a decision
+
+Choose **Practice a decision** on the title screen. Take control at a paused moment with ordinary fog and no future orders. **Retry** returns to that moment. **Menu → Back to campaign** leaves the journal intact.
+
+- **Red carrier** · Press **L** to follow the nearest visible carrier or scout on your own. Tracking ends when you lose the trail or discover a new entrance. **L** again, WASD or a direct scout order takes over.
+- **Contested trails** · Drag a box around workers to select their whole trails. Click food to redirect them or press **X** to recall. Each worker finishes its trip. **Shift+Q** selects working trails on screen. Middle-drag, Alt-drag or arrow keys pan the view.
+- **South planter** · On two different lawns, compare the same expansion cost to the food remaining nearby. You can leave the site unclaimed.
+
+These controls are for skirmishes. The campaign keeps its original single-trail controls and recordings.
+
 ## Jump into a skirmish
 
 Select **Backyard skirmish** on the title screen. You can play immediately, even with the later chapters locked. Right-click clover to put a worker on sugar. Walk east with **D** to look for rivals. Coral brackets mark a visible worker. **Carrier** means it has a load. Follow it to scout the red nest or stay near the food to redirect your crews. A dotted marker remembers where you lost sight for up to 15 seconds. **R** locates reports. **M** opens the live map. Win the race to three broods, 70 sugar and 12 protein within five minutes. The competition is for food and nest sites. No fighting or territory capture yet.
@@ -71,7 +81,7 @@ rustup target add wasm32-unknown-unknown
 python3 campaign/build.py
 ```
 
-The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `b6ce1f8` for grass and `81d3f30` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
+The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `b6ce1f8` for grass and `7b431f3` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
 
 ```sh
 python3 campaign/build.py --grass /path/to/crates/grass --yard /path/to/prototypes/yard
@@ -95,6 +105,7 @@ node campaign/resume.cjs
 node campaign/steer.test-browser.cjs
 node campaign/parties.test-browser.cjs
 node campaign/skirmish.test-browser.cjs
+node campaign/field-practice.test-browser.cjs
 node campaign/roaming.test-browser.cjs
 node campaign/atlas.test-browser.cjs  # includes journey.cjs
 node campaign/focus.test-browser.cjs

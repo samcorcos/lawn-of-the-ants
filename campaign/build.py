@@ -59,8 +59,10 @@ if grass_field is not None and grass_field != field:
     parser.error("The shared lawn image differs between scenes")
 # A separate opponent and WASM entry point. Never replay it as mission five.
 match = (args.yard / "target/skirmish.html").read_text()
-if match.count("<script>") != 1 or match.count(field) != 1 or 'data-skirmish' not in match:
+if match.count("<script>") != 1 or match.count(field) != 1 or match.count(' data-skirmish>') != 1:
     parser.error("The campaign needs the standalone yard skirmish. See campaign/README.md.")
+if 'dataset.decision' not in match or not all((args.yard / f"target/decision-{i}.html").is_file() for i in range(1, 5)):
+    parser.error("Build with the Yard client supporting all four decisions. See campaign/README.md.")
 match = match.replace(field, "@@HABITAT@@").replace("<script>", "<script>window.yardMatch = parent.yardMatch;\n")
 art = encoded(repo / "assets/references/grass/grass-macro-contest.jpg")
 practice = json.loads((root / "practice.json").read_text()) if args.practice else None

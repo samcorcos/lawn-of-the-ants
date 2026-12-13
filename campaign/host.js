@@ -511,7 +511,16 @@
   // The unranked match owns no journal slot, archive or campaign unlock.
   // Dropping its frame discards all orders and the separate opponent.
   let lastSkirmishSeed;
-  $('skirmish').onclick = () => {
+  $('fieldPractice').onclick = () => $('situations').showModal();
+  $('closeSituations').onclick = () => $('situations').close();
+  for (const button of $('situations').querySelectorAll('[data-scene]')) {
+    button.onclick = () => {
+      $('situations').close();
+      launchMatch(button.dataset.scene);
+    };
+  }
+  $('skirmish').onclick = () => launchMatch();
+  function launchMatch(decision) {
     if (active || window.yardMatch) return;
     const frame = document.createElement('iframe');
     frame.id = 'match';
@@ -532,15 +541,18 @@
         window.yardMatch = null;
         frame.remove();
         $('menu').hidden = false;
-        $('skirmish').focus();
+        $(decision ? 'fieldPractice' : 'skirmish').focus();
       },
     };
     window.yardMatch = match;
     $('menu').hidden = true;
-    frame.srcdoc = scenes[6].replace('@@HABITAT@@', scenes[0]);
+    const template = decision
+      ? scenes[6].replace(' data-skirmish>', ' data-skirmish data-decision="' + decision + '">')
+      : scenes[6];
+    frame.srcdoc = template.replace('@@HABITAT@@', scenes[0]);
     $('stage').append(frame);
     frame.focus();
-  };
+  }
   $('launch').onclick = () => start();
   $('name').onchange = () => {
     name();
