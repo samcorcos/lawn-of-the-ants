@@ -1,0 +1,43 @@
+# Lawn of the Ants · completion checklist
+
+Track [the whole game](roadmap.md), including unfinished work outside the current build. Baseline on 13 December 2026 is master at `8dce89c`. Update this ledger when evidence changes. Name the candidate revision and the test or playtest that supports each change. Mark a box only after implementation, validation and independent review of the intended experience. A prototype, concept still, scripted win or signed design proposal alone leaves the box open.
+
+## Immediate work
+
+1. [Connect the four playable missions](https://github.com/samcorcos/lawn-of-the-ants/issues/23) with local progress and exact mid-match recovery. Preserve a way to replay each experiment. A menu linking maps still leaves colony continuity open.
+2. Reduce the cost of issuing orders. Test identical exploration plans at half-second and two-second decision intervals with delegation, both seats and unseen layouts. Measure what changes when revisiting a memory. Check hidden orders and stock against both observations and bot decisions.
+3. [Review the cost of founding](https://github.com/samcorcos/lawn-of-the-ants/issues/22). Test supporting a vulnerable home against sending a daughter into the planter. Keep the original nest in play and explain the next objective.
+4. In parallel, validate the worker anatomy sources, camera fixtures and two-seat replay boundary. Keep the 2D playtests available during 3D development.
+
+## Playable world
+
+| Done | Player outcome | Implemented | Validation so far | Missing evidence and work |
+| --- | --- | --- | --- | --- |
+| [ ] | 1 · A patch of grass | [Three standalone races](https://github.com/samcorcos/lawn-of-the-ants/pull/18) with immediate opposition, a scout, shared food, brood and upkeep | `fbd5690` · 7,128 scripted matches on one layout. Chromium won all three races. | [Grass review](https://github.com/samcorcos/lawn-of-the-ants/issues/13) calls for two layouts, mirrored policies, rival opening reversals, avoiding the center and removing midgame steering. Test newcomer decisions. |
+| [ ] | 2 · The backyard | [Separate yard experiment](https://github.com/samcorcos/lawn-of-the-ants/pull/20) with local visibility, shared supplies, dated memories and fallback orders | `3356ca4` · 3,584 matches across 128 maps. Two browser wins. No winning script yet on 12 left-seat maps. | [Exploration checks](https://github.com/samcorcos/lawn-of-the-ants/issues/17), player comprehension and comeback. Add territorial competition, actual founding, contested resupply and persistence. |
+| [ ] | 3 · The garden | Research and cost hypotheses | Independent conditional design verdict on issue 17 | Test specialization and adaptation. Replace one sugar patch with an aphid site after the preceding checks. Both sides see the same clue. Require tending, show the queue, compare skipping it and substituting clover. |
+| [ ] | 4 · The house | Concept | Open | Contrast indoor abundance with human detection. Communicate why a route failed. Check whether dispersing or concentrating pays under visibly different conditions. |
+| [ ] | 5 · The neighborhood | Concept | Open | Maintain multiple named nests, migrate, delegate and respond to threats while preserving agency at home. Test whether automation buys attention for other fronts. |
+| [ ] | 6 · The ecosystem | [Lineage design](design.md) | Open | Founder sampling, selection, drift, contact and recognition on distinct timescales. Test sustained divergence, stewardship of either branch, AI continuity, lifetime costs and single attribution of progress. Validate long-term reproductive isolation before using the term speciation. |
+| [ ] | 7 · Regional expansion | Proposed capstones | Open | Cross habitats and seasons, carry both advantages and liabilities, retain history and achieve a regional species goal. Ensure an earlier planter success cannot win the campaign. |
+
+## Requirements across stages
+
+| Done | Area | Current implementation and evidence | What proves the next claim |
+| --- | --- | --- | --- |
+| [ ] | Colony investment | Discrete experiments. No continuous empire yet. | Follow one worker and its trail into a daughter settlement. Recover original nest, landmarks, founding dates, siblings and setbacks after saving and zooming. |
+| [ ] | Free starter pair | Black and red pieces have equal basic capabilities in the experiments. | Complete both species-specific trees with two viable paths each, visible next goals, a readable final push, recovery after loss, no hidden progress leaks, mirrored interference and simultaneous finishes. |
+| [ ] | Expansion architecture | [Selection policy](roadmap.md) only | Keep species selection separate from simulation. Everyone can face expansion opponents. Test free starter viability and absence of purchased power, including across lineage switches. |
+| [ ] | AI and strategic depth | Deterministic scripts and a filtered rival. Initial cadence sensitivity is high. | Compare fixed versions, human rushes, evasive collection, interception and counterplay across held-out maps. Replay consented human exploits, track recovery and waste. Independently assess competitive play with experienced humans. |
+| [ ] | Decision quality and biology | [Research and routing controls](evidence.md). The [patio feedback](https://github.com/samcorcos/lawn-of-the-ants/issues/9) favored direct control and rejected a sprinkler as the main decision. | For each mechanic identify a visible clue, cost, reversal, counter and removal test. Retire decisions that fail. Verify primary species sources, mark compression and fiction, and test what players learn. |
+| [ ] | Determinism and cost | Versioned route baseline and short order tape on master. Native and browser experiments share Rust per scenario. | One authoritative world, versioned snapshots, canonical command logs and state hashes. Verify conservation and replay under camera, time and thread perturbations. Benchmark sparse, crowded and many-nest scenarios under the [performance protocol](../ARCHITECTURE.md). |
+| [ ] | Saves and progression | Standalone chapter unlocks and win counts only at baseline | Round-trip current and completed missions, interrupted orders, branches, history and settings. Verify corruption recovery, incompatible versions, offline behavior and explicit failure reporting. |
+| [ ] | Multiplayer | Local simultaneous commands in experiments | Authoritative two-seat play and reconnect. Verify legal orders, rate limits, delay, loss, duplicate and stale input, visibility, fairness, replay, lobby and simultaneous mission completion. Run real multiplayer playtests before release. |
+| [ ] | Macro 3D through tactical RTS to atlas | [Flowerpot](../assets/references/flowerpot/README.md) and [grass](../assets/references/grass/README.md) art references on master. 2D camera tests only. | Rights-cleared measured anatomy and approved rig. Match Blender and real-time Bevy views. Run the [rim, fork and lawn protocol](rendering.md) at both resolutions. Inspect gait, load, shadow, selection and occlusion in motion. Measure warmed 1080p p95 against 16.7 ms. |
+| [ ] | UX and accessibility | Partial keyboard, map and pause controls in drafts | Keyboard and pointer parity, readable focus and scaling, non-color cues, reduced motion and independent audio controls. Test uncoached discovery and recovery of a worker from the atlas with five newcomers. Target at least four successes. |
+| [ ] | Sound and cinematics | Procedural cues in the experiments. [Production backlog](https://github.com/samcorcos/lawn-of-the-ants/issues/10). | Mix and verify in play. Test optional, skippable, accessible sequences that preserve game state. Review consent, rights and provenance. Keep promotional footage distinct from gameplay. |
+| [ ] | Release quality | Public source under existing PolyForm terms with separate asset terms. [Peer workflow](ops/heartbeat.md) active. | Clean install and update, regression suite, representative hardware runs, human playtests, rights and dependency audit, independent specialist verdicts and known issue disposition. Commercial decisions, spending and deployment stay with the owner. |
+
+## Evidence discipline
+
+Use [review criteria](review.md) and [specialist routing](ops/routing.md). A design verdict covers only its stated scope. Keep drafts, accepted code, reproduced measurements, independent technical reviews and human playtests distinct. Record failed hypotheses and the change they motivated. Collect playtest recordings only with permission. Keep player identities, machine paths and private material out of public reports.
