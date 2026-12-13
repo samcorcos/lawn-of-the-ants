@@ -266,7 +266,7 @@
     #warning {
       color: var(--gold);
     }
-    #fieldPractice {
+    #resumeMatch, #fieldPractice {
       padding: 8px 14px;
       color: var(--gold);
     }
@@ -432,6 +432,7 @@
           aria-label="Colony name" /></label
       ><small id="status"></small>
       <button id="skirmish" title="Play a separate five-minute race without changing the campaign">Backyard skirmish ↗</button>
+      <button id="resumeMatch" hidden>Resume yard</button>
       <button id="fieldPractice" aria-haspopup="dialog">Practice a decision</button>
     </header>
     <section id="scene">
@@ -456,6 +457,7 @@
       </div>
     </section>
     <footer>
+      <span id="matchWarning" role="alert" hidden></span>
       <span id="saveInfo" role="status"></span><span id="warning"></span
       ><span>Space to pause · Colony to save and leave</span>
     </footer>

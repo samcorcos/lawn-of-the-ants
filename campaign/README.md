@@ -26,21 +26,23 @@ Choose **Practice a decision** on the title screen. Take control at a paused mom
 - **Contested trails** · Drag a box around workers to select their whole trails. Click food to redirect them or press **X** to recall. Each worker finishes its trip. **Shift+Q** selects working trails on screen. Middle-drag, Alt-drag or arrow keys pan the view.
 - **South planter** · On two different lawns, compare the same expansion cost to the food remaining nearby. You can leave the site unclaimed.
 
-These controls are for skirmishes. The campaign keeps its original single-trail controls and recordings.
+Both backyard missions use the same scout, tracking and group controls. They retain their own opponent and recordings.
 
 ## Jump into a skirmish
 
 Select **Backyard skirmish** on the title screen. You can play immediately, even with the later chapters locked. Right-click clover to put a worker on sugar. Walk east with **D** to look for rivals. Coral brackets mark a visible worker. **Carrier** means it has a load. Follow it to scout the red nest or stay near the food to redirect your crews. A dotted marker remembers where you lost sight for up to 15 seconds. **R** locates reports. **M** opens the live map. Win the race to three broods, 70 sugar and 12 protein within five minutes. The competition is for food and nest sites. No fighting or territory capture yet.
 
-**Shift-click open ground** to queue up to eight scout stops while managing workers. The scout completes a delivery before continuing. Take over with WASD or a new scout click. Shift-click food to assign one worker. Esc cancels a crew operation first, then clears waiting stops. This queue is available in skirmish only.
+**Shift-click open ground** to queue up to eight scout stops while managing workers. The scout completes a delivery before continuing. Take over with WASD or a new scout click. Shift-click food to assign one worker. Esc cancels a crew operation first, then clears waiting stops.
 
-The nests can start on different rows. The rival may head straight for a planter or sweep the edge. Try Yard 26 and Yard 29. An empty center can mean red took the long way. **Retry** repeats the yard. **Menu → Play yard** accepts a number from 1 to 999999. Append `?yard=8` to the page address to replay the original map. **Menu → New yard** changes the layout. **Menu → Back to campaign** abandons the skirmish. Its separate opponent can divert a scout toward contested food. A win updates only the skirmish count. Your mission checkpoints, unlocks and replays stay intact. Leaving a match discards it.
+The nests can start on different rows. The rival may head straight for a planter or sweep the edge. Try Yard 26 and Yard 29. An empty center can mean red took the long way. **Retry** repeats the yard. **Menu → Play yard** accepts a number from 1 to 999999. Append `?yard=8` to the page address to replay the original map. **Menu → New yard** changes the layout. **Menu → Back to campaign** abandons the skirmish. Its separate opponent can divert a scout toward contested food. A win updates only the skirmish count. Your mission checkpoints, unlocks and replays stay intact.
+
+**Menu → Save & leave** keeps one separate skirmish on this device. **Resume yard** replays your orders against the skirmish opponent, checks the entire visible view against the saved checksum and returns paused. You can retry a loss. Winning a resumed match clears that checkpoint. Saving a different race replaces it. Practice starts never save. A stale tab cannot overwrite a change already in storage. Avoid writing from two tabs at the same instant. Browser storage does not guarantee a transaction across tabs.
 
 ## First contact in the backyard
 
-In missions four and five, hold **WASD** to walk past known food without committing your scout to a delivery. Click food to collect it. **R** locates a visible rival caravan, a contested working trail or the latest report. Follow a loaded red ant to find its entrance. Once the ant leaves sight the report stays put and expires after 15 game seconds. **F** returns to the scout.
+In missions four and five, hold **WASD** to walk past known food without committing your scout to a delivery. Click food to collect it. **R** locates a visible rival caravan, a contested working trail or the latest report. Press **L** to follow a visible loaded red ant toward its entrance. Tracking ends on a lost or ambiguous sighting. Once the ant leaves sight the report stays put and expires after 15 game seconds. **F** returns to the scout.
 
-Click a working ant or press **Q** to choose a crew, then click another patch to redirect it. **X** recalls the crew. **Esc** cancels the remaining changes. A worker carrying food finishes the trip. **V** hides the field markings. The campaign retains its own opponent, empty-trail fallback and replays. These orders compete for deliveries. They do not command territorial defense.
+Drag a box around foragers to choose their trails, or use **Q** for one crew. Click food to redirect. Paused routes, tracking and transfers resume even when you leave between releasing and reassigning a worker. **X** recalls the crew. **Esc** cancels the remaining changes. A worker carrying food finishes the trip. **V** hides the field markings. The campaign retains its own opponent, empty-trail fallback and replays. These orders compete for deliveries. They do not command territorial defense.
 
 ## Check the live colony
 
@@ -81,7 +83,7 @@ rustup target add wasm32-unknown-unknown
 python3 campaign/build.py
 ```
 
-The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `b6ce1f8` for grass and `7b431f3` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
+The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `9d67443` for grass and `92a26dd` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
 
 ```sh
 python3 campaign/build.py --grass /path/to/crates/grass --yard /path/to/prototypes/yard
@@ -105,6 +107,10 @@ node campaign/resume.cjs
 node campaign/steer.test-browser.cjs
 node campaign/parties.test-browser.cjs
 node campaign/skirmish.test-browser.cjs
+node campaign/skirmish-save.test-browser.cjs
+node campaign/match-finish.test-browser.cjs
+node campaign/field-resume.test-browser.cjs
+node campaign/watch-resume.test-browser.cjs
 node campaign/field-practice.test-browser.cjs
 node campaign/roaming.test-browser.cjs
 node campaign/atlas.test-browser.cjs  # includes journey.cjs

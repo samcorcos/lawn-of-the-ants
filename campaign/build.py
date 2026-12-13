@@ -61,6 +61,8 @@ if grass_field is not None and grass_field != field:
 match = (args.yard / "target/skirmish.html").read_text()
 if match.count("<script>") != 1 or match.count(field) != 1 or match.count(' data-skirmish>') != 1:
     parser.error("The campaign needs the standalone yard skirmish. See campaign/README.md.")
+if 'match.replay(wasm, read)' not in match or 'scoutPath: route.save()' not in yard:
+    parser.error("Build with the Yard client supporting resumable field orders and skirmishes.")
 if 'dataset.decision' not in match or not all((args.yard / f"target/decision-{i}.html").is_file() for i in range(1, 5)):
     parser.error("Build with the Yard client supporting all four decisions. See campaign/README.md.")
 match = match.replace(field, "@@HABITAT@@").replace("<script>", "<script>window.yardMatch = parent.yardMatch;\n")
@@ -71,7 +73,7 @@ html = (root / "index.html").read_text().replace("TITLE_ART", art)
 html = html.replace("/*REVIEW_CSS*/", (root / "review.css").read_text())
 html = html.replace("/*ATLAS_CSS*/", (root / "atlas.css").read_text())
 html = html.replace("/*LIVE_CSS*/", (root / "live.css").read_text())
-modules = ["tape", "reel", "replay_map", "field", "live", "practice", "review", "atlas", "host", "focus"]
+modules = ["tape", "match_save", "reel", "replay_map", "field", "live", "practice", "review", "atlas", "host", "focus"]
 code = "\n;\n".join((root / f"{module}.js").read_text() for module in modules)
 html = html.replace("/*APP*/", code).replace("SCENE_PAYLOAD", payload)
 out = root / "target" / ("practice.html" if args.practice else "lawn.html")

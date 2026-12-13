@@ -25,7 +25,7 @@
     [
       'Into the backyard',
       'The backyard',
-      'Only clover is mapped. Shift-click it to send a worker, then scout with WASD. Press R to check a red sighting. Follow a carrier to find its nest, or press Q and click food to redirect a trail.',
+      'Only clover is mapped. Shift-click clover to send a worker or open ground to queue a search. Press L to trail a visible red carrier. Drag across workers and click food to move their crews.',
       'Find enough food for three broods, 40 sugar and 8 protein before the reds. Press F to follow your scout.',
       7,
     ],
@@ -288,7 +288,7 @@
         ? 'Play again →'
         : 'Start mission →';
     $('aside').textContent = save
-      ? save.tape.tick || save.details.order || save.details.move || save.details.orders?.length
+      ? save.tape.tick || save.details.order || save.details.move || save.details.orders?.length || save.details.scoutPath?.points?.length
         ? 'Paused at ' + time(save.tape.tick / 30) + ' · Space to resume'
         : save.details.paused
           ? 'Choose an opening move, then press Space.'
@@ -509,7 +509,33 @@
     persist();
   }
   // The unranked match owns no journal slot, archive or campaign unlock.
-  // Dropping its frame discards all orders and the separate opponent.
+  // A separate, explicit checkpoint reuses only the input format of mission 5.
+  // Never feed this recording to the campaign opponent or journal.
+  function matchNotice(text) {
+    $('matchWarning').hidden = !text;
+    $('matchWarning').textContent = text;
+  }
+  function savedMatch() {
+    try {
+      const save = MatchSave.load();
+      $('resumeMatch').hidden = !save;
+      if (save) {
+        $('resumeMatch').textContent = 'Resume yard ' + (save.tape.seed + 1);
+        $('resumeMatch').title = 'Continue the saved skirmish, paused at ' + Math.floor(save.tape.tick / 30) + ' seconds';
+      }
+      matchNotice('');
+      return save;
+    } catch {
+      $('resumeMatch').hidden = true;
+      matchNotice('Skirmish save unavailable. Any existing copy was left intact.');
+      return undefined;
+    }
+  }
+  savedMatch();
+  window.addEventListener('storage', (event) => {
+    if (!window.yardMatch && (event.key === null || event.key === MatchSave.key)) savedMatch();
+  });
+  $('resumeMatch').onclick = () => launchMatch(null, true);
   let lastSkirmishSeed;
   $('fieldPractice').onclick = () => $('situations').showModal();
   $('closeSituations').onclick = () => $('situations').close();
@@ -520,28 +546,83 @@
     };
   }
   $('skirmish').onclick = () => launchMatch();
-  function launchMatch(decision) {
+  function launchMatch(decision, resume = false) {
     if (active || window.yardMatch) return;
+    const checkpoint = savedMatch();
+    if (resume && !checkpoint) return;
+    // A malformed slot may be replaced only after an explicit confirmation.
+    let damaged;
+    if (checkpoint === undefined) {
+      try {
+        damaged = localStorage.getItem(MatchSave.key);
+      } catch {}
+    }
+    let tape, continuing = false;
     const frame = document.createElement('iframe');
     frame.id = 'match';
     frame.title = 'Backyard skirmish · Separate race';
     const match = {
       yard: new URLSearchParams(location.search).get('yard'),
       seed: lastSkirmishSeed,
+      resume: resume && { seed: checkpoint.tape.seed, tick: checkpoint.tape.tick, details: checkpoint.details },
+      begin(seed) {
+        continuing = false;
+        tape = Tape.create(5, 0, seed);
+      },
+      step(x, y, a) {
+        Tape.step(tape, x, y, a);
+      },
+      replay(wasm, read) {
+        try {
+          Tape.replay(checkpoint.tape, { step: wasm.step_skirmish });
+          if (!MatchSave.matches(checkpoint, read())) throw Error();
+          continuing = true;
+          tape = checkpoint.tape;
+          return true;
+        } catch {
+          match.exit();
+          matchNotice('Skirmish replay differs from its save. The original was kept.');
+          return false;
+        }
+      },
+      recordWin() {
+        // An explicit checkpoint stays available after a loss. A victory
+        // consumes only this exact run, never a later save in another tab.
+        if (!continuing) return true;
+        try {
+          return MatchSave.retire(checkpoint.raw);
+        } catch {
+          return false;
+        }
+      },
+      save(details, s) {
+        if (window.yardMatch !== match || (checkpoint === undefined && typeof damaged !== 'string'))
+          return 'Storage unavailable. Keep playing here.';
+        if (damaged !== undefined && !window.confirm('Replace the unreadable skirmish save with this yard?'))
+          return;
+        try {
+          MatchSave.write(tape, details, s, checkpoint?.raw ?? damaged ?? null);
+        } catch {
+          return 'Could not save. Check browser storage or changes in another tab. You can keep playing.';
+        }
+        match.exit(true);
+      },
       openMap() {
         if (frame.isConnected) Live.open(frame, 5, 'Skirmish', book.name);
       },
       closeMap() {
         if (frame.isConnected) Live.dismiss();
       },
-      exit() {
+      exit(saved = false) {
         if (window.yardMatch !== match) return;
         Live.dismiss();
         lastSkirmishSeed = match.seed;
         window.yardMatch = null;
         frame.remove();
         $('menu').hidden = false;
-        $(decision ? 'fieldPractice' : 'skirmish').focus();
+        savedMatch();
+        const focusSave = (saved === true || resume) && !$('resumeMatch').hidden;
+        $(focusSave ? 'resumeMatch' : decision ? 'fieldPractice' : 'skirmish').focus();
       },
     };
     window.yardMatch = match;
