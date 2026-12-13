@@ -66,9 +66,12 @@ if swarm is not None:
     print(out / "yard-tactical.html")
 path_orders = (root / "waypoints.js").read_text()
 decisions = (root / "decisions.js").read_text()
-game = source.replace("/*GAME*/", "\n;\n".join([controls, path_orders, decisions, code]))
+# Add box selection only to the skirmish. Recorded campaigns still use FieldOrders.
+match_scripts = [*scripts[:-1], "formation", "shadow", "client"]
+match_code = "\n;\n".join((root / f"{name}.js").read_text() for name in match_scripts)
+game = source.replace("/*GAME*/", "\n;\n".join([controls, path_orders, decisions, match_code]))
 (out / "skirmish.html").write_text(game)
 print(out / "skirmish.html")
-for i in (1, 2):
+for i in (1, 2, 3, 4):
     page = game.replace(' data-skirmish>', f' data-skirmish data-decision="{i}">', 1)
     (out / f"decision-{i}.html").write_text(page)

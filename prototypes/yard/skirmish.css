@@ -177,9 +177,6 @@
 [data-skirmish] .clean :is(#area, #toast) {
   visibility: hidden;
 }
-[data-skirmish] #cleanView {
-  margin-left: auto;
-}
 [data-skirmish] #orderNote {
   font-size: 13px;
   margin-left: 5px;
@@ -357,17 +354,28 @@
   color: var(--cream);
 }
 [data-skirmish] #decisionStarts {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
-  align-items: center;
-  color: var(--cream);
   padding-top: 12px;
-}
-[data-skirmish] #drill1 {
-  margin-left: auto;
 }
 [data-skirmish] #toast.decision {
   justify-self: start;
   max-width: 42%;
+}
+[data-skirmish] #shadow:enabled {
+  border-color: #ff997e;
+  color: #ffb59f;
+}
+[data-skirmish] #shadow[aria-pressed="true"] {
+  background: #ffb59f;
+  color: #132d24;
+}
+[data-skirmish] #shadow {
+  margin-left: auto;
+  white-space: nowrap;
+}
+[data-skirmish] #cleanView {
+  margin-left: 0;
+  white-space: nowrap;
 }

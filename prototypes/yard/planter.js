@@ -391,6 +391,10 @@ const planterLayer = (() => {
       c.fillText(text, 0, 0.5);
       c.restore();
     }
+    // Keep the final red carrier caption off entrances and visible food.
+    for (const place of places) if (place.pot) yardMarkers.reserve(place.x, place.y, 70, 70);
+    for (let j = 40; j < 296; j += 16)
+      if (s[j + 4] && s[j + 11]) yardMarkers.reserve(s[j], s[j + 1], 52, 52);
     c.restore();
   }
 

@@ -19,7 +19,12 @@ function createYardRenderer(redraw) {
   // skips state 3 (nursing), so it can also skip absent Yard slots in place.
   const poses = new Float32Array(720);
   poses[9] = poses[369] = 16;
-  function project(s, t, size) {
+  function project(s, t, size, cam) {
+    // Match the swarm's bounds in its own coordinates. The padding keeps
+    // legs, cargo and shadows in the pass as the body leaves the camera.
+    const left = cam.x / size, top = cam.y / size, z = cam.z * size;
+    const right = left + 1200 / z + 30, bottom = top + 800 / z + 30;
+    let visible = false;
     poses[0] = t;
     for (let slot = 0; slot < 32; slot++) {
       const a = 296 + 8 * slot;
@@ -34,6 +39,8 @@ function createYardRenderer(redraw) {
       poses[p] = x / size + 1.74 * Math.cos(angle);
       poses[p + 1] = y / size + 1.74 * Math.sin(angle);
       poses[p + 2] = angle;
+      if (poses[p] >= left - 30 && poses[p] <= right &&
+          poses[p + 1] >= top - 30 && poses[p + 1] <= bottom) visible = true;
       const route = s[a + 4];
       const site = 40 + 16 * route;
       const known = !rival && route >= 0 && route < 16 && s[site + 4] === 1;
@@ -41,6 +48,7 @@ function createYardRenderer(redraw) {
       poses[p + 4] = known ? s[site + 10] : -1;
       poses[p + 5] = s[a + 5];
     }
+    return visible;
   }
 
   function scoutRing(g, s, t, z) {
@@ -96,12 +104,17 @@ function createYardRenderer(redraw) {
   return function paint(g, s, t, cam, selected) {
     if (swarm?.ready) {
       try {
+        // A 24-unit body becomes 32 Yard pixels, with a floor at map zoom.
+        const size = (4 / 3) * Math.max(1, 0.59 / cam.z);
+        if (!project(s, t, size, cam)) {
+          // Skip both clearing and copying the detached canvas. The scout's
+          // ring can still reach into view beyond the mesh and shadow.
+          scoutRing(g, s, t, cam.z);
+          return;
+        }
         const { width, height } = g.canvas;
         if (layer.width !== width) layer.width = width;
         if (layer.height !== height) layer.height = height;
-        // A 24-unit body becomes 32 Yard pixels, with a floor at map zoom.
-        const size = (4 / 3) * Math.max(1, 0.59 / cam.z);
-        project(s, t, size);
         swarm.draw(poses, cam.x / size, cam.y / size, cam.z * size);
         if (swarm.ready) {
           scoutRing(g, s, t, cam.z);

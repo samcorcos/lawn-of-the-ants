@@ -29,6 +29,11 @@ Both races pause with the south planter available. Look at the pantry, the dista
 
 The openings replay ordinary inputs under fog. There are no later orders or prescribed solutions. Run `node decision.test-browser.cjs` after building to check the handover and retries against a separate copy of the simulation. Read the [paired study and outcomes](found_choice.md) after playing.
 
+Two further starts put a decision about red traffic directly in your hands.
+
+- **Red carrier** · `target/decision-3.html` or `?decision=3`. Three red ants are visible. One has a load. Send your scout after it with **L** or stay on the food. [Tracking results](shadow_study.md).
+- **Contested trails** · `target/decision-4.html` or `?decision=4`. Red is at both southern food sources. Your next brood is already on the way. Try selecting the returning workers and ask what your pantry will need after their current loads arrive. [Pressure test](pressure.md).
+
 ## Play a first race
 
 1. **Find sugar.** Click clover to lead a run. The first delivery calls up to two workers. To keep exploring instead, right-click food, Shift-click or use **+** to assign one worker. If everyone is busy this can pull one from the largest other crew. **−** recalls one.
@@ -37,15 +42,17 @@ The openings replay ordinary inputs under fog. There are no later orders or pres
 4. **Redirect a trail.** Click a working ant between patches or press **Q** to cycle staffed trails. The rings identify the crew. Click another patch or its name to transfer assignments. **X** recalls the selected crew. **Esc** cancels outstanding changes. A direct **+** or **−** also interrupts. Already issued orders stand and loaded workers finish their trips.
 5. **Grow or expand.** **B** commits 8 sugar, 6 protein and a nurse for 12 seconds. Two more workers increase upkeep. A daughter can shorten return trips. The march ties up three workers and costs 10 sugar and 4 protein. Keep 6 sugar in reserve. Inspect discovered sites with **1** and **2** and use the founding button to depart. Lose the race to the site and the provisions are gone. Both entrances share supplies. You can win from home.
 
+**Move several trails.** Drag a box around working ants or press **Shift+Q** for all working trails on screen. The rings show everyone on each selected trail. Check the worker count before clicking or right-clicking a patch. A selected destination keeps its own crew. **X** recalls all selected crews. The same half-second delay applies across the whole group. Red numbers on a busy food label count only rivals actually seen near that food.
+
 **Plan a scouting route.** Hold **Shift** while clicking open ground for up to eight waiting stops. The numbered route can cross fog. Queuing a stop reveals nothing about it. The scout finishes its current trip first. Each stop behaves like a click at the time it is issued. If you have since discovered food there, the scout may collect it and return before continuing. Shift-clicking known food still assigns a worker.
 
 Take over with WASD or an ordinary scout click. **Esc** cancels a crew operation first if one is active, then clears waiting stops. It leaves an issued trip intact. You can queue while paused. Clean view hides the line without cancelling the route.
 
-Drag or use arrows to pan, scroll to zoom, **F** to follow the scout, **H** for home and **G** for the caravan or daughter. **V** toggles Clean view. It hides trails, chevrons, labels and field text while keeping the controls, selection rings and a marker for distant scout orders. **Space** pauses for orders. Use the speed button for ½×, 1× or 2×. Moving the camera never reveals hidden stock.
+Middle-drag, Alt-drag or use arrows to pan, scroll to zoom, **F** to follow the scout, **H** for home and **G** for the caravan or daughter. **V** toggles Clean view. It hides trails, chevrons, labels and field text while keeping the controls, selection rings and a marker for distant scout orders. **Space** pauses for orders. Use the speed button for ½×, 1× or 2×. Moving the camera never reveals hidden stock.
 
 ## First contact
 
-Press **R** or click **Locate** to look at a report. An observed caravan or a contested work site takes priority. Otherwise look for a loaded red ant. Follow it with **WASD** to see which entrance it uses. The map remembers a discovered home. At that entrance the report counts visible surface ants within 180 pixels. “Heading out” counts outward-facing travelers. It cannot tell you their orders, reserves or destination. After losing sight, Locate points at the last observation for 15 game seconds. The contact stays put and the count disappears. **F** returns to the scout.
+Press **R** or click **Locate** to look at a report. An observed caravan or a contested work site takes priority. Otherwise look for a loaded red ant. Follow it with **WASD** to see which entrance it uses. **L** sends your free scout after the nearest visible carrier and replaces the scout route. Tracking ends on an ambiguous crossing, loss of sight, a newly sighted entrance or a direct scout order. Press **L** again to stop. The map remembers a discovered home. At that entrance the report counts visible surface ants within 180 pixels. “Heading out” counts outward-facing travelers. It cannot tell you their orders, reserves or destination. After losing sight, Locate points at the last observation for 15 game seconds. The contact stays put and the count disappears. **F** returns to the scout.
 
 The standalone skirmish now excludes underground nurses from both seats’ sightings and patch pressure. Run the studies with `--cfg skirmish` for this observation rule. Normal campaign observations and recordings use the previous rules. The campaign keeps fixed entrances. Numbered skirmishes vary both home rows. Seeing an enemy still cannot threaten your workers directly.
 
@@ -103,6 +110,11 @@ To compare clean and marked views in WebGL 2 and Canvas, run the visual suite af
 python3 build.py --swarm ../../crates/grass/tactical/swarm.js
 node skirmish_visual.test-browser.cjs
 node waypoints.test-browser.cjs
+node --test formation.test.cjs shadow.test.cjs
+node formation.test-browser.cjs
+node shadow.test-browser.cjs
+node field_drills.test-browser.cjs
+node skirmish_culling.test-browser.cjs
 ```
 
 To preview the entrance, use Blender and Grass’s `tactical/nests.py` in the adjacent source tree. Omit `-- --preview` only to replace `skirmish_nest.png`. See [yard provenance](README.md#provenance) for the backdrop and asset terms.

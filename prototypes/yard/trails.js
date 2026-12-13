@@ -186,8 +186,11 @@ const yardMarkers = (() => {
       const tint = tints[kind];
       const name = compact && !picked ? '' : names[kind];
       const stock = String(s[j + 2]);
-      const age = Math.max(0, Math.floor(s[0] - s[j + 9]));
-      const note = stale ? (compact ? 'seen ' + age + 's' : 'seen ' + age + 's ago') : '';
+      const age = Math.max(0, Math.ceil(s[0] - s[j + 9]));
+      // No pressure estimate on remembered stock. The count covers only
+      // observed rivals near food on a trail with our own workers in transit.
+      const nearby = liveContest(s, j) ? s[j + 13] + ' red' : '';
+      const note = stale ? (compact ? 'seen ' + age + 's' : 'seen ' + age + 's ago') : nearby;
       const count = s[j + 6] ? String(s[j + 6]) : '';
       c.font = '650 16px ' + family;
       const nw = name ? Math.ceil(c.measureText(name).width) + 13 : 0;
@@ -241,7 +244,7 @@ const yardMarkers = (() => {
       c.fillText(stock, pen, 0.5);
       pen += sw;
       if (note) {
-        c.fillStyle = '#d5d8cc';
+        c.fillStyle = nearby ? coral : '#d5d8cc';
         c.font = '550 14px ' + family;
         c.fillText(note, pen + 9, 0.5);
         pen += aw;
