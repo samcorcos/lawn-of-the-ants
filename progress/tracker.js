@@ -177,7 +177,7 @@ const rows = {
       'Fall back from empty trails',
       'Keep working while scouting',
       'Measure the benefit of slower play with fallback',
-      'Test adjustable crew targets',
+      'Simulate adjustable crew targets',
       'Verify the attention saved with players',
     ],
     [
@@ -371,7 +371,7 @@ function render(n, write = true) {
     metric('Roadmap checks', phase, 30),
     metric('Stages prototyped', stages, 7),
     metric('Playable missions', f.missions),
-    metric('Scripted matches', f.games),
+    metric('Scripted trials', f.games),
   );
   $('artNote').textContent = f.art;
   $('liveNote').textContent = f.graphics;

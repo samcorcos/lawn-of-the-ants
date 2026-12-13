@@ -184,5 +184,52 @@
     "title": "Four missions tested. Order timing still favors fast play.",
     "pr": 24,
     "files": 1
+  },
+  {
+    "sha": "538068b8b35ab86e9b4022fcb0698e825097f985",
+    "time": 1797178696,
+    "title": "Crew targets helped the slower central route. Some earlier wins became losses.",
+    "pr": 20,
+    "files": 3,
+    "add": [
+      "automation4"
+    ],
+    "games": 4096
+  },
+  {
+    "sha": "78b59f23a2a957ef25d321ff730bd363d398c885",
+    "time": 1797178778,
+    "title": "A daughter nest pays off near rich food. Moving food to the edges favors home.",
+    "pr": 20,
+    "files": 21,
+    "add": [
+      "invest2",
+      "invest3",
+      "yard4"
+    ],
+    "games": 8448,
+    "missions": 1
+  },
+  {
+    "sha": "48d92db9206be29bf030a415ee9c066d63f55e38",
+    "time": 1797178811,
+    "title": "Changing the rival opening changed all winning replies in just 3 of 440 new starts.",
+    "pr": 18,
+    "files": 4,
+    "games": 11880
+  },
+  {
+    "sha": "ed5043129126b7f986094489d811b8b0c600569a",
+    "time": 1797178847,
+    "title": "Five linked missions. A saved expedition resumed with its next worker order intact.",
+    "pr": 26,
+    "files": 8
+  },
+  {
+    "sha": "d0f15516810bc44ae6303ce285af3910ed730cf5",
+    "time": 1797178881,
+    "title": "Both planter strategies won in browser tests. The rival still expands too often.",
+    "pr": 24,
+    "files": 1
   }
 ]
