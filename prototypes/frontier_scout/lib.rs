@@ -712,14 +712,18 @@ fn evaluate_fetch(
             FetchReason::BroodShortfallCommitted
         };
 
-        // Survival sugar outranks brood-only fetches; then prefer earliest spend slot,
-        // lower congestion (`targets[idx]`), fewer round-trip ticks, larger load, mirror-safe pos.
+        // Survival sugar outranks brood-only fetches; then prefer trips that actually reach
+        // brood affordability before dusk (`affordable_at_slot`), then protein-shortfall trips,
+        // then remaining fetches; within a tier prefer earliest spend slot, lower congestion
+        // (`targets[idx]`), fewer round-trip ticks, larger load, and mirror-safe pos.
         let priority_tier = if is_survival_sugar {
             0
-        } else if kind == FoodKind::Protein && protein_shortfall > 0 {
+        } else if affordable_at_slot {
             1
-        } else {
+        } else if kind == FoodKind::Protein && protein_shortfall > 0 {
             2
+        } else {
+            3
         };
         let congestion = u32::from(view.targets[idx]);
         // When two patches hit the same 60-tick spend slot, prefer fresher sightings, larger
@@ -924,7 +928,7 @@ mod tests {
     ///   and `(1660, 1200)` (within `140 px` of Center `(1800, 1200)`).
     const NW_CLOVER: Pixel = (880, 690);
     const NW_FLY: Pixel = (1115, 1015);
-    const NW_FLY_EAST: Pixel = (1219, 690);
+    const NW_FLY_EAST: Pixel = (1226, 690);
     const SW_FLY: Pixel = (1115, 1385);
     const FRONT_NORTH_CAT: Pixel = (1800, 530);
     const FRONT_CENTER_CAT: Pixel = (1660, 1200);
@@ -1025,7 +1029,7 @@ mod tests {
             }
         }
 
-        // Patch observation timestamps: `last == tick` requires live coverage at `tick`.
+        // Patch observation timestamps: `last == tick` iff live observer coverage at `tick`.
         for (idx, opt) in v.patches.iter().enumerate() {
             if let Some(p) = opt {
                 assert!(
@@ -1034,14 +1038,15 @@ mod tests {
                     p.last,
                     v.tick
                 );
-                if p.last == v.tick {
-                    assert!(
-                        active_seat_sees(v, p.pos),
-                        "patch[{idx}] at {:?} has last == tick {} without live observer coverage",
-                        p.pos,
-                        v.tick
-                    );
-                }
+                let live_seen = active_seat_sees(v, p.pos);
+                assert_eq!(
+                    p.last == v.tick,
+                    live_seen,
+                    "patch[{idx}] at {:?} has last={} vs tick={}, live_seen={live_seen}",
+                    p.pos,
+                    p.last,
+                    v.tick
+                );
             }
         }
 
@@ -1356,6 +1361,102 @@ mod tests {
     }
 
     #[test]
+    fn slower_four_protein_funding_last_brood_beats_faster_two_protein_and_uncertain_carrier() {
+        let mut cfg = ScoutConfig::default();
+        let mut v = exposed_center_view(8280);
+        // Pantry has 2 protein (`protein_shortfall = 4`):
+        // - `NW_FLY` (`2` protein, `rt = 249`) reaches `8580` (`projected_protein = 4 < 6`), leaving
+        //   insufficient time (`8580 + 230 = 8810 > 8640`) for another trip before the `8640` deadline.
+        // - `FRONT_NORTH_CAT` (`4` protein, `rt = 354`, live-seen by North workers) reaches `8640`
+        //   (`projected_protein = 6 >= 6`, `affordable_at_slot = true`, `last_affordable_slot = true`).
+        v.food = [14, 2];
+        v.workers = [
+            v.sites[0],
+            v.sites[0],
+            v.sites[0],
+            (1580, 1100),
+            (1600, 1120),
+            v.sites[0],
+        ];
+        v.orders = [
+            WorkerOrder::Site(0),
+            WorkerOrder::Site(0),
+            WorkerOrder::Site(0),
+            WorkerOrder::Site(1),
+            WorkerOrder::Site(1),
+            WorkerOrder::Site(0),
+        ];
+        v.loaded = [false; 6];
+        v.residents = [0b10_0111, 0, 0];
+        v.patches[0] = Some(fly_patch(NW_FLY, 2, 8220));
+        v.patches[1] = Some(caterpillar_patch(FRONT_NORTH_CAT, 4, 8280));
+        assert_valid_view(&v);
+
+        assert_eq!(scout_round_trip_ticks(v.scout, NW_FLY, v.home).2, 249);
+        assert_eq!(
+            scout_round_trip_ticks(v.scout, FRONT_NORTH_CAT, v.home).2,
+            354
+        );
+
+        // 1. Without an uncertain returning load: slower 4-protein trip wins over faster 2-protein!
+        let dec_no_carrier = decide_scout_stateless(&v, &cfg);
+        assert!(
+            matches!(
+                dec_no_carrier,
+                ScoutDecision::Fetch(f)
+                    if f.patch_index == 1
+                        && f.expected_load == 4
+                        && f.earliest_spend_slot == 8640
+                        && f.projected_protein_at_slot == 6
+                        && f.affordable_at_slot
+                        && f.last_affordable_slot
+            ),
+            "expected slower 4-protein Fetch without carrier, got {dec_no_carrier:?}"
+        );
+
+        // 2. With an uncertain returning load (`loaded[5] = true`, `eta = 29 <= 60`):
+        // faster 2-protein trip must NOT suppress the guaranteed 4-protein last-slot trip!
+        let mut with_carrier = v.clone();
+        with_carrier.workers[5] = (703, 690);
+        with_carrier.orders[5] = WorkerOrder::Food;
+        with_carrier.loaded[5] = true;
+        with_carrier.residents = [0b00_0111, 0, 0];
+        assert_valid_view(&with_carrier);
+        let dec_with_carrier = decide_scout_stateless(&with_carrier, &cfg);
+        assert!(
+            matches!(
+                dec_with_carrier,
+                ScoutDecision::Fetch(f)
+                    if f.patch_index == 1
+                        && f.expected_load == 4
+                        && f.last_affordable_slot
+            ),
+            "expected slower 4-protein Fetch even with uncertain returning carrier, got {dec_with_carrier:?}"
+        );
+
+        // 3. Preserve `SugarSurvival` priority over `affordable_at_slot` protein funding, both
+        // without and with the returning carrier (using elevated `sugar_safety_floor = 14` so
+        // `FRONT_NORTH_CAT` still satisfies `affordable_at_slot` at `food = [14, 2]`).
+        v.patches[2] = Some(clover_patch(NW_CLOVER, 6, 8280));
+        with_carrier.patches[2] = Some(clover_patch(NW_CLOVER, 6, 8280));
+        cfg.sugar_safety_floor = 14;
+        for case in [&v, &with_carrier] {
+            assert_valid_view(case);
+            let dec = decide_scout_stateless(case, &cfg);
+            assert!(
+                matches!(
+                    dec,
+                    ScoutDecision::Fetch(f)
+                        if f.patch_index == 2
+                            && f.kind == FoodKind::Sugar
+                            && f.reason == FetchReason::SugarSurvival
+                ),
+                "expected SugarSurvival priority over brood funding, got {dec:?}"
+            );
+        }
+    }
+
+    #[test]
     fn scarce_sugar_case_overrides_watch_for_survival() {
         let cfg = ScoutConfig::default();
         let mut v = exposed_center_view(4200);
@@ -1636,22 +1737,31 @@ mod tests {
         assert_eq!(decide_scout_stateless(&pw, &cfg), baseline);
     }
 
-    /// Minimal physical world snapshot model reproducing `588f5a2:world.rs` kinematics, pantry,
-    /// and `ScoutView` projection to prove two distinct physical histories share one `ScoutView`.
+    /// Modeled `View.loaded[j]` cargo-bit ambiguity illustration reproducing `588f5a2:world.rs`
+    /// fixed-point kinematics, exact `7*t/900` sugar upkeep, `90`-tick clover regeneration, and
+    /// persistent `patches` observations over equal-duration runs (`7644..=7980`).
+    /// Does NOT claim full `World::new(seed)` history equivalence (`Cmd` dispatch queues and
+    /// rival state are outside this standalone module).
     #[derive(Clone)]
     struct PhysicalHistory {
         tick: u32,
         home: Pixel,
-        scout: Pixel,
+        scout_subpx: (i32, i32),
+        scout_goal: Option<Pixel>,
         sites: [Pixel; 3],
         workers_subpx: [(i32, i32); 6],
         orders: [WorkerOrder; 6],
-        /// Hidden cargo per worker `(patch_idx, amount)` (never exposed in `ScoutView`, only `loaded[j]`).
-        cargo: [Option<(usize, u32)>; 6],
+        /// Worker 6 (`j = 5`) trip state: `None` (resting at home), `Some((patch_idx, 0))`
+        /// (outbound `Seek`), or `Some((patch_idx, amount))` (inbound `Deliver`).
+        worker6_trip: Option<(usize, u32)>,
+        worker6_dispatch_tick: u32,
+        scout_depart_tick: u32,
         food: [u32; 2],
-        /// World truth for `[NW_CLOVER, NW_FLY_EAST]`.
-        supplies: [(Pixel, u32, u32); 2],
+        /// World truth `[(pos, kind, stock, cap)]` for `[NW_CLOVER, NW_FLY_EAST]`.
+        supplies: [(Pixel, u32, u32, u32); 2],
+        /// Persisted observations for `[NW_CLOVER, NW_FLY_EAST]` (`world.rs:368-377`).
         known_clover: Patch,
+        known_fly: Patch,
     }
 
     impl PhysicalHistory {
@@ -1660,44 +1770,126 @@ mod tests {
             (round(x), round(y))
         }
 
-        fn advance_worker_6_one_tick(&mut self) {
+        fn step_one_tick(&mut self) {
             self.tick += 1;
-            if let Some((patch_idx, amount)) = self.cargo[5] {
-                let goal = precise(self.home);
-                let step = worker_step_subpx(5);
-                let len = subpx_dist(self.workers_subpx[5], goal);
-                if len <= step {
-                    self.workers_subpx[5] = goal;
-                    self.cargo[5] = None;
-                    let kind_idx = self.supplies[patch_idx].1 as usize / 2;
-                    self.food[kind_idx] += amount;
-                } else {
-                    self.workers_subpx[5].0 += (goal.0 - self.workers_subpx[5].0) * step / len;
-                    self.workers_subpx[5].1 += (goal.1 - self.workers_subpx[5].1) * step / len;
+            // Exact `world.rs:430-436` clover (`kind == 0`) regeneration every 90 ticks.
+            if self.tick.is_multiple_of(90) {
+                for (.., kind, stock, cap) in &mut self.supplies {
+                    if *kind == 0 {
+                        *stock = (*stock + 1).min(*cap);
+                    }
                 }
             }
-            self.known_clover = Patch {
-                pos: self.supplies[0].0,
-                kind: self.supplies[0].1,
-                stock: self.supplies[0].2,
-                last: self.tick,
+
+            // Scout walks continuously using exact `SCOUT_STEP_SUBPX` once departed.
+            if self.tick >= self.scout_depart_tick
+                && let Some(goal_px) = self.scout_goal
+            {
+                let goal = precise(goal_px);
+                let len = subpx_dist(self.scout_subpx, goal);
+                if len <= SCOUT_STEP_SUBPX {
+                    self.scout_subpx = goal;
+                    self.scout_goal = None;
+                } else {
+                    self.scout_subpx.0 += (goal.0 - self.scout_subpx.0) * SCOUT_STEP_SUBPX / len;
+                    self.scout_subpx.1 += (goal.1 - self.scout_subpx.1) * SCOUT_STEP_SUBPX / len;
+                }
+            }
+
+            // Dispatch worker 6 from home on its scheduled `14`-tick slot (`world.rs:196`).
+            if self.worker6_trip.is_none() && self.tick == self.worker6_dispatch_tick {
+                let target_idx = usize::from(self.supplies[0].2 == 0);
+                self.worker6_trip = Some((target_idx, 0));
+            } else if let Some((patch_idx, amount)) = self.worker6_trip {
+                let step = worker_step_subpx(5);
+                if amount == 0 {
+                    // Outbound `Seek(patch_idx)`.
+                    let goal = precise(self.supplies[patch_idx].0);
+                    let len = subpx_dist(self.workers_subpx[5], goal);
+                    if len <= step {
+                        self.workers_subpx[5] = goal;
+                        let cap = if self.supplies[patch_idx].1.is_multiple_of(2) {
+                            2
+                        } else {
+                            4
+                        };
+                        let n = self.supplies[patch_idx].2.min(cap);
+                        self.supplies[patch_idx].2 -= n;
+                        self.worker6_trip = Some((patch_idx, n));
+                    } else {
+                        self.workers_subpx[5].0 += (goal.0 - self.workers_subpx[5].0) * step / len;
+                        self.workers_subpx[5].1 += (goal.1 - self.workers_subpx[5].1) * step / len;
+                    }
+                } else {
+                    // Inbound `Deliver(patch_idx, amount)`.
+                    let goal = precise(self.home);
+                    let len = subpx_dist(self.workers_subpx[5], goal);
+                    if len <= step {
+                        self.workers_subpx[5] = goal;
+                        self.worker6_trip = None;
+                        let kind_idx = self.supplies[patch_idx].1 as usize / 2;
+                        self.food[kind_idx] += amount;
+                    } else {
+                        self.workers_subpx[5].0 += (goal.0 - self.workers_subpx[5].0) * step / len;
+                        self.workers_subpx[5].1 += (goal.1 - self.workers_subpx[5].1) * step / len;
+                    }
+                }
+            }
+
+            // Exact `world.rs:244-246` deterministic sugar upkeep drain.
+            if (7 * self.tick) / 900 > (7 * (self.tick - 1)) / 900 {
+                self.food[0] = self.food[0].saturating_sub(1);
+            }
+
+            // Refresh persisted patch observations whenever any active surface observer covers them.
+            let scout_px = Self::round_px(self.scout_subpx);
+            let workers_px: [Pixel; 6] =
+                std::array::from_fn(|j| Self::round_px(self.workers_subpx[j]));
+            let sees = |target: Pixel| -> bool {
+                sight_disc_covers(self.home, HOME_RADIUS_PX, target)
+                    || sight_disc_covers(scout_px, SCOUT_RADIUS_PX, target)
+                    || workers_px.iter().enumerate().any(|(j, &wp)| {
+                        !(self.orders[j] == WorkerOrder::Food
+                            && !matches!(self.worker6_trip, Some((_, n)) if j == 5 && n > 0)
+                            && wp == self.home)
+                            && sight_disc_covers(wp, WORKER_RADIUS_PX, target)
+                    })
             };
+            if sees(self.supplies[0].0) {
+                self.known_clover = Patch {
+                    pos: self.supplies[0].0,
+                    kind: self.supplies[0].1,
+                    stock: self.supplies[0].2,
+                    last: self.tick,
+                };
+            }
+            if sees(self.supplies[1].0) {
+                self.known_fly = Patch {
+                    pos: self.supplies[1].0,
+                    kind: self.supplies[1].1,
+                    stock: self.supplies[1].2,
+                    last: self.tick,
+                };
+            }
         }
 
         fn project_view(&self) -> ScoutView {
+            let scout = Self::round_px(self.scout_subpx);
             let workers: [Pixel; 6] =
                 std::array::from_fn(|j| Self::round_px(self.workers_subpx[j]));
-            let loaded: [bool; 6] = std::array::from_fn(|j| self.cargo[j].is_some());
+            let mut loaded = [false; 6];
+            loaded[5] = matches!(self.worker6_trip, Some((_, n)) if n > 0);
             let mut patches = [None; 16];
             patches[0] = Some(self.known_clover);
             patches[1] = Some(caterpillar_patch(FRONT_CENTER_CAT, 4, self.tick));
+            patches[2] = Some(self.known_fly);
             let v = ScoutView {
                 tick: self.tick,
                 seat: 0,
                 home: self.home,
-                scout: self.scout,
+                scout,
                 scout_loaded: false,
-                scout_busy: false,
+                scout_busy: self.scout_goal.is_some(),
                 scout_returning: false,
                 workers,
                 loaded,
@@ -1720,7 +1912,7 @@ mod tests {
     }
 
     #[test]
-    fn adversarial_simpler_policy_match_and_distinct_physical_histories_ambiguity() {
+    fn adversarial_simpler_policy_match_and_cargo_bit_ambiguity_illustration() {
         let cfg = ScoutConfig::default();
 
         // Part A: Adversarial simpler-policy match — Center is covered by workers 5 & 6 (`visible`),
@@ -1735,84 +1927,75 @@ mod tests {
             LegalCmd::Scout(FRONT_CENTER_CAT)
         );
 
-        // Part B: Non-tautological physical ambiguity counterexample using two distinct world
-        // histories (`NW_CLOVER` `(880, 690)` vs collinear `NW_FLY_EAST` `(1219, 690)`):
-        // `(1219 - 880) * 128 = 43392 = 96 * 452` subpx (`worker_step_subpx(5)`).
-        // - History A: `NW_CLOVER` began with `14`, `NW_FLY_EAST` (`> 375 px` from home, unobserved)
-        //   began with `8`. Worker 6 harvested `2` sugar at `NW_CLOVER` (`t = 7930`) and walked `50`
-        //   ticks West to `x = 880*128 - 50*452 = 90040` (`pixel = (703, 690)`).
-        // - History B: `NW_CLOVER` began with `12`, `NW_FLY_EAST` began with `10`. Worker 6 harvested
-        //   `2` protein at `NW_FLY_EAST` (`t = 7834`) and walked `146` ticks West (`50 + 96`) to the
-        //   EXACT SAME subpixel `(90040, 690*128)` (`pixel = (703, 690)`).
+        // Part B: Equal-duration (`7644..=7980`, 336 ticks) cargo-bit ambiguity illustration with
+        // exact sugar upkeep, 90-tick clover regen, and persisted `NW_FLY_EAST` observation.
+        // (`NW_CLOVER` `(880, 690)` is `80` ticks from home; `NW_FLY_EAST` `(1226, 690)` is `178`
+        // ticks from home; `7840 + 80 = 7920` vs `7644 + 178 = 7822`, `7920 - 7822 = 98` ticks.)
+        // Both runs start with `NW_FLY_EAST` already observed at `7822` (e.g. scout sweep before
+        // returning to Center by `7980`): History A harvests `2` sugar at `NW_CLOVER` (`t = 7920`,
+        // clover `10 -> 14` via 4 regens `- 2 -> 12`, fly stays `8`); History B harvests `2` protein
+        // at `NW_FLY_EAST` (`t = 7822`, clover stays `12`, fly `10 -> 8`).
         let sites = [(1800, 640), (1800, 1200), (1800, 1760)];
-        let worker_pos_subpx = [
+        let base_workers = [
             precise(sites[0]),
             precise(sites[0]),
             precise(sites[0]),
             precise(sites[0]),
-            precise(sites[0]), // worker 5 standing at North? Keep Center exposed by placing at (1100, 920):
-            (90040, 690 * 128),
+            precise((1100, 920)),
+            precise((600, 690)),
         ];
-        let mut h_base_pos = worker_pos_subpx;
-        h_base_pos[4] = precise((1100, 920));
+        let orders = [
+            WorkerOrder::Site(0),
+            WorkerOrder::Site(0),
+            WorkerOrder::Site(0),
+            WorkerOrder::Site(0),
+            WorkerOrder::Site(1),
+            WorkerOrder::Food,
+        ];
 
         let mut hist_sugar = PhysicalHistory {
-            tick: 7930,
+            tick: 7644,
             home: (600, 690),
-            scout: (1800, 1200),
+            scout_subpx: precise(NW_FLY_EAST),
+            scout_goal: Some((1800, 1200)),
             sites,
-            workers_subpx: [
-                h_base_pos[0],
-                h_base_pos[1],
-                h_base_pos[2],
-                h_base_pos[3],
-                h_base_pos[4],
-                precise(NW_CLOVER),
-            ],
-            orders: [
-                WorkerOrder::Site(0),
-                WorkerOrder::Site(0),
-                WorkerOrder::Site(0),
-                WorkerOrder::Site(0),
-                WorkerOrder::Site(1),
-                WorkerOrder::Food,
-            ],
-            cargo: [None, None, None, None, None, Some((0, 2))],
-            food: [14, 4],
-            supplies: [(NW_CLOVER, 0, 12), (NW_FLY_EAST, 2, 8)],
-            known_clover: clover_patch(NW_CLOVER, 12, 7930),
+            workers_subpx: base_workers,
+            orders,
+            worker6_trip: None,
+            worker6_dispatch_tick: 7840, // `560 * 14` -> arrives `NW_CLOVER` at `7920`
+            scout_depart_tick: 7822, // exits `NW_FLY_EAST` `410 px` disc around `7898`, reaches Center `< 7980`
+            food: [17, 4],           // drains 3 upkeep over `7644..=7980` -> `[14, 4]`
+            supplies: [(NW_CLOVER, 0, 10, 14), (NW_FLY_EAST, 2, 8, 8)],
+            known_clover: clover_patch(NW_CLOVER, 10, 7644),
+            known_fly: fly_patch(NW_FLY_EAST, 8, 7644),
         };
         let mut hist_protein = PhysicalHistory {
-            tick: 7834,
+            tick: 7644,
             home: (600, 690),
-            scout: (1800, 1200),
+            scout_subpx: precise(NW_FLY_EAST),
+            scout_goal: Some((1800, 1200)),
             sites,
-            workers_subpx: [
-                h_base_pos[0],
-                h_base_pos[1],
-                h_base_pos[2],
-                h_base_pos[3],
-                h_base_pos[4],
-                precise(NW_FLY_EAST),
-            ],
-            orders: hist_sugar.orders,
-            cargo: [None, None, None, None, None, Some((1, 2))],
-            food: [14, 4],
-            supplies: [(NW_CLOVER, 0, 12), (NW_FLY_EAST, 2, 8)],
-            known_clover: clover_patch(NW_CLOVER, 12, 7834),
+            workers_subpx: base_workers,
+            orders,
+            worker6_trip: Some((1, 0)), // `546 * 14 = 7644` -> arrives `NW_FLY_EAST` at `7822`
+            worker6_dispatch_tick: 7644,
+            scout_depart_tick: 7822,
+            food: [17, 4],
+            supplies: [(NW_CLOVER, 0, 12, 12), (NW_FLY_EAST, 2, 10, 10)],
+            known_clover: clover_patch(NW_CLOVER, 12, 7644),
+            known_fly: fly_patch(NW_FLY_EAST, 10, 7644),
         };
-        for _ in 0..50 {
-            hist_sugar.advance_worker_6_one_tick();
-        }
-        for _ in 0..146 {
-            hist_protein.advance_worker_6_one_tick();
+
+        for _ in 7645..=7980 {
+            hist_sugar.step_one_tick();
+            hist_protein.step_one_tick();
         }
         assert_eq!(hist_sugar.tick, 7980);
         assert_eq!(hist_protein.tick, 7980);
-        assert_ne!(hist_sugar.cargo[5], hist_protein.cargo[5]);
+        assert_ne!(hist_sugar.worker6_trip, hist_protein.worker6_trip);
 
-        // Both distinct histories produce the EXACT same `ScoutView` at `tick = 7980` (`<= 60` ticks
-        // from delivery):
+        // Both runs project the EXACT same `ScoutView` at `tick = 7980` (with `NW_CLOVER`,
+        // `FRONT_CENTER_CAT`, and persisted `NW_FLY_EAST` passing bidirectional visibility):
         let view_sugar = hist_sugar.project_view();
         let view_protein = hist_protein.project_view();
         assert_eq!(view_sugar, view_protein);
@@ -1821,11 +2004,10 @@ mod tests {
             decide_scout_stateless(&view_protein, &cfg)
         );
 
-        // 30 ticks later (`(90040 - 76800) / 452 = 29.29 -> 30 ticks`), the two
-        // indistinguishable views yield different pantry stocks!
+        // 30 ticks later (`tick = 8010`, zero upkeep in `7981..=8010`, delivery at `8000`):
         for _ in 0..30 {
-            hist_sugar.advance_worker_6_one_tick();
-            hist_protein.advance_worker_6_one_tick();
+            hist_sugar.step_one_tick();
+            hist_protein.step_one_tick();
         }
         assert_eq!(hist_sugar.food, [16, 4]);
         assert_eq!(hist_protein.food, [14, 6]);
