@@ -1,0 +1,340 @@
+/* A single instrument rail and an unobstructed 3:2 field. Camera controls
+   share the header so clicking anywhere on the canvas issues a map order. */
+[data-skirmish] body {
+  display: block;
+  background: radial-gradient(ellipse at 46% 35%, #223930, #091411 79%);
+}
+[data-skirmish] main {
+  --rail: 54px;
+  --orders: 50px;
+  --keys: 32px;
+  --hud: clamp(285px, 100vw - var(--field), 384px);
+  --field: calc((100dvh - var(--rail) - var(--orders) - var(--keys)) * 1.5);
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) var(--hud);
+  grid-template-rows: var(--rail) minmax(0, 1fr) var(--orders) var(--keys);
+  width: min(100%, max(1100px, var(--field) + var(--hud)));
+  min-width: 0;
+  height: 100dvh;
+  padding: 0;
+  background: #0a1915;
+  box-shadow: 0 0 64px #020b0888;
+}
+[data-skirmish] header,
+[data-skirmish] #screen,
+[data-skirmish] #viewport {
+  display: contents;
+}
+[data-skirmish] .side {
+  grid-area: 1 / 1;
+  padding-inline: 16px;
+}
+[data-skirmish] h1 {
+  font-size: 26px;
+}
+[data-skirmish] #chapter {
+  display: none;
+}
+[data-skirmish] .tools {
+  grid-area: 1 / 2 / 2 / -1;
+  justify-self: end;
+  padding-inline: 12px;
+}
+[data-skirmish] #controls {
+  grid-area: 1 / 2;
+  place-self: center start;
+  position: static;
+  padding: 0 0 0 12px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+[data-skirmish] #clock {
+  color: var(--gold);
+  letter-spacing: 0.025em;
+}
+[data-skirmish] main :is(button, select) {
+  border-radius: 5px;
+}
+[data-skirmish] :is(.tools, #controls) button,
+[data-skirmish] #command button {
+  padding: 7px 10px;
+  white-space: nowrap;
+}
+[data-skirmish] :is(.tools, #controls) button:not(:hover, .active) {
+  background: #d3ffe409;
+}
+[data-skirmish] #controls :is(#zoomIn, #zoomOut) {
+  min-width: 34px;
+}
+[data-skirmish] #board,
+[data-skirmish] #area,
+[data-skirmish] #toast {
+  grid-area: 2 / 1 / 3 / 3;
+  position: static;
+  place-self: center;
+}
+[data-skirmish] #board {
+  width: min(100%, var(--field));
+  height: auto;
+  aspect-ratio: 3 / 2;
+  outline: 1px solid var(--line);
+}
+[data-skirmish] #area,
+[data-skirmish] #toast {
+  background: #071712e6;
+  border-radius: 5px;
+  padding: 7px 12px;
+  /* Keep followWorker's measured safe area relative to the board when
+     a narrow window leaves space above and below the canvas. */
+  margin: max(10px, (var(--field) + var(--hud) - 100vw) / 3) 10px;
+  line-height: 1.25;
+  font-size: 13px;
+}
+[data-skirmish] #area {
+  place-self: start;
+}
+[data-skirmish] #terrain {
+  font-size: 17px;
+}
+[data-skirmish] #toast {
+  align-self: end;
+  transform: none;
+}
+[data-skirmish] #panel {
+  grid-area: 2 / 3 / -1 / 4;
+  display: flex;
+  background: linear-gradient(#1d342b, #11241f);
+  border-radius: 0;
+  padding: 12px 15px;
+  gap: 8px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #729782 #1c352b;
+}
+[data-skirmish] #mini {
+  max-width: min(100%, 39dvh);
+  margin: 5px auto 1px;
+  border-radius: 3px;
+}
+[data-skirmish] #list {
+  min-height: 90px;
+}
+[data-skirmish] #meters div {
+  border-radius: 3px;
+  padding: 5px 8px;
+}
+[data-skirmish] #meters small {
+  font-size: 10px;
+}
+[data-skirmish] #meters b {
+  line-height: 1.15;
+}
+[data-skirmish] #found,
+[data-skirmish] #carto small {
+  color: var(--cream);
+}
+[data-skirmish] #free,
+[data-skirmish] #explored {
+  font-size: 12px;
+  font-weight: 600;
+}
+[data-skirmish] .row:has(.site.active) {
+  background: #94efd510;
+  box-shadow: inset 2px 0 var(--mint);
+}
+[data-skirmish] .row .site {
+  padding-left: 7px;
+}
+[data-skirmish] #command,
+[data-skirmish] footer {
+  grid-column: 1 / 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 14px;
+}
+[data-skirmish] #command {
+  grid-row: 3;
+  background: #192d25;
+  border-block: 1px solid var(--line);
+}
+[data-skirmish] #pickCrew {
+  border-color: #ffce7966;
+  color: var(--gold);
+  background: #ffce7910;
+}
+[data-skirmish] #pickCrew:is(.active, [aria-pressed="true"], :enabled:hover) {
+  background: var(--gold);
+  color: #15231d;
+}
+[data-skirmish] label:has(#fallback) {
+  display: none;
+}
+/* Keep camera margins fixed when hiding the overlays. */
+[data-skirmish] .clean :is(#area, #toast) {
+  visibility: hidden;
+}
+[data-skirmish] #cleanView {
+  margin-left: auto;
+}
+[data-skirmish] #orderNote {
+  font-size: 13px;
+  margin-left: 5px;
+}
+[data-skirmish] footer {
+  grid-row: 4;
+  margin: 0;
+  line-height: 1.2;
+  font-size: 11px;
+  flex-wrap: nowrap;
+}
+[data-skirmish] #log {
+  color: var(--mint);
+}
+@media (max-height: 800px), (max-width: 1150px) {
+  [data-skirmish] main {
+    --rail: 44px;
+    --orders: 42px;
+    --keys: 28px;
+  }
+  [data-skirmish] .side {
+    padding-inline: 10px;
+  }
+  [data-skirmish] h1 {
+    font-size: 22px;
+  }
+  [data-skirmish] #controls {
+    padding-left: 6px;
+  }
+  [data-skirmish] .tools {
+    padding-inline: 7px;
+    gap: 4px;
+  }
+  [data-skirmish] :is(.tools, #controls, #command) button {
+    font-size: 12px;
+    padding: 6px 7px;
+  }
+  [data-skirmish] #panel {
+    padding: 7px 10px;
+    gap: 5px;
+  }
+  [data-skirmish] #mini {
+    max-width: clamp(145px, 150dvh - 806px, 100%);
+  }
+  [data-skirmish] #brood {
+    margin-top: 4px;
+    padding: 7px 2px;
+    font-size: 13px;
+  }
+  [data-skirmish] #planters {
+    padding: 4px 0;
+  }
+  [data-skirmish] #orderNote {
+    font-size: 12px;
+    line-height: 1.2;
+  }
+}
+@media (max-width: 1008px) {
+  [data-skirmish] main {
+    --rail: 80px;
+    grid-template-rows: 42px 38px minmax(0, 1fr) var(--orders) var(--keys);
+  }
+  [data-skirmish] #controls {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-self: center;
+    border: none;
+    padding: 0;
+  }
+  [data-skirmish] :is(#board, #area, #toast) {
+    grid-row: 3;
+  }
+  [data-skirmish] #panel {
+    grid-row: 3 / -1;
+  }
+  [data-skirmish] #command {
+    grid-row: 4;
+  }
+  [data-skirmish] footer {
+    grid-row: 5;
+  }
+  [data-skirmish] footer span:last-child {
+    display: none;
+  }
+}
+@media (max-width: 930px) {
+  [data-skirmish] main {
+    --orders: 66px;
+  }
+  [data-skirmish] #command {
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 4px;
+  }
+  [data-skirmish] #orderNote {
+    order: 1;
+    flex-basis: 100%;
+    margin: 0;
+  }
+}
+/* Stack on touch-size screens. Keep trail orders immediately below the map. */
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  [data-skirmish] main {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(7, auto);
+  }
+  [data-skirmish] .side {
+    max-width: none;
+    justify-content: center;
+    padding: 7px;
+  }
+  [data-skirmish] .tools {
+    grid-area: 2 / 1;
+    justify-content: center;
+    justify-self: center;
+    flex-wrap: wrap;
+  }
+  [data-skirmish] .audioTools {
+    position: static;
+  }
+  [data-skirmish] #controls {
+    grid-area: 3 / 1;
+    margin: 5px 0;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  [data-skirmish] :is(#board, #area, #toast) {
+    grid-area: 4 / 1;
+  }
+  [data-skirmish] #board {
+    width: 100%;
+  }
+  [data-skirmish] :is(#area, #toast) {
+    margin: 4px;
+  }
+  [data-skirmish] #toast {
+    font-size: 11px;
+    padding: 5px;
+  }
+  [data-skirmish] #command {
+    grid-area: 5 / 1;
+    flex-wrap: wrap;
+    padding: 7px;
+  }
+  [data-skirmish] footer {
+    grid-area: 6 / 1;
+    padding: 6px;
+  }
+  [data-skirmish] #panel {
+    grid-area: 7 / 1;
+  }
+  [data-skirmish] #mini {
+    max-width: 228px;
+  }
+  [data-skirmish] #list {
+    min-height: 210px;
+  }
+}

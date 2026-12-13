@@ -1,7 +1,13 @@
 """Compile one offline HTML file with Rust's wasm32-unknown-unknown target."""
 from pathlib import Path
+import argparse
 import base64
 import subprocess
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--swarm", type=Path, help="Embed the supplied tactical/swarm.js in Skirmish only")
+args = parser.parse_args()
+swarm = args.swarm.read_text() if args.swarm else None
 
 root = Path(__file__).resolve().parent
 out = root / "target"
@@ -26,3 +32,25 @@ html = html.replace("/*GAME*/", code)
 print(out / "yard.html")
 print(out / "planters.html")
 print(out / "crews.html")
+
+# The alternative opponent and controls stay outside campaign replays.
+skirmish = out / "skirmish.wasm"
+subprocess.run([
+    "rustc", "--edition=2024", "--cfg", "skirmish", "-O", "-C", "strip=debuginfo",
+    "--crate-type=cdylib", "--target=wasm32-unknown-unknown", "bridge.rs", "-o", str(skirmish)
+], cwd=root, check=True)
+source = (root / "game.html").read_text()
+source = source.replace('<html lang="en">', '<html lang="en" data-planter data-skirmish>', 1)
+source = source.replace('</style>', (root / "skirmish.css").read_text() + '</style>', 1)
+source = source.replace('<footer>', (root / "skirmish.html").read_text() + '<footer>', 1)
+source = source.replace("WASM_BYTES", base64.b64encode(skirmish.read_bytes()).decode("ascii"))
+source = source.replace("GRASS_BYTES", base64.b64encode((root / "habitat.png").read_bytes()).decode("ascii"))
+nest = base64.b64encode((root / "skirmish_nest.png").read_bytes()).decode("ascii")
+extras = [f"const nestTile = new Image(); nestTile.src = 'data:image/png;base64,{nest}';"]
+extras.extend((root / f"{name}.js").read_text() for name in
+              ["skirmish", "skirmish_steer", "skirmish_contact", "skirmish_marks"])
+if swarm is not None:
+    extras.extend([swarm, (root / "skirmish_3d.js").read_text()])
+controls = "\n;\n".join(extras)
+(out / "skirmish.html").write_text(source.replace("/*GAME*/", controls + "\n;\n" + code))
+print(out / "skirmish.html")

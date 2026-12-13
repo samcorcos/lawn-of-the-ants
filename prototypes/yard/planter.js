@@ -1,7 +1,7 @@
 // Live artwork uses only this seat's view. Remembered sightings are labels,
 // never a substitute for visible terrain, workers or a moving expedition.
-function drawPlanter(g, s, t, cam) {
-  if (s[552]) planterLayer.paint(g, s, t, cam);
+function drawPlanter(g, s, t, cam, selected, clean = false) {
+  if (s[552]) planterLayer.paint(g, s, t, cam, clean);
 }
 
 function drawPlanterLabels(g, s, t, cam) {
@@ -170,7 +170,7 @@ const planterLayer = (() => {
     return tile;
   }
 
-  function paint(c, s, t, cam) {
+  function paint(c, s, t, cam, clean) {
     for (let i = 0; i < 2; i++) {
       const b = 576 + i * 8,
         x = s[b + 1],
@@ -220,7 +220,7 @@ const planterLayer = (() => {
     }
     // Only the player's own dispatch has a known destination. Never infer
     // the opposing caravan's route from a glimpse of its escort.
-    if (s[553] === 2 || s[553] === 4) {
+    if (!clean && (s[553] === 2 || s[553] === 4)) {
       const b = 576 + 8 * s[554],
         returning = s[553] === 4;
       if (!returning && !s[b]) return;

@@ -468,7 +468,7 @@ const drawObjects = (() => {
     line(x, y - 3 - g * 6, x, y + 3 + g * 6, '#fffee0', 1.2);
   }
 
-  return function drawObjects(ctx, s, t, cam) {
+  return function drawObjects(ctx, s, t, cam, selected, nestTile) {
     if (!images.length) {
       [clover, plum, fly, caterpillar, nest, nest].forEach((p, i) => images.push(bake(p, i < 4)));
     }
@@ -483,7 +483,8 @@ const drawObjects = (() => {
       const w = spent ? 203 : 264;
       pose(x, y, angle);
       if (spent) c.globalAlpha *= 0.53;
-      c.drawImage(images[kind][far][spent ? 1 : 0], -w / 2, -w / 2, w, w);
+      const image = kind >= 4 && nestTile?.naturalWidth ? nestTile : images[kind][far][spent ? 1 : 0];
+      c.drawImage(image, -w / 2, -w / 2, w, w);
       if (kind === 0 && !spent) glint(-8, -6, t + 0.003 * x);
       end();
     }

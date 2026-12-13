@@ -1,5 +1,7 @@
 # Into the backyard
 
+**[Play the skirmish trial](skirmish.md)** to steer a scout, select a working trail and move its crew as red changes course. The trial has its own rival and leaves campaign saves alone.
+
 [Exploration and automation plan](foraging.md) · [Measured strategy comparisons](findings.md) · [Experiment #19](https://github.com/samcorcos/lawn-of-the-ants/issues/19)
 
 Your nest knows one source of sugar. The richest areas lie in contested ground. Put your scout on a supply run, or send workers directly and keep exploring. The reds have to find food too. Look for their traffic, then decide whether to rush their patch or leave them waiting in a queue while you exploit a quieter route.

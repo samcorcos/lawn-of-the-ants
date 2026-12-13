@@ -1,0 +1,79 @@
+# Skirmish · The race for the planters
+
+**Can you spot red changing course in time to save a delivery?** Steer one scout and direct your foragers in a standalone race. Both colonies take food from the same patches. Win by raising three broods and stocking 70 sugar and 12 protein before red within five game minutes. Twenty seconds at zero sugar ends a colony. The contest is over pickups and settlement. There is no damage, fighting or territory capture.
+
+## Open the trial
+
+From `prototypes/yard` with Python 3 and current stable Rust, build the offline pages.
+
+```sh
+rustup target add wasm32-unknown-unknown
+python3 build.py
+```
+
+Open `target/skirmish.html` in a desktop browser. Both sides wait for your first order. Yard 8 is seed 7. Retry repeats it. For the regular opponent and controls on the same terrain open `target/planters.html?planter=7`. The trial keeps its own local win count. It does not advance the campaign or record campaign replays.
+
+For articulated workers, supply a local copy of [swarm.js from Grass #18](https://github.com/samcorcos/lawn-of-the-ants/blob/b71911a/crates/grass/tactical/swarm.js) and rebuild.
+
+```sh
+python3 build.py --swarm ../../crates/grass/tactical/swarm.js
+```
+
+Both builds write the same file. The default uses Canvas. The optional build draws live WebGL 2 workers over a 2D field and falls back to Canvas if necessary. Append `?canvas=1` to compare. Terrain, shadows and footing do not simulate a fully 3D world.
+
+## Play a first race
+
+1. **Find sugar.** Click clover to lead a run. The first delivery calls up to two workers. To keep exploring instead, right-click food, Shift-click or use **+** to assign one worker. If everyone is busy this can pull one from the largest other crew. **−** recalls one.
+2. **Find protein.** Hold **WASD** or click open ground. Steering skirts known food. Click a patch or **↗** to collect deliberately. The scout finishes carrying before taking its next trip. Gold circles mark sugar and pink diamonds mark protein. Hollow marks show old reports.
+3. **Watch for red.** A chevron shows facing. A double mark signals a rival near visible, stocked food on a route you are using. Marks disappear at the edge of sight. Waiting for a second sighting can save an unnecessary retreat or cost you the last load.
+4. **Redirect a trail.** Click a working ant between patches or press **Q** to cycle staffed trails. The rings identify the crew. Click another patch or its name to transfer assignments. **X** recalls the selected crew. **Esc** cancels outstanding changes. A direct **+** or **−** also interrupts. Already issued orders stand and loaded workers finish their trips.
+5. **Grow or expand.** **B** commits 8 sugar, 6 protein and a nurse for 12 seconds. Two more workers increase upkeep. A daughter can shorten return trips. The march ties up three workers and costs 10 sugar and 4 protein. Keep 6 sugar in reserve. Inspect discovered sites with **1** and **2** and use the founding button to depart. Lose the race to the site and the provisions are gone. Both entrances share supplies. You can win from home.
+
+Drag or use arrows to pan, scroll to zoom, **F** to follow the scout, **H** for home and **G** for the caravan or daughter. **V** toggles Clean view. It hides trails, chevrons, labels and field text while keeping the controls, selection rings and a marker for distant scout orders. **Space** pauses for orders. Use the speed button for ½×, 1× or 2×. Moving the camera never reveals hidden stock.
+
+## What to test
+
+Try staying on a contested plum, then retry and move that crew to protein at the first double mark. Which food ran short? Which delivery was already committed? Ask whether the rival changed the decision before the result appeared. Repeat on a new yard and at half speed. A useful cue should sometimes justify staying. If the same opening always wins, or clicking faster alone decides the race, revisit the rule.
+
+The [matched study](skirmish_study.md) found 52 losses became wins and 40 wins became losses in 1,536 scripted comparisons for the reacting rival. At the first diversion the other seat saw both target and scout in only 430 of 868 cases. The [sparse orders study](skirmish_sparse.md) found a 19-command opening that beat the regular rival and lost to this one. A different expansion script still won with over half a minute unattended. Human readability and difficulty remain open.
+
+## How it works
+
+The skirmish build compiles [a separate Rust entry point](bridge.rs) with `--cfg skirmish`. Both sides advance together at 30 Hz. Every 15 ticks [red](skirmish_ai.rs) reads its own filtered observation. After committing a caravan it can divert its scout to a nearby finite patch with a visible opponent and enough stock for another load. Chevrons reveal no destination.
+
+[Trail selection](skirmish.js) changes assignments once, at most one release per half second. Reassignment uses a separate ordinary order. A nurse or new recruit can consume the released capacity. Check the counts if the transfer stalls. The normal empty-trail fallback and standing crew planner are disabled. Only the scout accepts direct steering.
+
+## Reproduce the checks
+
+Build first so the steering suite finds `target/yard.wasm`. Browser checks require Node.js with Playwright and Chromium. The win script drives the controls on the opening yard and saves screenshots under `target/`.
+
+```sh
+mkdir -p target/skirmish
+rustc --edition=2024 -O --cfg skirmish --test bridge.rs -o target/skirmish/bridge
+target/skirmish/bridge --test-threads=1
+for unit in skirmish_study skirmish_sparse
+do
+  rustc --edition=2024 -O --test "$unit.rs" -o "target/skirmish/$unit-tests"
+  "target/skirmish/$unit-tests"
+  rustc --edition=2024 -O "$unit.rs" -o "target/skirmish/$unit"
+done
+target/skirmish/skirmish_study > target/skirmish/held.csv
+target/skirmish/skirmish_sparse
+node --test skirmish_steer.test.cjs
+node skirmish_contact.test.cjs
+node skirmish.test-browser.cjs
+node skirmish_win.cjs
+```
+
+To compare clean and marked views in WebGL 2 and Canvas, run the visual suite after the optional build. It compares camera state across toggles and player observations through a complete race.
+
+```sh
+python3 build.py --swarm ../../crates/grass/tactical/swarm.js
+node skirmish_visual.test-browser.cjs
+```
+
+To preview the entrance, use Blender and Grass’s `tactical/nests.py` in the adjacent source tree. Omit `-- --preview` only to replace `skirmish_nest.png`. See [yard provenance](README.md#provenance) for the backdrop and asset terms.
+
+```sh
+blender --background --factory-startup --disable-autoexec --threads 3 --python-exit-code 2 --python skirmish_nest.py -- --preview
+```

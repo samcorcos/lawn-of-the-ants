@@ -35,3 +35,21 @@ pub extern "C" fn reset_planter(seed: u32) {
 
 #[cfg(test)]
 mod planter_checks;
+
+#[cfg(skirmish)]
+mod skirmish_ai;
+
+// Only the offline skirmish calls this export. Read the clock from the
+// simulation, so pausing or changing speed cannot grant extra decisions.
+#[cfg(skirmish)]
+#[unsafe(no_mangle)]
+pub extern "C" fn step_skirmish(x: i32, y: i32, action: u32) {
+    GAME.with_borrow_mut(|(w, _)| {
+        let other = if w.elapsed_ticks().is_multiple_of(15) {
+            skirmish_ai::decide(&w.view(1), w.elapsed_ticks())
+        } else {
+            (-1, -1, 0)
+        };
+        w.step_pair((x, y, action), other);
+    });
+}

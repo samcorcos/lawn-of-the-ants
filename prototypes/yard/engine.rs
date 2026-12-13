@@ -370,6 +370,11 @@ pub struct World {
 }
 
 impl World {
+    #[cfg(skirmish)]
+    pub fn elapsed_ticks(&self) -> u32 {
+        self.tick
+    }
+
     pub fn new(seed: u32) -> Self {
         let sites = layout::sites(seed);
         let mut w = Self {

@@ -5,7 +5,8 @@
     ? run.level === 5
     : querySeed !== null || document.documentElement.hasAttribute('data-planter');
   const practice = !run && document.documentElement.hasAttribute('data-crews');
-  const victoryKey = practice ? 'yard-crew-wins-1' : planter ? 'yard-planter-wins-1' : 'yard-wins-1';
+  const skirmish = !run && document.documentElement.hasAttribute('data-skirmish');
+  const victoryKey = skirmish ? 'yard-skirmish-wins-1' : practice ? 'yard-crew-wins-1' : planter ? 'yard-planter-wins-1' : 'yard-wins-1';
   const planters = [576, 584];
   const directions = ['North', 'South'];
   const $ = (id) => document.getElementById(id),
@@ -39,6 +40,7 @@
     speed = 1,
     muted = false,
     following = false,
+    clean = false,
     worker = 0,
     dirty = true;
   let last = performance.now(),
@@ -50,6 +52,13 @@
     highest = 0;
   let cam = { x: 0, y: 800, w: 1200, h: 800, z: 1 },
     drag = null;
+  const tactics = skirmish ? new FieldOrders({
+    name, known: () => known, wake: awaken,
+    cue(...args) {
+      dirty = true;
+      cue(...args);
+    },
+  }) : null;
   const plan = practice ? new CrewPlan() : null;
   const crewUI = plan
     ? new CrewUI(plan, {
@@ -166,6 +175,7 @@
     dirty = true;
   }
   function reset(n) {
+    tactics?.reset();
     plan?.reset();
     seed = n;
     if (planter) wasm.reset_planter(seed);
@@ -200,6 +210,10 @@
     close();
     running = true;
     if (run) return;
+    if (tactics) {
+      following = true;
+      followWorker();
+    }
     soundscape.start();
     soundscape.pause(false);
     soundscape.cue('mark');
@@ -348,6 +362,7 @@
     saveView();
   }
   function brief(n = seed) {
+    if (tactics) return start(n);
     reset(n);
     if (planter)
       return show(
@@ -398,12 +413,18 @@
   }
   function guide(back = close) {
     show(
-      'Out on the lawn',
+      tactics ? 'The race for the planters' : 'Out on the lawn',
       'Field guide   /   Exploration',
-      '<p><b>Explore.</b> Click open ground or steer with WASD. Drag or use arrow keys to pan. The wheel changes scale. F follows the scout. Click the field map to look ahead without revealing new ground.</p>' +
+      (tactics
+        ? '<p><b>Win the yard.</b> Raise three broods and stock 70 sugar and 12 protein before red. WASD skirts known food. Click a patch to collect it. Your scout carries a load home before accepting the next trip.</p>' +
+          '<p><b>Move a crew.</b> Click a working ant or press Q to cycle staffed trails. Click a different food source or its name. X recalls the selected crew. Escape cancels remaining changes. Workers finish their trips. One assignment moves every half second. Right-click food to add one worker.</p>' +
+          '<p><b>Watch red.</b> Chevrons show facing. A double mark means a rival is near stocked food on a trail you are using. A sighting does not reveal their orders.</p>' +
+          '<p><b>Clean view.</b> Press V to hide routes, labels and chevrons. A pale ring marks your destination. Press V again to restore the overlays.</p>'
+        : '') +
+        '<p><b>Explore.</b> Click open ground or steer with WASD. Drag or use arrow keys to pan. The wheel changes scale. F follows the scout. Click the field map to look ahead without revealing new ground.</p>' +
         '<p><b>Read the map.</b> Gold circles mean sugar. Pink diamonds mean protein. Hollow marks are memories. Only your ants reveal current stock and passing reds. Click a food name in the list to locate it.</p>' +
         '<p><b>Recruit.</b> Click food or ↗ to lead a trip. A first delivery calls up to two workers. Shift-click a food source or use + to send a worker directly. Use − to recall one. If all are assigned, + borrows from the largest other party. Trips finish before reassignment.</p>' +
-        (practice
+        (tactics ? '' : practice
           ? '<p><b>Crew orders.</b> Manual sends one worker at a time. Bulk adjusts one trail once with the workers free now. Hold refills a crew when new workers arrive. Neither helper pulls workers from another route. They adjust one assignment per half second.</p><p><b>Change your mind.</b> A direct + or − releases only that trail. Release keeps its workers. Zero recalls them after their trips. Switching modes cancels all plans. Stale sightings can still attract workers until an ant spots the empty patch. Watch sugar when new workers go to protein.</p>'
           : '<p><b>Delegate.</b> Choose a known fallback under Empty trails to move crews from depleted fruit and insects, one worker per second. Clover grows back slowly. Other sources can be picked clean by either colony.</p>') +
         '<p><b>Grow.</b> B spends ' +
@@ -558,6 +579,7 @@
       $('scroll').prepend(row);
       crewUI?.add(i, row);
       $('site' + i).onclick = () => {
+        if (tactics?.order(s, i)) return;
         selected = i;
         pan(s[r], s[r + 1]);
       };
@@ -593,6 +615,7 @@
     if (plan && a >= 1 && a <= 32 && plan.release((a - 1) % 16)) {
       cue('Target released · Manual control', 'mark', 2);
     }
+    if (a <= 32) tactics?.cancel();
     orders.push(a);
     dirty = true;
     soundscape.cue('mark');
@@ -608,6 +631,7 @@
       return s[24] ? from + 1 : 0;
     }
     if (orders.length) return orders.shift();
+    if (tactics) return tactics.next(s);
     const to = Number($('fallback').value);
     if (to < 0 || !s[sites[to] + 2] || s[30] < nextTransfer) return 0;
     const from = known.find((i) => i !== to && s[sites[i] + 10] && s[sites[i] + 5] && !s[sites[i] + 2]);
@@ -624,8 +648,11 @@
       const dx = axis('d', 'a'),
         dy = axis('s', 'w');
       if (dx || dy) {
-        x = clamp(s[296] + dx * 105, 8, 3592);
-        y = clamp(s[297] + dy * 105, 8, 2392);
+        if (tactics) [x, y] = scoutStride(s, dx, dy);
+        else {
+          x = clamp(s[296] + dx * 105, 8, 3592);
+          y = clamp(s[297] + dy * 105, 8, 2392);
+        }
         move = null;
       } else if (move) {
         [x, y] = move;
@@ -640,7 +667,8 @@
     const automatic = plan && !orders.length ? plan.next(s, known) : 0;
     const assigned = automatic ? plan.target((automatic - 1) % 16) : null;
     const a = plan ? orders.shift() ?? automatic : next();
-    wasm.step(x, y, a);
+    if (tactics) wasm.step_skirmish(x, y, a);
+    else wasm.step(x, y, a);
     if (run) run.step(x, y, a);
     s = read();
     plan?.update(old, s, automatic);
@@ -845,6 +873,7 @@
       $('plus' + i).disabled = (!s[r + 2] && s[r + 10] !== 0) || s[r + 5] >= crew;
     }
     crewUI?.render(s);
+    tactics?.update(s);
     const contest = known.find((i) => s[sites[i] + 13] > 0 && s[sites[i] + 6] > 0);
     txt(
       'alert',
@@ -863,7 +892,7 @@
         : 'Click a name to locate. Shift-click food or use + to send a worker. ↗ sends your scout.',
     );
     let hint = waiting
-      ? 'Click clover or explore the dark to begin'
+      ? tactics ? 'WASD to scout · Click clover to lead a food run' : 'Click clover or explore the dark to begin'
       : !s[3]
         ? 'Starving · Get sugar home within ' + Math.ceil(s[11]) + 's'
         : s[0] < until
@@ -880,13 +909,29 @@
     if (paused) hint = 'Paused · Give orders, then press Space';
     txt('toast', hint);
   }
+  const liveWorkers =
+    skirmish && typeof createYardRenderer === 'function'
+      ? createYardRenderer(() => (dirty = true))
+      : drawAnts;
+  const objects = skirmish
+    ? (g, s, t, cam, selected) => drawObjects(g, s, t, cam, selected, nestTile)
+    : drawObjects;
+  const cleanPainters = [
+    drawTerrain,
+    (g, s, t, cam, selected) => drawPlanter(g, s, t, cam, selected, true),
+    objects,
+    liveWorkers,
+    drawFog,
+    (g, s, t, cam) => drawDestination(g, s, cam),
+  ];
   const painters = planter
     ? [
         drawTerrain,
         drawPlanter,
         drawRoutes,
-        drawObjects,
-        drawAnts,
+        objects,
+        ...(tactics ? [(g, s, t, cam) => drawContact(g, s, cam)] : []),
+        liveWorkers,
         drawFog,
         drawLabels,
         drawPlanterLabels,
@@ -940,12 +985,13 @@
       g.fillRect(x, y, cam.w, cam.h);
     }
     if (field.naturalWidth) {
-      for (const f of painters) {
+      for (const f of clean ? cleanPainters : painters) {
         g.save();
         f(g, s, s[0], cam, selected);
         g.restore();
       }
     }
+    tactics?.draw(g, s, cam);
     if (following && worker && board.clientWidth) drawWorkerLock();
     drawMini(m, s, cam);
     if (planter) drawPlanterMini(m, s, cam);
@@ -1006,9 +1052,16 @@
     const [u, v] = relative(e, board),
       x = cam.x + u * cam.w,
       y = cam.y + v * cam.h;
-    let i = labelHit(x, y, cam);
+    let i = clean ? -1 : labelHit(x, y, cam);
     if (i < 0 && (x < 0 || y < 0 || x > 3600 || y > 2400)) return;
     if (i < 0) i = known.find((j) => Math.hypot(x - s[sites[j]], y - s[sites[j] + 1]) <= 72) ?? -1;
+    if (tactics && !e.shiftKey) {
+      if (i >= 0 && tactics.order(s, i)) return;
+      if (i < 0) {
+        const crew = tactics.hit(s, x, y, cam.z);
+        if (crew >= 0) return tactics.pick(s, crew);
+      }
+    }
     if (i >= 0 && e.shiftKey) {
       if (!$('plus' + i).disabled) {
         action(i + 1);
@@ -1018,6 +1071,25 @@
     } else if (i >= 0) steer(s[sites[i]], s[sites[i] + 1], i);
     else steer(x, y);
   };
+  if (tactics) {
+    $('pickCrew').onclick = () => tactics.pick(s);
+    $('releaseCrew').onclick = () => tactics.order(s, -1);
+    $('cleanView').onclick = () => {
+      clean = !clean;
+      document.body.classList.toggle('clean', clean);
+      $('cleanView').classList.toggle('active', clean);
+      $('cleanView').setAttribute('aria-pressed', String(clean));
+      dirty = true;
+    };
+    board.oncontextmenu = (e) => {
+      e.preventDefault();
+      const [u, v] = relative(e, board);
+      const x = cam.x + u * cam.w, y = cam.y + v * cam.h;
+      let i = clean ? -1 : labelHit(x, y, cam);
+      if (i < 0) i = known.find((j) => Math.hypot(x - s[sites[j]], y - s[sites[j] + 1]) <= 72) ?? -1;
+      if (i >= 0) $('plus' + i).click();
+    };
+  }
   board.onpointercancel = () => (drag = null);
   board.onwheel = (e) => {
     e.preventDefault();
@@ -1051,7 +1123,7 @@
     document.title = practice ? 'Lawn of the Ants · Crew test' : 'Lawn of the Ants · The planters';
     document.body.classList.add('expanding');
     $('planters').hidden = false;
-    txt('chapter', practice ? 'Crew test' : 'The planters');
+    txt('chapter', skirmish ? 'Skirmish' : practice ? 'Crew test' : 'The planters');
     txt('home', 'Home');
     $('daughter').onclick = () => {
       if (s[553]) {
@@ -1147,7 +1219,11 @@
         dirty = true;
       }
     } else if (!e.repeat) {
-      if (key === 'b') $('brood').click();
+      if (tactics && key === 'v') $('cleanView').click();
+      else if (tactics && key === 'q') $('pickCrew').click();
+      else if (tactics && key === 'x') $('releaseCrew').click();
+      else if (tactics && key === 'escape' && tactics.cancel()) dirty = true;
+      else if (key === 'b') $('brood').click();
       else if (key === 'f') $('follow').click();
       else if (key === 'm' && $('liveMap') && e.target.tagName !== 'SELECT') $('liveMap').click();
       else if (key === 'h') $('home').click();
@@ -1167,6 +1243,13 @@
     if (document.hidden) saveView();
   });
   field.onload = () => (dirty = true);
+  if (tactics) {
+    if (liveWorkers === drawAnts) window.tacticalMode = () => 'canvas';
+    nestTile.onload = () => (dirty = true);
+    // Starting on the lawn bypasses the normal start button gesture.
+    window.addEventListener('pointerdown', soundscape.start, { once: true });
+    window.addEventListener('keydown', soundscape.start, { once: true });
+  }
   if (run) mount();
   else brief();
   requestAnimationFrame(frame);
