@@ -258,7 +258,7 @@ fn maybe_found(
     best.map(|(_, i)| (-1, -1, 34 + i as u32))
 }
 
-fn decide_masked(s: &[f32], tick: u32, policy: Policy) -> Cmd {
+fn decide_masked(s: &[f32], tick: u32, policy: Policy, sym_planters: bool) -> Cmd {
     if s[2] != 0. || !tick.is_multiple_of(ORDER_INTERVAL_TICKS) {
         return WAIT;
     }
@@ -471,7 +471,14 @@ fn decide_masked(s: &[f32], tick: u32, policy: Policy) -> Cmd {
                         || !p.discovered
                 }
                 Policy::StripCentralFruit => {
-                    let planter_ready = s[553] != 0. || s[576] != 0.;
+                    // Frozen policy limitation: checks only planter slot 0 (north, `s[576]`).
+                    // The separate symmetrical control (`sym_planters = true`) checks both
+                    // north (`s[576]`) and south (`s[584]`) planter slots.
+                    let planter_ready = if sym_planters {
+                        s[553] != 0. || s[576] != 0. || s[584] != 0.
+                    } else {
+                        s[553] != 0. || s[576] != 0.
+                    };
                     starving
                         || (planter_ready && (p.pos.0 - 1800).abs() <= 220 && p.load == 4)
                         || enough_mapped
@@ -553,10 +560,19 @@ fn decide_masked(s: &[f32], tick: u32, policy: Policy) -> Cmd {
     WAIT
 }
 
-/// Public entry point: scrubs all enemy fields from `raw_view` before deciding.
+/// Public entry point for the three frozen policies: scrubs all enemy fields from
+/// `raw_view` before deciding.
 pub fn decide(raw_view: &[f32], tick: u32, policy: Policy) -> Cmd {
     let masked = mask_enemy_data(raw_view);
-    decide_masked(&masked, tick, policy)
+    decide_masked(&masked, tick, policy, false)
+}
+
+/// Separate symmetrical control for `StripCentralFruit` that checks both north (`s[576]`)
+/// and south (`s[584]`) planter slots. Kept distinct from the frozen policy so held-out
+/// counts are never mixed.
+pub fn decide_strip_central_fruit_sym(raw_view: &[f32], tick: u32) -> Cmd {
+    let masked = mask_enemy_data(raw_view);
+    decide_masked(&masked, tick, Policy::StripCentralFruit, true)
 }
 
 #[cfg(test)]
@@ -652,5 +668,33 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn symmetrical_strip_control_respects_cadence_and_south_planter() {
+        let mut s = sample_view();
+        s[24] = 0.; // no free workers, so scout haul decision is exercised
+        s[301] = 0.; // scout idle
+        // Add a central plum (`load = 4`, `kind = 1`) and a charted protein patch so protein is met.
+        let p1 = 40 + 16;
+        s[p1..p1 + 15].copy_from_slice(&[
+            1800., 1500., 36., 36., 1., 0., 0., 4., 0., 0., 1., 1., 0., 0., 0.,
+        ]);
+        let p2 = 40 + 32;
+        s[p2..p2 + 15].copy_from_slice(&[
+            1800., 1200., 24., 24., 1., 0., 0., 4., 0., 0., 3., 1., 0., 0., 0.,
+        ]);
+        // Only south planter (`s[584]`) is known; north (`s[576]`) is 0.
+        s[576] = 0.;
+        s[584] = 1.;
+        assert_eq!(decide_strip_central_fruit_sym(&s, 15), WAIT);
+        // Under enemy poisoning, symmetrical control still produces identical commands.
+        let mut poisoned = s.clone();
+        poisoned[33] = 5.;
+        poisoned[584 + 3] = 2.;
+        assert_eq!(
+            decide_strip_central_fruit_sym(&s, 60),
+            decide_strip_central_fruit_sym(&poisoned, 60)
+        );
     }
 }

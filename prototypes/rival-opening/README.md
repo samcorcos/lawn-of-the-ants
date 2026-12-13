@@ -10,8 +10,8 @@ Standalone policy family and paired skirmish evaluation harness for **Issue #77*
 
 ## Files
 
-- `policy.rs`: Pure, stateless Red-blind policy family (`Policy::RushHomeBrood`, `Policy::StripCentralFruit`, `Policy::PushEdgeFood`), enemy-masking scrubber (`mask_enemy_data`), `ORDER_INTERVAL_TICKS = 60` cadence guard, and standalone unit tests.
-- `study.rs`: Deterministic Yard v3 (`--cfg skirmish`) harness for `pilot` (`110_000..110_064`, 64 maps × 2 seats = 128 matches), frozen `held` (`120_000..120_256`, 256 maps × 2 seats = 512 matches per policy), `trace` inspection, and integration/replay tests.
+- `policy.rs`: Pure, stateless Red-blind policy family (`Policy::RushHomeBrood`, `Policy::StripCentralFruit`, `Policy::PushEdgeFood`), enemy-masking scrubber (`mask_enemy_data`), `ORDER_INTERVAL_TICKS = 60` cadence guard, separate symmetrical planter control (`decide_strip_central_fruit_sym`), and standalone unit tests.
+- `study.rs`: Deterministic Yard v3 (`--cfg skirmish`) harness for `pilot` (`110_000..110_064`, 64 maps × 2 seats = 128 matches, including reproducible `rival_masked_05s` and `rival_masked_2s` controls), frozen `held` (`120_000..120_256`, 256 maps × 2 seats = 512 matches per competitor), separate `sym` control (`130_000..130_256`, 256 new maps × 2 seats = 512 matches), separated `[PLAYER]`/`[OBSERVER]` `trace` inspection, and integration/replay tests.
 - `tape_120002.csv`: Reproducible 161-entry command tape for `seed = 120002`, `seat = 0`, `StripCentralFruit` vs `first_sweep` (`wide = false`).
 - `results.md`: Pilot and frozen 256-map held-out W/D/L results, map-level uncertainty, timings, visible failure trace, and Red's largest missed opportunity.
 
@@ -46,10 +46,11 @@ cp prototypes/rival-opening/*.rs prototypes/rival-opening/*.csv "$YARD_TMP"/
 clippy-driver --edition=2024 --cfg skirmish -O --test -D warnings "$YARD_TMP/study.rs" -o "$YARD_TMP/study-tests"
 "$YARD_TMP/study-tests"
 
-# 4. Run pilot, frozen 256-map held-out benchmark, and failure trace
+# 4. Run pilot, frozen 256-map held-out benchmark, separate symmetrical control, and separated player/observer trace
 clippy-driver --edition=2024 --cfg skirmish -O -D warnings "$YARD_TMP/study.rs" -o "$YARD_TMP/study"
 "$YARD_TMP/study" pilot
 "$YARD_TMP/study" held
+"$YARD_TMP/study" sym
 "$YARD_TMP/study" trace
 
 rm -rf /tmp/rival-opening-policy-test "$YARD_TMP"

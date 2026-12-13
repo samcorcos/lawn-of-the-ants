@@ -31,6 +31,8 @@ pub const PILOT_START: u32 = 110_000;
 pub const PILOT_COUNT: u32 = 64;
 pub const HELD_START: u32 = 120_000;
 pub const HELD_COUNT: u32 = 256;
+pub const SYM_START: u32 = 130_000;
+pub const SYM_COUNT: u32 = 256;
 
 pub type Tape = Vec<(u32, Cmd, Cmd)>;
 
@@ -112,6 +114,8 @@ fn canonical_view_hash(w: &World) -> u64 {
 #[derive(Clone, Copy)]
 enum Competitor {
     Simple(Policy),
+    StripCentralFruitSym,
+    RivalMasked05s,
     RivalMasked2s,
 }
 
@@ -119,6 +123,8 @@ impl Competitor {
     fn name(self) -> &'static str {
         match self {
             Self::Simple(p) => p.name(),
+            Self::StripCentralFruitSym => "strip_central_fruit_sym",
+            Self::RivalMasked05s => "rival_masked_05s",
             Self::RivalMasked2s => "rival_masked_2s",
         }
     }
@@ -126,6 +132,11 @@ impl Competitor {
     fn decide(self, s: &[f32], tick: u32) -> Cmd {
         match self {
             Self::Simple(p) => policy::decide(s, tick, p),
+            Self::StripCentralFruitSym => policy::decide_strip_central_fruit_sym(s, tick),
+            Self::RivalMasked05s => {
+                let masked = mask_enemy_data(s);
+                rival::decide(&masked, tick)
+            }
             Self::RivalMasked2s => {
                 if tick.is_multiple_of(policy::ORDER_INTERVAL_TICKS) {
                     let masked = mask_enemy_data(s);
@@ -496,48 +507,75 @@ fn trace_match(seed: u32, seat: usize, policy: Policy, print_tape: bool) {
             tape.push((tick, us, them));
         }
 
-        // Print visible milestones as seen by seat `seat` (plus Red's public status on key events).
+        // Print player's filtered view separately from omniscient observer diagnostics.
         let notable_us = us.2 >= 33 || (us != WAIT && tick <= 360);
+        let notable_red = them.2 >= 33;
         let notable_red_visible = s[33] > 0. && tick % 180 == 0;
         let phase_change = tick % 300 == 0 || s[553] == 4. || e[553] == 4.;
-        if notable_us || notable_red_visible || phase_change {
-            let visible_patches: Vec<String> = s[40..296]
-                .as_chunks::<16>()
-                .0
-                .iter()
-                .enumerate()
-                .filter(|(_, p)| p[4] != 0. && p[2] > 0.)
-                .map(|(i, p)| {
-                    format!(
-                        "s{i}@({},{})k{}={}/{}",
-                        p[0] as i32, p[1] as i32, p[10] as i32, p[2] as i32, p[5] as i32
-                    )
-                })
-                .collect();
+        let should_log = notable_us || notable_red || notable_red_visible || phase_change;
+
+        let (left, right) = if seat == 0 { (us, them) } else { (them, us) };
+        w.step_pair(left, right);
+        let s_after = w.view(seat);
+        let e_after = w.view(1 - seat);
+
+        if should_log {
+            let mut live_patches = Vec::new();
+            let mut last_known_patches = Vec::new();
+            for (i, p) in s[40..296].as_chunks::<16>().0.iter().enumerate() {
+                if p[4] == 0. || p[2] <= 0. {
+                    continue;
+                }
+                let entry = format!(
+                    "s{i}@({},{})k{}={}/{}",
+                    p[0] as i32, p[1] as i32, p[10] as i32, p[2] as i32, p[5] as i32
+                );
+                if p[11] != 0. {
+                    live_patches.push(entry);
+                } else {
+                    last_known_patches.push(entry);
+                }
+            }
+            let us_effect = order_effect(us, &s, &s_after);
+            let red_effect = order_effect(them, &e, &e_after);
             println!(
-                "t={:4} ({:5.1}s) | US food=({:2},{:2}) br={} n={:2} free={} ph={} vis_red={} cmd={:?} | RED food=({:2},{:2}) br={} ph={} lost={} cmd={:?} | seen=[{}]",
+                "[PLAYER]   t={:4} ({:5.1}s) | food=({:2},{:2}) br={} nurs={} n={:2} free={} ph={} vis_red={} cmd={:?}{} | live=[{}] | last_known=[{}]",
                 tick,
                 f64::from(tick) / 30.0,
                 s[3] as u32,
                 s[4] as u32,
                 s[7] as u32,
+                s[12] as u32,
                 s[9] as u32,
                 s[24] as u32,
                 s[553] as u32,
                 s[33] as u32,
                 us,
+                us_effect,
+                live_patches.join(" "),
+                last_known_patches.join(" "),
+            );
+            println!(
+                "[OBSERVER] t={:4} ({:5.1}s) | RED food=({:2},{:2}) br={} nurs={} ph={} lost={} vis_us={} convoy_vis={} convoy_last=({},({},{})@{:.1}s) cmd={:?}{}",
+                tick,
+                f64::from(tick) / 30.0,
                 e[3] as u32,
                 e[4] as u32,
                 e[7] as u32,
+                e[12] as u32,
                 e[553] as u32,
                 e[559] as u32,
+                e[33] as u32,
+                e[565] as u32,
+                e[568] as u32,
+                e[569] as i32,
+                e[570] as i32,
+                e[571],
                 them,
-                visible_patches.join(" "),
+                red_effect,
             );
         }
 
-        let (left, right) = if seat == 0 { (us, them) } else { (them, us) };
-        w.step_pair(left, right);
         for _ in 1..15 {
             w.step_pair(WAIT, WAIT);
         }
@@ -572,12 +610,36 @@ fn find_notable_traces() {
     }
 
     if let Some((seed, seat)) = failure_with_red_miss {
-        println!(">>> TRACE 1: Recognizable policy failure despite Red losing its expedition <<<");
+        println!(
+            ">>> TRACE 1: First held-out loss with opp_attempts_lost > 0 (not globally ranked) <<<"
+        );
         trace_match(seed, seat, Policy::StripCentralFruit, true);
     }
     if let Some((seed, seat)) = biggest_red_miss_win {
-        println!("\n>>> TRACE 2: Red's largest missed opportunity costing Red the match <<<");
+        println!(
+            "\n>>> TRACE 2: First held-out win with opp_attempts_lost > 0 (not globally ranked) <<<"
+        );
         trace_match(seed, seat, Policy::StripCentralFruit, false);
+    }
+}
+
+fn order_effect(cmd: Cmd, before: &[f32], after: &[f32]) -> &'static str {
+    match cmd.2 {
+        33 => {
+            if before[12] == 0. && after[12] > 0. {
+                " [BROOD_STARTED]"
+            } else {
+                " [BROOD_IGNORED]"
+            }
+        }
+        34 | 35 => {
+            if before[553] == 0. && after[553] > 0. {
+                " [FOUND_STARTED]"
+            } else {
+                " [FOUND_IGNORED]"
+            }
+        }
+        _ => "",
     }
 }
 
@@ -587,6 +649,12 @@ fn main() {
         .unwrap_or_else(|| "pilot".to_string());
     match mode.as_str() {
         "pilot" => {
+            evaluate_range(
+                Competitor::RivalMasked05s,
+                PILOT_START,
+                PILOT_COUNT,
+                "pilot",
+            );
             evaluate_range(Competitor::RivalMasked2s, PILOT_START, PILOT_COUNT, "pilot");
             for policy in Policy::ALL {
                 evaluate_range(
@@ -598,13 +666,28 @@ fn main() {
             }
         }
         "held" => {
+            evaluate_range(Competitor::RivalMasked05s, HELD_START, HELD_COUNT, "held");
             evaluate_range(Competitor::RivalMasked2s, HELD_START, HELD_COUNT, "held");
             for policy in Policy::ALL {
                 evaluate_range(Competitor::Simple(policy), HELD_START, HELD_COUNT, "held");
             }
         }
+        "sym" => {
+            evaluate_range(
+                Competitor::Simple(Policy::StripCentralFruit),
+                SYM_START,
+                SYM_COUNT,
+                "sym_new",
+            );
+            evaluate_range(
+                Competitor::StripCentralFruitSym,
+                SYM_START,
+                SYM_COUNT,
+                "sym_new",
+            );
+        }
         "trace" => find_notable_traces(),
-        other => panic!("unknown mode {other}; use pilot, held, or trace"),
+        other => panic!("unknown mode {other}; use pilot, held, sym, or trace"),
     }
 }
 
@@ -618,10 +701,13 @@ mod tests {
             assert!(
                 PILOT_START + PILOT_COUNT <= HELD_START || HELD_START + HELD_COUNT <= PILOT_START
             );
+            assert!(HELD_START + HELD_COUNT <= SYM_START || SYM_START + SYM_COUNT <= HELD_START);
             assert!(HELD_COUNT >= 256);
+            assert!(SYM_COUNT >= 256);
             // Disjoint from 0..=4095, 8064..=8127, 10000..=60031, 82000..=97511.
             assert!(PILOT_START >= 100_000);
             assert!(HELD_START >= 100_000);
+            assert!(SYM_START >= 100_000);
         }
     }
 
