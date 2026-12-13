@@ -8,6 +8,8 @@ An original, biologically grounded strategy game in early development. The only 
 - [Architecture](ARCHITECTURE.md) · deterministic simulation, multiplayer, cameras and AI
 - [Evidence](docs/evidence.md) · reproduced results and what remains untested
 - [Development queue](docs/queue.md) · the next playable slice
+- [Rendering quality test](docs/rendering.md) · macro realism, camera continuity and RTS readability
+- [Coordination](docs/ops/heartbeat.md) · peer merge and [specialist handoffs](docs/ops/routing.md)
 - [Agent instructions](AGENTS.md) · review, continuity and ownership
 
 With stable Rust supporting edition 2024, run from this directory.

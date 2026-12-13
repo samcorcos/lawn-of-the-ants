@@ -1,0 +1,35 @@
+name: Peer review
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, edited, synchronize, labeled, unlabeled, ready_for_review, converted_to_draft]
+  issue_comment:
+    types: [created, edited, deleted]
+  workflow_dispatch:
+    inputs:
+      pr:
+        required: true
+        type: string
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  checks: write
+concurrency:
+  group: lawn-peer-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+  cancel-in-progress: false
+jobs:
+  evaluate:
+    if: github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.issue.state == 'open')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Inspect metadata using trusted main code only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+        run: python3 tools/gates/peer.py

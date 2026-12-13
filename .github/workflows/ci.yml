@@ -1,0 +1,26 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  checks:
+    name: ci-ok
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tools/gates
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --locked --all-targets -- -D warnings
+      - run: cargo test --workspace --locked --release
+      - name: Compare parallel outcomes
+        run: |
+          cargo run --release --locked -p lawn-sim -- 10000 1 > "$RUNNER_TEMP/one"
+          cargo run --release --locked -p lawn-sim -- 10000 4 > "$RUNNER_TEMP/four"
+          diff <(tail -n +2 "$RUNNER_TEMP/one") <(tail -n +2 "$RUNNER_TEMP/four")

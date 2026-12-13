@@ -1,0 +1,34 @@
+# The flowerpot test
+
+**Decision.** Use a real rendering engine. Start with Bevy as a thin Rust client, Blender for art and a separate deterministic Rust simulation. Reserve Unreal for a controlled comparison if visual quality or production speed misses the bar. No general rigid-body physics engine in the authoritative simulation at this stage. A rendering engine, solver, art pipeline and game rules solve different problems.
+
+## Why a polished still can fail
+
+The key shot follows a worker carrying a sticky amber droplet across the chipped rim of a terracotta pot. A blade of grass bends overhead. Its shadow crosses the ant. As the camera lifts we see the route that ant created and another colony approaching the fork. At atlas scale the pot is still recognizable and the original ant remains selected.
+
+Build a tiny scene we would put in a trailer. No procedural stand-in earns a visual pass. Gray boxes are welcome for a movement test and must be labeled accordingly. Freeze the reference camera, geometry, lighting, scale and seed before comparing changes. Keep a neutral studio view so dramatic light cannot conceal a broken asset.
+
+1. **References.** Collect rights-cleared macro photographs of the chosen species in side, top and three-quarter views. Record actual measurements, leg attachment, antenna bends and gait observations. Generate an original art direction sheet separately. Have biology review anatomy before rigging. Never derive zoology from an AI image.
+2. **Asset.** Model an anatomically convincing ant with a distinct waist, jointed appendages, feet, antennae and visible load contact. Build a deformable rig and smaller screen-space variants. At macro distance inspect contact, sliding, antenna intersections and gait on the rim. Use normal and roughness maps for detail below the silhouette. Verify authored geometry and exported tangents under a moving light.
+3. **Materials and light.** Break up the cuticle's specular response with fine surface detail. Compare soil, waxy vegetation, porous ceramic and the wet load under overcast and raking sunlight. Maintain consistent world scale, restrained exposure, contact shadows and indirect fill. Keep shallow focus out of the tactical plane. Test gray material, shadow-only, normals, roughness and final color views. Fix the failing component before grading.
+4. **Readability.** At RTS distance quiet the ground contrast. Simplify small occluders and preserve loads, motion and selection cues. Blind-test colony ownership, direction, route congestion and a worker carrying food without color alone. Record the number of wrong choices. Check camera motion and recovery as well as static framing.
+5. **Cost.** Use instancing for shared static details. Benchmark animated workers separately. Test near rigs, mid-distance shared animation and distant aggregation without changing the simulation. Measure draw calls, CPU and GPU time, memory and frame-time tails on the M3 Max. Reuse the same captured movement across variants. Never let a camera switch change who wins.
+
+## Give Astra a bounded assignment
+
+Use three named fixtures: rim (one ant), fork (32 interleaved workers) and lawn (512 visible workers plus out-of-view traffic). Capture identical start and end poses and a 12-second real-input traversal through the three views. Include 1440×900 and 1920×1080, near and far, with and without UI. Record scene revision, reference, camera, renderer backend and build. Capture dropped frames and unstable shadows during movement. No offline substitute for a missing live frame.
+
+Example brief: “Reproduce the foot slide in rim from ticks 40–80. Track planted feet relative to the surface. Compare the original and revised shot, same camera and lighting. Change only the contact solve. Return motion evidence and frame cost. If the artifact is in the rig, report the joint and stop tuning the shader.”
+
+Require independent comparison against an approved art target and the prior live build. Ask what looks fabricated first. Rank silhouette, contact, material scale, lighting, temporal stability, selection and input response separately. A failure on any one requires a targeted pass. A beautiful macro close-up never outweighs an unreadable tactical view. First performance hypothesis is p95 frame time at most 16.7 ms at 1080p after warm-up. Measure while continuously zooming. Have five unfamiliar players try to follow their worker back from the atlas. Aim for four successes without coaching.
+
+## When to change technology
+
+- Poor silhouette or leg motion in both Blender and live output calls for asset or animation work.
+- Good Blender output with poor live output calls for isolating mesh export, material, lighting, antialiasing or shadow mismatch. Compare the same authored shot in Unreal only for a specific unresolved engine limitation. Compare artist iteration time, Mac support, integration cost, licensing for public distribution and scene performance. Keep proprietary engine files outside any public Rust distribution until reviewed.
+- If footing is the problem, begin with sampled terrain, an authored gait and local inverse kinematics. If large falling objects become gameplay decisions, test a narrow collision query or solver separately. Cosmetic debris may use client physics. Record authoritative consequences in core. Never simulate every joint of every ant as a rigid body to make a crowd look real.
+- If the rival is weak, collect an actual human exploit and turn it into a held-out replay. Budget optimization around the decisions humans punish. Frame rate, tournament wins and believable behavior are separate gates.
+
+## Research
+
+[OpenAI's Astra game development case study](https://developers.openai.com/blog/how-to-build-games-with-astra) describes reference images, named test scenes, control-path checks, renderer counters and isolated effects comparisons. It is a production method, not a guarantee of art quality. [Blizzard on RTS map art](https://news.blizzard.com/en-gb/article/20097658/mapmaking-best-practices-in-art-and-performance) prioritizes readable units and restrained terrain. [Bevy PBR](https://bevy.org/examples/3d-rendering/pbr/) and [automatic instancing](https://bevy.org/examples/shaders/automatic-instancing/) establish starting capabilities, not performance for rigged insects. [Blender Principled BSDF](https://docs.blender.org/manual/en/latest/render/shader_nodes/shader/principled.html) provides a consistent material reference. Check [Epic's Mac feature matrix](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine) before choosing an Unreal feature on Apple Silicon. No live renderer comparison has been run yet.

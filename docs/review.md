@@ -17,4 +17,4 @@ After each playable milestone, replay the earliest scenario with the latest syst
 
 ## Scheduling
 
-One Codex coordinator, hourly on the local Mac, dispatches independent reviews. Check its status in the Codex automation list and the latest local handoff. Stop by pausing the scheduler. If offline, resume from repository state. Never create another timer from within a run. Additional Claude, Gemini, GPU and CI workers are unconfigured. Independent agents here mean separate review contexts, not guaranteed different models.
+See [the coordination protocol](ops/heartbeat.md) and [handoff routing](ops/routing.md). A separate family must review and merge. Same-family specialist agents can advise, but cannot supply the independent peer verdict.

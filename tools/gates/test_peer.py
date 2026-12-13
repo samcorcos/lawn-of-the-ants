@@ -1,0 +1,46 @@
+import unittest
+from peer import evaluate, REPO
+
+
+class Review(unittest.TestCase):
+    def setUp(self):
+        self.pr = dict(base=dict(ref="main"), state="open", draft=False, changed_files=1,
+                       labels=[dict(name="author:chatgpt")], user=dict(login="samcorcos"),
+                       head=dict(sha="a"*40, repo=dict(full_name=REPO)))
+        self.files = [dict(filename="crates/core/src/lib.rs")]
+        self.vote = dict(user=dict(login="samcorcos"), id=1, updated_at="1",
+                         body="Lawn review: gemini at " + "a"*40 +
+                         "\npeer: PASS\ncoherence: PASS\nsimulation: PASS\n\nChecked individual return times and deliveries.")
+
+    def check(self, *votes):
+        return evaluate(self.pr, self.files, list(votes))
+
+    def test_cross_family(self):
+        self.assertFalse(self.check(self.vote))
+        self.assertTrue(self.check())
+        self.pr["labels"].append(dict(name="author:gemini"))
+        self.assertTrue(self.check(self.vote))
+
+    def test_stale_and_untrusted(self):
+        self.assertTrue(self.check(dict(self.vote, user=dict(login="outsider"))))
+        self.pr["head"]["sha"] = "b"*40
+        self.assertTrue(self.check(self.vote))
+
+    def test_fail_and_supersede(self):
+        fail = dict(self.vote, body=self.vote["body"].replace("peer: PASS", "peer: FAIL"), id=2)
+        self.assertTrue(self.check(self.vote, fail))
+        self.assertFalse(self.check(self.vote, fail, dict(self.vote, id=3)))
+
+    def test_fence_and_rename(self):
+        self.files[0]["previous_filename"] = ".github/workflows/ci.yml"
+        self.assertIn("maintainer", self.check(self.vote))
+        human = dict(self.vote, body=self.vote["body"].replace("gemini", "human")
+                     .replace("peer: PASS", "maintainer: PASS"))
+        self.assertTrue(self.check(human))
+        self.assertFalse(self.check(self.vote, human))
+
+    def test_draft_and_missing_roles(self):
+        self.files[0]["filename"] = "crates/ai/src/lib.rs"
+        self.assertIn("balance", self.check(self.vote))
+        self.pr["draft"] = True
+        self.assertIn("ready", self.check(self.vote))
