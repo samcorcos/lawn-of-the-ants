@@ -1,0 +1,188 @@
+[
+  {
+    "sha": "c3beff6e15dbe90acabd7a27dfd5ff45e1258964",
+    "time": 1797171502,
+    "title": "Deterministic Rust trail experiment and campaign design",
+    "pr": 0,
+    "files": 16,
+    "add": [
+      "route1",
+      "deterministic1",
+      "deterministic2"
+    ]
+  },
+  {
+    "sha": "485bff3fa13fe139868e0a35b62c7387713494c3",
+    "time": 1797171502,
+    "title": "Independent review and rendering test criteria",
+    "pr": 0,
+    "files": 13,
+    "add": [
+      "deterministic3"
+    ]
+  },
+  {
+    "sha": "723c946265aeb603eae58843d0e7d0642cbe692a",
+    "time": 1797172625,
+    "title": "Replay checks now catch errors that food totals miss",
+    "pr": 0,
+    "files": 1,
+    "add": [
+      "route2",
+      "deterministic4"
+    ]
+  },
+  {
+    "sha": "4b2b233d21f71e2551cadc98cae8536f83cf8d37",
+    "time": 1797172628,
+    "title": "Public source release and master checks",
+    "pr": 0,
+    "files": 20
+  },
+  {
+    "sha": "233c2712fc90413a2e058ea6768ca2aca2ec9d8d",
+    "time": 1797173675,
+    "title": "644 paired trials test when a detour is worth the delay",
+    "pr": 0,
+    "files": 3,
+    "add": [
+      "route3"
+    ]
+  },
+  {
+    "sha": "30b8e39fe95bfec36e99671d1b7a859f83333e3b",
+    "time": 1797173678,
+    "title": "Flowerpot art direction at worker and tactical scales",
+    "pr": 0,
+    "files": 3,
+    "add": [
+      "scale1",
+      "concept1",
+      "concept2"
+    ],
+    "art": "Flowerpot · Check worker scale and contrast against dark soil."
+  },
+  {
+    "sha": "3205519b51ea0ad3ecdf992adb189fe4a9144959",
+    "time": 1797173684,
+    "title": "Signed review checks on public changes",
+    "pr": 0,
+    "files": 5
+  },
+  {
+    "sha": "a27976e355e9f99fca1e7b32e1fd485fa122cab3",
+    "time": 1797174491,
+    "title": "First playable patio trail with a worker camera and two routes",
+    "pr": 0,
+    "files": 11,
+    "add": [
+      "route4",
+      "scale2",
+      "controls1",
+      "controls2",
+      "audio1"
+    ]
+  },
+  {
+    "sha": "fbd5690095ba25e8d9e9eb8c01cf0ddab128974f",
+    "time": 1797175008,
+    "title": "Three grass races against a rival for the same food",
+    "pr": 18,
+    "files": 31,
+    "add": [
+      "rival1",
+      "grass1",
+      "grass2",
+      "grass3",
+      "ai1",
+      "automation1",
+      "audio2"
+    ],
+    "games": 7128,
+    "missions": 3
+  },
+  {
+    "sha": "3356ca4b12ce722e4555208fc89ce31e6fb2cec8",
+    "time": 1797175799,
+    "title": "Backyard scouting with separate maps and remembered supplies",
+    "pr": 20,
+    "files": 25,
+    "add": [
+      "rival2",
+      "yard1",
+      "yard2",
+      "yard3",
+      "ai2",
+      "automation2",
+      "controls3"
+    ],
+    "games": 3584,
+    "missions": 1
+  },
+  {
+    "sha": "8dce89c95a38f27522d867274473eaba8e0e0f36",
+    "time": 1797176663,
+    "title": "Grass clearing art direction at worker and tactical scales",
+    "pr": 0,
+    "files": 3,
+    "add": [
+      "concept3",
+      "concept4"
+    ],
+    "art": "Grass · Dark shadows hide the reds under the plum. Amber loads can disappear against sunlit sand."
+  },
+  {
+    "sha": "08c0f807bc354844cc926136a9cf7dcc34f3dae1",
+    "time": 1797177100,
+    "title": "Acceptance criteria for seven stages and twelve game systems",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "fb559f3c104acb3a605cd5d329fbcfded820dda7",
+    "time": 1797177516,
+    "title": "Slower orders cost 126 wins in 256 games. Fallback recovered eight.",
+    "pr": 20,
+    "files": 9,
+    "add": [
+      "rival3",
+      "ai3",
+      "net1",
+      "net2",
+      "net3",
+      "save1",
+      "automation3"
+    ],
+    "games": 2048
+  },
+  {
+    "sha": "b2440383d4726c206f3963abe7f26548b5f5e6b0",
+    "time": 1797177530,
+    "title": "Grass missions can restore their queued orders",
+    "pr": 18,
+    "files": 3,
+    "add": [
+      "save2"
+    ]
+  },
+  {
+    "sha": "4dbd7d1f5098e8448fb0faa76201aba6d2be5fd2",
+    "time": 1797177657,
+    "title": "One offline campaign with four missions and a resumable journal",
+    "pr": 26,
+    "files": 10,
+    "add": [
+      "invest1",
+      "campaign1",
+      "save3",
+      "save4"
+    ]
+  },
+  {
+    "sha": "41ba7e1432e0c1e071361390f7db83f281ac54cf",
+    "time": 1797177684,
+    "title": "Four missions tested. Order timing still favors fast play.",
+    "pr": 24,
+    "files": 1
+  }
+]

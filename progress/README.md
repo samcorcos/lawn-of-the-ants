@@ -1,0 +1,28 @@
+# Development tracker
+
+The [public dashboard](https://samcorcos.github.io/lawn-of-the-ants/) tracks the six [development phases](../docs/queue.md) separately from seven campaign environments. Press Play to replay the project, use the arrow keys on the slider, or open a frame with `?at=a27976e`. Each row expands into specific checks linked to source commits.
+
+## Keep it current
+
+When implementation, validation or a visual assessment changes, record the exact public revision and its evidence in [history.json](history.json). Include a short description of the observed result and any limitation. Keep detailed research and reproduction instructions alongside the work. This file contains no player data or credentials.
+
+1. Fetch the remote and verify the public commit. Each row in [tracker.js](tracker.js) has a stable key followed by a name and ordered checks. The first check for the garden is `garden1`. Append new checks without reassigning old identifiers.
+2. From the repository root use `python3 progress/record.py --help`. Pass the revision, a short quoted observation and `--add` with the checks it demonstrates. Use `--pr NUMBER` for draft work. Without that flag the tool requires a commit on origin/master.
+3. Record a merge against its actual master SHA. Repeat only the demonstrated check IDs to change stripes to solid. Use `--remove` for regressions or withdrawn work. Keep prior observations for playback. Enter `--games` and `--missions` as deltas only, without double-counting reruns or merges. The baseline includes the grass, backyard and cadence runs. It excludes route microbenchmarks.
+4. Use `--art` or `--graphics` to carry an assessment forward until superseded. Cite the scene, visible failure or improvement, and any real measurements. Use the [rendering protocol](../docs/rendering.md) for live passes. A still can satisfy a concept check only. Keep unmeasured results open.
+5. Rebuild, run the tests and inspect the first, previous and final frames before submitting changes. The current page reads compatible new ledger entries from master on reload. Changing the interface or adding new kinds of checks requires a new static build.
+
+The percentage for a phase or stage represents the fraction of its five checks demonstrated, including draft evidence. One early prototype does not certify an accepted stage. The bars are estimates of coverage. There is no conversion to elapsed time, remaining effort, release date or human satisfaction.
+
+## Build and verify
+
+From the repository root with Python 3 and a local installation of Playwright and Chromium for testing, run the following commands.
+
+```sh
+python3 progress/build.py
+node progress/test.cjs
+```
+
+Open `progress/target/index.html`. The standalone page has embedded evidence and no runtime dependencies. Tests block external traffic and exercise controls at three viewport sizes. On the web, the page also reads up to 100 recent master commits and 100 open pull requests via anonymous GitHub API requests. Recent unassessed commits leave checks unchanged. Keep permanent milestones in the ledger even after they leave the recent window. Network failures retain the embedded timeline and recorded list. The live PR list is independent of the selected frame.
+
+Only the generated HTML and an empty `.nojekyll` belong in the dedicated Pages publishing branch. Do not publish the repository, test captures, local game builds or development tools there. No workflow, token, analytics, install step or scheduler is required by the page.

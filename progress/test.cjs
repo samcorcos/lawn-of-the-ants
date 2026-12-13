@@ -1,0 +1,138 @@
+'use strict';
+// Run with Playwright and Chromium installed. Optional argument is a URL or file.
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const input = process.argv[2] || path.join(__dirname, 'target/index.html');
+const target = URL.canParse(input) ? new URL(input) : pathToFileURL(path.resolve(input));
+const github = /^https:\/\/github\.com\/samcorcos\/lawn-of-the-ants\/commit\/([0-9a-f]{7,40})\/?$/i;
+
+async function check(browser, width) {
+  const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.setDefaultTimeout(5000);
+  // Allow static site content, but prove that no GitHub API, web font,
+  // third-party script or other online dependency is required for history.
+  await page.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    return url.origin === target.origin ? route.continue() : route.abort('internetdisconnected');
+  });
+  const slider = page.locator('#scrub');
+  const value = async () => Number(await slider.inputValue());
+  const frame = async (n) => {
+    await page.waitForFunction((n) => Number(document.querySelector('#scrub').value) === n, n);
+    assert.equal(await value(), n);
+  };
+  const revision = async () => {
+    const url = await page.locator('a#revision').evaluate((a) => a.href);
+    const match = github.exec(url);
+    assert(match, 'Expected a GitHub commit, got ' + url);
+    return match[1];
+  };
+  const layout = async () => {
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    assert(overflow <= 1, width + 'px viewport overflows by ' + overflow + 'px');
+    for (const [id, count] of [
+      ['phases', 6],
+      ['stages', 7],
+    ]) {
+      const rows = page.locator('#' + id + ' .row');
+      assert.equal(await rows.count(), count, id);
+      for (const row of await rows.all()) {
+        assert(await row.isVisible(), 'Hidden ' + id + ' row');
+        assert((await row.innerText()).trim(), 'Empty ' + id + ' row');
+      }
+    }
+  };
+  try {
+    await page.goto(target.href, { waitUntil: 'load', timeout: 20000 });
+    await page.locator('#stages .row').first().waitFor();
+    await page.locator('h1').waitFor();
+    assert((await page.locator('h1').innerText()).trim(), 'Missing title');
+    await slider.waitFor();
+    assert.equal(await slider.getAttribute('type'), 'range');
+    assert.equal(await slider.getAttribute('min'), '0');
+    const last = Number(await slider.getAttribute('max'));
+    assert(Number.isInteger(last) && last >= 2, 'Need at least three frames');
+    await layout();
+    await revision();
+    await page.locator('#phases summary').first().click();
+    assert.equal(await page.locator('#phases details:first-child li').count(), 5);
+    assert.match(await page.locator('#phases li a').first().getAttribute('href'), github);
+    await page.locator('#phases summary').first().click();
+    const latest = await page.locator('#metrics').innerText();
+    await page.screenshot({
+      path: path.join(__dirname, 'target/board-' + width + '.png'),
+      fullPage: true,
+    });
+
+    await slider.press('End');
+    await frame(last);
+    await page.click('#previous');
+    await frame(last - 1);
+    await page.click('#next');
+    await frame(last);
+    await slider.press('Home');
+    await frame(0);
+    const first = await revision();
+    assert.notEqual(await page.locator('#metrics').innerText(), latest);
+    assert.equal(await page.locator('#stages .draft, #stages .solid').count(), 0);
+    assert.equal(await page.locator('#art .solid').count(), 0);
+    await slider.press('ArrowRight');
+    await frame(1);
+    const second = await revision();
+    assert.notEqual(first, second, 'Revision link did not change');
+    await slider.press('ArrowLeft');
+    await frame(0);
+    await layout();
+
+    const play = page.locator('#play');
+    await play.click();
+    await page.waitForFunction(() => Number(document.querySelector('#scrub').value) > 0);
+    await play.click();
+    const paused = await value();
+    assert(paused > 0 && paused < last, 'Playback did not pause on an intermediate revision');
+    await page.waitForTimeout(1800);
+    assert.equal(await value(), paused, 'History continued playing after pause');
+    const link = new URL(target);
+    link.searchParams.set('at', second.slice(0, 7));
+    await page.goto(link.href, { waitUntil: 'load', timeout: 20000 });
+    await slider.waitFor();
+    await frame(1);
+    assert.equal(await revision(), second, 'Deep link selected wrong revision');
+    await layout();
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS',
+      width + 'px',
+      last + 1,
+      'frames, navigation, pause, deep link',
+      link.search,
+      'with external requests blocked',
+    );
+  } catch (e) {
+    console.error(width + 'px', errors, e.message);
+    throw e;
+  } finally {
+    await page.close();
+  }
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  try {
+    const results = await Promise.allSettled([390, 720, 1280].map((width) => check(browser, width)));
+    const errors = results.filter((r) => r.status === 'rejected').map((r) => r.reason);
+    if (errors.length) throw new AggregateError(errors);
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

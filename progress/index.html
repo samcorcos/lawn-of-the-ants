@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Lawn of the Ants — Development tracker</title>
+  <style>
+    /*STYLE*/
+  </style>
+  <body>
+    <header>
+      <div class="wordmark">
+        <svg viewBox="0 0 44 36" width="53" height="44" fill="currentColor" aria-hidden="true">
+          <path
+            d="M0 18h3v-4h10v2h3v3h3v-4h6v2h2v-3h3v-3h9v2h3v7h-3v3h-9v-2h-3v2h-9v-1h-3v3h-3v2H4v-2H0z"
+          />
+          <path
+            d="M18 16v-5h-5V7H9V4M22 15V7h3V3M32 12V6h-4V1M36 12V8h5V4M19 23v4h-4v5H9M23 22v6h3v7M27 22v4h6v5h5"
+            stroke="currentColor"
+            stroke-width="2.7"
+            fill="none"
+          />
+          <path d="M36 15h3v3h-3z" fill="white" />
+        </svg>
+        <h1>Lawn of the Ants</h1>
+      </div>
+      <div class="top">
+        <span>Development tracker</span
+        ><a href="https://github.com/samcorcos/lawn-of-the-ants">GitHub ↗</a>
+      </div>
+    </header>
+    <main>
+      <noscript
+        >This interactive timeline requires JavaScript.
+        <a href="https://github.com/samcorcos/lawn-of-the-ants/blob/master/docs/queue.md"
+          >Read the development plan</a
+        >.</noscript
+      >
+      <section class="timeline" aria-label="Commit history">
+        <div class="line">
+          <h2>Commit history</h2>
+          <span id="when"></span><span id="counter"></span>
+        </div>
+        <div class="transport">
+          <button id="play" aria-label="Play history">▶ Play</button>
+          <button id="previous" aria-label="Previous commit">←</button>
+          <button id="next" aria-label="Next commit">→</button>
+          <div id="track">
+            <div id="ticks"></div>
+            <input type="range" id="scrub" min="0" value="0" step="1" aria-label="Select a commit" />
+          </div>
+          <button id="latest">Latest</button>
+        </div>
+        <div class="summary">
+          <a id="revision"></a><span id="channel"></span><span id="message"></span>
+        </div>
+      </section>
+      <div id="metrics"></div>
+      <div class="key">
+        <span><i class="solid"></i>On master</span><span><i class="draft"></i>In a draft</span
+        ><span><i></i>Open</span><a href="#method">How estimates work ↓</a>
+      </div>
+      <div class="columns">
+        <section>
+          <div class="line">
+            <h2>Development roadmap</h2>
+            <small>06 phases</small>
+          </div>
+          <div id="phases"></div>
+        </section>
+        <section>
+          <div class="line">
+            <h2>Campaign</h2>
+            <small>07 stages</small>
+          </div>
+          <div id="stages"></div>
+        </section>
+      </div>
+      <section class="visual">
+        <div class="line">
+          <h2>Art &amp; graphics</h2>
+          <a href="https://github.com/samcorcos/lawn-of-the-ants/blob/master/docs/rendering.md"
+            >Test criteria ↗</a
+          >
+        </div>
+        <div class="columns">
+          <div id="art"></div>
+          <div id="graphics"></div>
+        </div>
+        <div class="columns notes">
+          <div id="artNote"></div>
+          <div id="liveNote"></div>
+        </div>
+      </section>
+      <section>
+        <div class="line">
+          <h2>Game systems</h2>
+          <small>Tracked checks</small>
+        </div>
+        <div class="columns">
+          <div id="game"></div>
+          <div id="tests"></div>
+        </div>
+      </section>
+      <section id="work">
+        <div class="line">
+          <h2>Work in progress</h2>
+          <a href="https://github.com/samcorcos/lawn-of-the-ants/pulls">All pull requests ↗</a>
+        </div>
+        <div id="feed"></div>
+        <p id="sync"></p>
+      </section>
+      <section id="method">
+        <h2>How estimates work</h2>
+        <p>
+          Open any row to see its checks and the commits behind them. Each check has equal weight within
+          its row. Percentages include draft work. They estimate coverage of the plan, not time spent or
+          a release date. Unassessed quality stays open. The match count covers recorded grass, backyard
+          and order timing batches. Human difficulty remains untested.
+        </p>
+        <p>
+          Replay includes master commits and selected prototype revisions in commit order. Taller ticks
+          indicate more changed files. Recent master commits without an assessment use short ticks. Each
+          frame carries prior results forward until new evidence changes them. The live pull request list
+          stays separate from playback. <a id="permalink">Link to this frame ↗</a>
+        </p>
+      </section>
+    </main>
+    <footer>
+      <span>LAWN OF THE ANTS</span
+      ><a href="https://github.com/samcorcos/lawn-of-the-ants/blob/master/docs/queue.md"
+        >Development queue ↗</a
+      >
+    </footer>
+    <script type="application/json" id="data">
+      DATA_HERE
+    </script>
+    <script>
+      /*SCRIPT*/
+    </script>
+  </body>
+</html>
