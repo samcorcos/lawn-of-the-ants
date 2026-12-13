@@ -1,0 +1,41 @@
+# The overhead camera
+
+The [planter scene](https://github.com/samcorcos/lawn-of-the-ants/blob/c8ca138/assets/references/planters/planters-tactical-rts.jpg) is the visual target for **playing**. Test the angle, colony silhouettes, contact shadows, leg movement and amber returns while issuing orders. The reference contributes no pixels or measurements to the build.
+
+From the repository root, run `python3 crates/grass/build.py --tactical` and open `crates/grass/target/tactical.html`. No server or online account is required. Start First light and press **1** to contest the clover. **R** frames the ordered trail from nest to food. **V** hides or restores the markings. **Z** follows the scout or returns to the whole meadow. Try switching food while paused. The sidebar still controls crews and brood. The standard build and the separate five-mission campaign keep their existing renderer.
+
+## What runs live
+
+The same 30 Hz Rust world controls both colonies, stock, trips, load and result. [swarm.js](swarm.js) builds a shared worker mesh. Two [instanced draws](https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext/drawElementsInstanced) project the shadows and shade the bodies. One pose table drives 3D joints, antennae, jaw cargo, worker orientation and stance. The game stride is stretched for the speed of the scout. It differs from the [measured worker study](https://github.com/samcorcos/lawn-of-the-ants/tree/eb5777e/assets/worker). Each seat has room for 32 workers here. Nurses are below ground. A browser without WebGL 2 uses Canvas workers. Append `?canvas=1` to compare.
+
+The overhead view fixes the camera angle. Cycles renders a 3600 × 2400 environment once and supplies three matching patches of ground where the fly, plum and caterpillar can run out. Nectar refills on the standing clover. The runtime pans and scales this surface and replaces empty areas from actual stock. The floor cannot yet occlude feet, relight a worker beneath a leaf or reveal a new side of an object. A scout resting on the dark entrance is hard to see with markings off.
+
+All four JPEGs are original runtime assets under the repository’s [art terms](../../../LICENSE-ART). The local Python source builds the geometry, materials and lighting. No external textures are needed. To rebuild from this directory with Blender 5.3 and Cycles, run
+
+```sh
+blender --background --factory-startup --disable-autoexec --python-exit-code 2 --python scene.py -- --samples 16 --save
+blender --background --factory-startup --disable-autoexec --python-exit-code 2 --python scene.py -- --samples 10 --empty
+```
+
+Inspect the four JPEGs in `target/` together at both zoom levels before replacing the shipped textures. Keep intermediate Blender files and test captures local.
+
+## Verify actual play
+
+Install Playwright and Chromium for the test runner. From `crates/grass`, run `node tactical/measure.cjs target/tactical.html --perf`. On Apple Silicon, set `CHROMIUM_PATH` to a local Chrome binary and add `--metal`. Check the renderer name in the JSON report. Camera and display parity use a controlled clock. Performance uses a separate browser session, three seconds of warm-up and twelve seconds of real time with eight camera switches.
+
+Run `node tactical/camera.cjs` to check paused switches to each of the four routes with touch and mouse. Use `node tactical/depletion.cjs` to see the fly, caterpillar and plum run out and return in Nightfall. The test reads an isolated copy of each area to keep pixel readback from switching the live drawing backend.
+
+Six scripted runs compare 720 observation values at 77 checkpoints. The first mission ends at 37.9 seconds with 28 sugar, 4 protein and one brood. Measurements below are milliseconds between browser animation callbacks on Chrome 159 with Apple M3 Max via ANGLE Metal, device scale 1.
+
+| Window | Actual field | WebGL median | WebGL p95 | Canvas p95 |
+| --- | --- | ---: | ---: | ---: |
+| 1440 × 900 | 1075 × 717 | 16.7 | 18.0 | 18.3 |
+| 1920 × 1080 | 1368 × 912 | 16.7 | 17.8 | 18.4 |
+
+The 16.7 ms target is still open. Frame intervals include browser scheduling and are insufficient to assign cost to the GPU. Require a full-size field and separate CPU and GPU timings before accepting performance.
+
+## Moving from this view to the reference
+
+1. Frame the original nest, returning carrier and fork in one shot. Match the reference’s approximate screen size by framing the trail. Keep both colonies at the same physical scale. Ask five new players to point to the carrier, destination and rival within three seconds with marks hidden. Check grayscale and motion separately.
+2. Export one small terrain section first. Use a low-detail collision surface, baked normal and roughness maps, and [Bevy lightmaps](https://bevy.org/examples/3d-rendering/lightmaps/) for static indirect light. Keep the sun, grass shadows and moving ants dynamic. Compare the same camera under a blade and over a nest lip. Reject floating feet, flat-looking cargo, silhouette shimmer and harsh changes of detail during zoom.
+3. Share meshes and materials across distant workers using [instancing](https://bevy.org/examples/shaders/automatic-instancing/). Reserve near-camera skinning and foot placement for legible joints. Replay the same orders in the [one, 32 and 512 worker scenes](../../../docs/rendering.md). Test a return to the same selected ant from the atlas before declaring the scale transition ready. The renderer consumes snapshots only. Leave the simulation independent of visual contact and shadows.

@@ -155,6 +155,9 @@
         intro[l] +
         '</p>' +
         first +
+        (typeof tacticalView === 'function'
+          ? '<p><b>R</b> frames the chosen trail. <b>Z</b> switches between scout and meadow. <b>V</b> toggles markings.</p>'
+          : '') +
         '<p>' +
         timing +
         goals(s) +
@@ -357,6 +360,8 @@
       waiting = false;
     }
     selected = i;
+    dirty = true; // A paused route can change without moving or zooming.
+    if (tactical && routeView()) view = i < 0 ? 1 : routeScale();
     if (i >= 0) {
       x = s[sites[i]];
       y = s[sites[i] + 1];
@@ -409,6 +414,10 @@
     txt('clock', fmt(s[1] - s[0]));
     txt('income', '−' + s[23] + ' sugar / min');
     txt('pause', paused ? 'Resume' : 'Pause');
+    if (tactical) {
+      $('routeView').disabled = selected < 0;
+      $('routeView').setAttribute('aria-pressed', String(routeView()));
+    }
     txt('zoom', view > 1 ? 'Whole meadow' : 'Follow scout');
     txt(
       'objective',
@@ -638,6 +647,11 @@
     }
     dirty = true;
   }
+  const tactical = typeof tacticalView === 'function' ? tacticalView(c, () => (dirty = true)) : null;
+  // Keep both ends of the last ordered trail in view. The longest trip
+  // needs a wider frame. Camera changes never enter the Rust order tape.
+  const routeScale = () => selected === 3 ? 1.31 : 1.68;
+  const routeView = () => view !== 1 && view !== 2.25;
   function render() {
     const w = Math.round(c.clientWidth * Math.min(2, devicePixelRatio)),
       h = Math.round((w * 2) / 3);
@@ -647,6 +661,11 @@
     }
     left = clamp(s[104] - 600 / zoom, 0, 1200 - 1200 / zoom);
     top = clamp(s[105] - 400 / zoom, 0, 800 - 800 / zoom);
+    if (tactical && routeView() && selected >= 0) {
+      const i = sites[selected];
+      left = clamp((s[27] + s[i]) / 2 - 600 / zoom, 0, 1200 - 1200 / zoom);
+      top = clamp((s[28] + s[i+1]) / 2 - 400 / zoom, 0, 800 - 800 / zoom);
+    }
     g.setTransform(
       (w / 1200) * zoom,
       0,
@@ -656,6 +675,7 @@
       ((-top * h) / 800) * zoom,
     );
     if (field.naturalWidth) g.drawImage(field, 0, 0, 1200, 800);
+    if (tactical) return tactical.draw(g, s, left, top, zoom, selected);
     for (const draw of [drawRoutes, drawObjects, drawAnts, drawLight, drawLabels]) {
       g.save();
       draw(g, s, s[0], zoom, selected);
@@ -689,7 +709,7 @@
     const rect = c.getBoundingClientRect(),
       x = left + ((e.clientX - rect.left) * 1200) / rect.width / zoom,
       y = top + ((e.clientY - rect.top) * 800) / rect.height / zoom;
-    let i = labelHit(x, y, zoom);
+    let i = tactical ? tactical.hit(x, y, zoom) : labelHit(x, y, zoom);
     if (i < 0) i = sites.findIndex((r) => Math.hypot(x - s[r], y - s[r + 1]) <= 80);
     scout(i, x, y);
   };
@@ -708,6 +728,13 @@
     view = view === 1 ? 2.25 : 1;
     update();
   };
+  if (tactical) {
+    $('routeView').onclick = () => {
+      view = routeView() ? 1 : routeScale();
+      dirty = true;
+      update();
+    };
+  }
   $('audio').onclick = () => {
     muted = !muted;
     soundscape.mute(muted);
@@ -732,7 +759,9 @@
   window.addEventListener('keydown', (e) => {
     if (!running || dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     const key = e.key.toLowerCase();
-    if ('1234'.includes(key)) scout(Number(key) - 1);
+    if (tactical && key === ' ' && ['marks', 'routeView'].includes(e.target.id)) return;
+    if (tactical && key === 'r') $('routeView').click();
+    else if ('1234'.includes(key)) scout(Number(key) - 1);
     else if (key === 'b') $('brood').click();
     else if (key === 'z') $('zoom').click();
     else if (key === ' ' || key === 'escape') $('pause').click();

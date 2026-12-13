@@ -74,3 +74,5 @@ The grass stage introduces survival and competition together. The proposed progr
 The [field notes](field.md) distinguish observed ant behavior from the shortcuts used here. The temporary soil and grass backdrop `habitat.png` was generated for this experiment with OpenAI ImageGen. Canvas draws the nests, food, trails, workers, shadows and labels over the backdrop. See the repository's [code license](../../LICENSE), [creative asset terms](../../LICENSE-ART) and [notices](../../THIRD_PARTY_NOTICES.md).
 
 See the [placement test](reversal.md) and [rival commitment test](commitment.md) for the limits of reacting to visible traffic at slower input rates. Neither changes the playable map.
+
+[Play with the overhead camera](tactical/README.md) using the same races and a separate build with live 3D workers.

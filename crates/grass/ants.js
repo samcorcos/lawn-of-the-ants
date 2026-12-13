@@ -1,6 +1,6 @@
 // Work in world pixels. Lighting turns around the ant as its heading changes.
 // Cache only cuticle shading. Legs, jaws and feelers are articulated in world time.
-function drawAnts(ctx, s, t, z) {
+function drawAnts(ctx, s, t, z, selection, ring = true) {
   const tau = 2 * Math.PI;
   const cache = (drawAnts.cache ||= { bodies: [], poses: [] });
   const circle = (g, x, y, rx, ry = rx, rot = 0) => {
@@ -209,7 +209,7 @@ function drawAnts(ctx, s, t, z) {
       ctx.save();
       ctx.translate(x, y);
       if (rival) ctx.scale(1.11, 1.11);
-      else if (i === 0) focus();
+      else if (i === 0 && ring) focus();
       // Two broad soft penumbras plus a tight shell contact shadow.
       for (const [d, alpha] of [
         [2.55, 0.13],

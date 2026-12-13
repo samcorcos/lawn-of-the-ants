@@ -1,0 +1,452 @@
+// Transparent Grass layer. One instanced mesh, one floating-point pose texture,
+// a projected shadow pass and a depth-tested cuticle pass. Coordinates in the
+// shared worker study are mm. World positions in the Grass ABI are screen-down.
+function createSwarm(canvas) {
+  'use strict';
+  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true });
+  if (!gl) throw new Error('Worker rendering requires WebGL 2');
+
+  const vertex = `#version 300 es
+    precision highp float;
+    layout(location=0) in vec3 point;
+    layout(location=1) in vec3 normal;
+    layout(location=2) in vec2 part;
+    uniform highp sampler2D pose;
+    uniform vec3 camera;
+    uniform bool shadowPass;
+    out vec3 N, local;
+    out vec2 shadow;
+    flat out vec3 info;
+    vec4 readAt(int i) { return texelFetch(pose, ivec2(i, gl_InstanceID), 0); }
+    void main() {
+      vec4 origin = readAt(0), style = readAt(1);
+      mat2 rotate = mat2(origin.z, origin.w, -origin.w, origin.z);
+      vec3 p = point, n = normal;
+      int link = int(part.y);
+      if (link > 0) {
+        vec3 a = readAt(link).xyz, b = readAt(link+1).xyz;
+        vec3 u = normalize(b-a), v = normalize(vec3(-u.y, u.x, 0));
+        mat3 basis = mat3(u, v, cross(u,v));
+        // Preserve narrow distal segments at map scale.
+        float width = 1.0 + .47 / camera.z;
+        p = mix(a, b, point.x) + basis * vec3(0, point.yz * width);
+        n = basis * normal;
+      }
+      info = vec3(part.x, style.x, style.y);
+      if (part.x == 6.) {
+        if (style.y == 0.) { gl_Position = vec4(2.,2.,2.,1.); return; }
+        // A translucent-looking amber drop or a more irregular protein chip.
+        if (style.y > 1.5) {
+          p *= vec3(1.14, .84, .93);
+          p.y += p.x*.29;
+          p.x += abs(p.y)*.24;
+        }
+        p = vec3(1.881, 0., .71) + p * style.z;
+      }
+      local = p;
+      N = vec3(rotate * n.xy, n.z);
+      const vec2 offset = vec2(-.956, 1.);
+      shadow = transpose(rotate) * offset;
+      vec2 where = rotate * p.xy;
+      if (shadowPass) where += offset * p.z;
+      vec2 screen = ((origin.xy + 6. * where) - camera.xy) * camera.z;
+      gl_Position = vec4(screen / vec2(600., -400.) + vec2(-1., 1.), .85 - p.z * .76, 1.);
+    }`;
+  const fragment = `#version 300 es
+    precision highp float;
+    in vec3 N, local;
+    in vec2 shadow;
+    flat in vec3 info;
+    uniform bool shadowPass;
+    out vec4 color;
+    float blob(vec2 p, vec2 axes) {
+      float d = length(p / axes);
+      return 1. - smoothstep(.47, 1.28, d);
+    }
+    void main() {
+      int part = int(info.x);
+      if (shadowPass) {
+        // The occlusion under the ant and soft edges supplement the actual
+        // projected geometry. MAX blending avoids darkening through every limb.
+        float facing = abs(dot(normalize(N), normalize(vec3(.65,-.68,.68))));
+        float a = .078 + .235*smoothstep(.0, .74, facing);
+        if (part == 8) {
+          vec2 p = local.xy-.17*shadow, q = local.xy-shadow;
+          float contact = max(blob(p+vec2(1.37,0.),vec2(1.28,.85)),
+                              blob(p-vec2(.66,0.),vec2(1.43,.68)));
+          float d = max(blob(q+vec2(1.51,0.),vec2(.93,.78)),
+                        blob(q-vec2(1.09,0.),vec2(.69,.67)));
+          d = max(d, blob(q,vec2(.79,.54)));
+          a = max(.27*contact, .44*d) + .08*contact*d;
+        }
+        color = vec4(.125,.061,.032,1.) * a;
+        return;
+      }
+      vec3 n = normalize(N);
+      vec3 light = normalize(vec3(.65,-.68,.68));
+      vec3 halfway = normalize(light + vec3(0.,0.,1.));
+      float sun = max(0.,dot(n,light));
+      float fresnel = pow(1. - abs(n.z), 3.);
+      float sheen = max(0., dot(n,halfway));
+      float grain = fract(52.982 * fract(dot(local.xy, vec2(3.7178,13.712))));
+      bool red = info.y > .5;
+      vec3 base = red ? vec3(.68,.215,.081) : vec3(.202,.153,.118);
+      float gloss = 1.;
+      if (part == 1) {
+        // Gaster plates meet in fine, overlapping transverse lips.
+        float f = fract((local.x - .22*local.y*local.y + .02) * 2.91);
+        base *= vec3(.78,.76,.83) * (.72 + .28*smoothstep(.0,.09,f));
+        base += vec3(.17,.124,.072)*smoothstep(.87,.98,f);
+      } else if (part == 3) {
+        base = vec3(.066,.046,.038);
+        gloss = 1.34;
+      } else if (part == 4 || part == 5) {
+        base = red ? vec3(.554,.186,.063) : vec3(.264,.145,.078);
+        gloss = .53;
+      } else if (part == 6) {
+        base = info.z < 1.5 ? vec3(1.,.666,.057) : vec3(.98,.415,.339);
+        gloss = 1.28;
+      }
+      // Warm sun, broad cool sky reflection, sand bounce and a polished glint.
+      vec3 c = base * (.33 + .79*sun + .14*n.z);
+      c += vec3(.086,.047,.021) * (1.-sun) * (1.-abs(n.z));
+      c += vec3(.16,.193,.224) * pow(max(dot(n,normalize(vec3(-.18,.48,.92))),0.),15.) * .68;
+      c += vec3(1.,.886,.678)*gloss*(.18*pow(sheen,10.) + .84*pow(sheen,63.));
+      c += vec3(.183,.16,.138)*fresnel;
+      c *= (.932 + .136*grain) * (.65 + .35*smoothstep(.02,.82,local.z));
+      color = vec4(c,1.);
+    }`;
+
+  const vertices = [],
+    indices = [];
+  // Rows are [x, half-width, half-depth, centre-z, centre-y]. Dynamic
+  // links use x as fractional distance along an articulated bone instead.
+  function loft(mat, link, rows, sides = 12) {
+    for (let i = 0; i < rows.length; i++) {
+      const [x, y, z, cz = 0, cy = 0] = rows[i];
+      const a = rows[Math.max(i - 1, 0)],
+        b = rows[Math.min(i + 1, rows.length - 1)];
+      const start = vertices.length / 8;
+      for (let j = 0; j < sides; j++) {
+        const theta = (Math.PI * 2 * j) / sides,
+          c = Math.cos(theta),
+          s = Math.sin(theta);
+        const ny = c * z,
+          nz = s * y;
+        const nx =
+          -(
+            ((b[1] - a[1]) * c + (b[4] || 0) - (a[4] || 0)) * ny +
+            ((b[2] - a[2]) * s + (b[3] || 0) - (a[3] || 0)) * nz
+          ) /
+          (b[0] - a[0]);
+        const d = Math.hypot(nx, ny, nz);
+        vertices.push(x, y * c + cy, z * s + cz, nx / d, ny / d, nz / d, mat, link);
+        if (i) {
+          const u = start + j,
+            v = start + ((j + 1) % sides);
+          indices.push(u - sides, v - sides, v, u - sides, v, u);
+        }
+      }
+    }
+  }
+  function oval(mat, x, y, z, rx, ry, rz, n = 8) {
+    loft(
+      mat,
+      0,
+      Array.from({ length: n + 1 }, (_, i) => {
+        const a = (i / n - 0.5) * 3.117;
+        return [x + rx * Math.sin(a), ry * Math.cos(a), rz * Math.cos(a), z, y];
+      }),
+      n + 2,
+    );
+  }
+  // Profiles reduced from worker/body.py and worker/head.py.
+  loft(
+    1,
+    0,
+    [
+      [-2.29, 0.018, 0.018, 0.742],
+      [-2.19, 0.316, 0.247, 0.83],
+      [-2.01, 0.488, 0.397, 0.877],
+      [-1.77, 0.53, 0.48, 0.92],
+      [-1.48, 0.595, 0.531, 0.96],
+      [-1.23, 0.58, 0.503, 0.965],
+      [-0.99, 0.46, 0.411, 0.97],
+      [-0.84, 0.263, 0.253, 0.91],
+      [-0.78, 0.015, 0.015, 0.86],
+    ],
+    22,
+  );
+  oval(0, -0.693, 0, 0.89, 0.237, 0.146, 0.207);
+  loft(0, 0, [
+    [-0.6, 0.024, 0.048, 0.84],
+    [-0.47, 0.232, 0.201, 0.834],
+    [-0.32, 0.254, 0.261, 0.864],
+    [-0.21, 0.217, 0.228, 0.841],
+    [-0.055, 0.25, 0.285, 0.895],
+    [0.117, 0.225, 0.279, 0.897],
+    [0.31, 0.325, 0.323, 0.94],
+    [0.48, 0.27, 0.271, 0.95],
+    [0.642, 0.039, 0.072, 0.95],
+  ]);
+  loft(
+    2,
+    0,
+    [
+      [0.565, 0.019, 0.018, 0.981],
+      [0.645, 0.32, 0.245, 0.986],
+      [0.778, 0.439, 0.34, 0.975],
+      [1.01, 0.485, 0.403, 0.928],
+      [1.26, 0.444, 0.372, 0.864],
+      [1.41, 0.357, 0.298, 0.806],
+      [1.496, 0.221, 0.164, 0.784],
+      [1.54, 0.026, 0.08, 0.766],
+    ],
+    20,
+  );
+  for (const sign of [-1, 1]) {
+    oval(3, 1.062, sign * 0.448, 1.01, 0.124, 0.085, 0.101, 6);
+    loft(
+      5,
+      0,
+      [
+        [1.35, 0.06, 0.071, 0.707, 0.18 * sign],
+        [1.509, 0.097, 0.087, 0.723, 0.163 * sign],
+        [1.662, 0.049, 0.06, 0.714, 0.092 * sign],
+        [1.712, 0.007, 0.01, 0.709, 0.021 * sign],
+      ],
+      7,
+    );
+  }
+  oval(6, 0, 0, 0, 0.293, 0.26, 0.234);
+  const link = (slot, profile) =>
+    loft(
+      4,
+      slot,
+      profile.map(([x, r]) => [x, r, r]),
+      6,
+    );
+  for (let i = 0; i < 6; i++) {
+    const slot = 2 + i * 6;
+    link(slot, [
+      [-0.12, 0.078],
+      [0.38, 0.094],
+      [1.05, 0.05],
+    ]);
+    link(slot + 1, [
+      [-0.035, 0.043],
+      [0.43, 0.07],
+      [1.032, 0.042],
+    ]);
+    link(slot + 2, [
+      [-0.03, 0.042],
+      [0.21, 0.033],
+      [1.02, 0.048],
+    ]);
+    link(slot + 3, [
+      [-0.06, 0.033],
+      [1.05, 0.027],
+    ]);
+    link(slot + 4, [
+      [-0.06, 0.029],
+      [1.01, 0.013],
+    ]);
+  }
+  for (const first of [38, 42]) {
+    link(first, [
+      [-0.02, 0.032],
+      [1.03, 0.042],
+    ]);
+    link(first + 1, [
+      [-0.04, 0.031],
+      [1.05, 0.033],
+    ]);
+    link(first + 2, [
+      [-0.05, 0.033],
+      [0.74, 0.042],
+      [1.025, 0.021],
+    ]);
+  }
+  const solid = indices.length,
+    quad = vertices.length / 8;
+  for (const [x, y] of [
+    [-4, -3],
+    [4, -3],
+    [4, 3],
+    [-4, 3],
+  ])
+    vertices.push(x, y, 0, 0, 0, 1, 8, 0);
+  indices.push(quad, quad + 1, quad + 2, quad, quad + 2, quad + 3);
+
+  // One row per visible ant, up to the ABI maximum of 32 per side.
+  const width = 46,
+    data = new Float32Array(64 * width * 4);
+  const history = Array.from({ length: 64 }, (_, i) => ({ time: -1, distance: i * 0.373 }));
+  const pairs = [
+    [0.38, 0.515, 0.434, 0.745, 0.755, 1.18, 1.056, 0.47, 0.91, 0.41, 0.97],
+    [-0.04, -0.035, 0.445, 0.835, 0.835, -0.12, 1.48, -0.3, -0.39, 0.92, 1.03],
+    [-0.31, -0.463, 0.446, 1.012, 0.996, -1.485, 1.124, -0.44, -0.94, 0.34, 1.23],
+  ];
+  function joint(k, x, y, z, w = 0) {
+    data[k] = x;
+    data[k + 1] = y;
+    data[k + 2] = z;
+    data[k + 3] = w;
+  }
+  function worker(row, side, i, s, offset) {
+    const x = s[offset],
+      y = s[offset + 1],
+      angle = s[offset + 2],
+      t = s[0];
+    const id = side * 32 + i,
+      prev = history[id],
+      index = row * width * 4;
+    const moving = s[offset + 5] === 1 || s[offset + 5] === 2;
+    if (t !== prev.time) {
+      const travel = Math.hypot(x - prev.x, y - prev.y);
+      // At 30 Hz the fast Grass scout would alias with the studio slow gait.
+      // Use a longer step at RTS speed, locked to distance rather than wall time.
+      if (t < prev.time || prev.time < 0 || t - prev.time > 0.5) prev.distance = id * 0.373;
+      else if (moving) prev.distance += travel / 11.1;
+      prev.x = x;
+      prev.y = y;
+      prev.time = t;
+    }
+    const load = s[offset + 3];
+    joint(index, x, y, Math.cos(angle), Math.sin(angle));
+    joint(index + 4, side, load ? (s[offset + 4] < 2 ? 1 : 2) : 0, 0.94 + 0.16 * load);
+    for (let j = 0; j < 6; j++) {
+      const k = index + 8 + j * 24,
+        sign = j < 3 ? 1 : -1;
+      const [base, hx, hy, fem, tib, ax, ay, twist, tx, ty, foot] = pairs[j % 3];
+      // Same paired tripod and two-link sphere intersection as worker/legs.py.
+      const p = ((moving ? prev.distance : 0) + 0.04 + (j % 2) * 0.5) % 1;
+      const u = Math.max(0, (p - 0.58) / 0.42),
+        lift = (4 * u * (1 - u)) ** 3;
+      const fx = ax + 1.85 * (0.29 - p + u ** 3 * (10 + u * (-15 + 6 * u)));
+      const fy = ay + 0.046 * lift,
+        fz = 0.039 + 0.158 * foot + 0.166 * lift;
+      const dx = fx - hx,
+        dy = fy - hy,
+        dz = fz - 0.509;
+      const flat = Math.hypot(dx, dy),
+        len = Math.hypot(flat, dz);
+      const along = (len * len + fem * fem - tib * tib) / (2 * len);
+      const high = Math.sqrt(Math.max(0, fem * fem - along * along));
+      const slide = along / len - (high * Math.cos(twist) * dz) / (len * flat);
+      const turn = (high * Math.sin(twist)) / flat;
+      joint(k, base, sign * 0.15, 0.71);
+      joint(k + 4, hx, sign * hy, 0.509);
+      joint(
+        k + 8,
+        hx + dx * slide - dy * turn,
+        sign * (hy + dy * slide + dx * turn),
+        0.509 + (dz * along + flat * high * Math.cos(twist)) / len,
+      );
+      joint(k + 12, fx, sign * fy, fz);
+      joint(k + 16, fx + tx * 0.245 * foot, sign * (fy + ty * 0.245 * foot), fz - 0.128 * foot);
+      joint(k + 20, fx + tx * 0.566 * foot, sign * (fy + ty * 0.566 * foot), 0.013 + 0.166 * lift);
+    }
+    for (let j = 0; j < 2; j++) {
+      const sign = j ? -1 : 1,
+        k = index + 152 + j * 16;
+      const a = 0.96 + 0.19 * Math.sin(t * 7.7 + id * 3.1 + j * 2);
+      const b = 0.075 + 0.31 * Math.sin(t * 9.3 + id + j * 3);
+      const ex = 1.335 + 0.935 * Math.cos(a),
+        ey = 0.175 + 0.935 * Math.sin(a);
+      joint(k, 1.335, sign * 0.175, 1.04);
+      joint(k + 4, ex, sign * ey, 1.2);
+      joint(k + 8, ex + 0.454 * Math.cos(b), sign * (ey + 0.454 * Math.sin(b)), 1.258);
+      joint(k + 12, ex + 0.905 * Math.cos(b), sign * (ey + 0.905 * Math.sin(b) - 0.06), 1.15);
+    }
+  }
+
+  let vao,
+    program,
+    texture,
+    camera,
+    shadowPass,
+    lost = false;
+  function initialize() {
+    program = gl.createProgram();
+    for (const [type, code] of [
+      [gl.VERTEX_SHADER, vertex],
+      [gl.FRAGMENT_SHADER, fragment],
+    ]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, code);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+        throw new Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program, shader);
+      gl.deleteShader(shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+    gl.useProgram(program);
+    camera = gl.getUniformLocation(program, 'camera');
+    shadowPass = gl.getUniformLocation(program, 'shadowPass');
+    vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
+    for (let i = 0; i < 3; i++) {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, i === 2 ? 2 : 3, gl.FLOAT, false, 32, 12 * i);
+    }
+    texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, width, 64);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.clearColor(0, 0, 0, 0);
+  }
+  function draw(s, left = 0, top = 0, zoom = 1) {
+    if (lost || gl.isContextLost()) return;
+    let count = 0;
+    for (let side = 0; side < 2; side++) {
+      const base = side * 360;
+      for (let i = 0; i < Math.min(32, s[base + 9]); i++) {
+        const r = base + 104 + i * 8;
+        if (
+          s[r + 5] === 3 ||
+          s[r] < left - 30 ||
+          s[r] > left + 1200 / zoom + 30 ||
+          s[r + 1] < top - 30 ||
+          s[r + 1] > top + 800 / zoom + 30
+        )
+          continue;
+        worker(count++, side, i, s, r);
+      }
+    }
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!count) return;
+    gl.useProgram(program);
+    gl.bindVertexArray(vao);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, count, gl.RGBA, gl.FLOAT, data);
+    gl.uniform3f(camera, left, top, zoom);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.MAX);
+    gl.uniform1i(shadowPass, 1);
+    gl.drawElementsInstanced(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0, count);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
+    gl.uniform1i(shadowPass, 0);
+    gl.drawElementsInstanced(gl.TRIANGLES, solid, gl.UNSIGNED_SHORT, 0, count);
+  }
+  initialize();
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    lost = true;
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    initialize();
+    lost = false;
+  });
+  return { draw };
+}
