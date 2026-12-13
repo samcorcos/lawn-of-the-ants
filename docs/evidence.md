@@ -20,3 +20,22 @@ On an Apple M3 Max, release build with Rust 1.98.1, five warmed repetitions of o
 ## Research trail
 
 [Contemporary coverage](https://www.amigareviews.leveluphost.com/simant.htm) and [retrospective accounts](https://www.mobygames.com/game/1809/simant/reviews/) motivate direct control, collective response and household humor. [Player accounts of repeated rushes](https://www.reddit.com/r/nostalgia/comments/1uh1ebz/simant_1991/) suggest a specific exploit to test. These are anecdotes. [Decision design](https://gamedesignconcepts.wordpress.com/2009/07/20/level-7-decision-making-and-flow-theory/) and [counter cycles](https://gamebalanceconcepts.wordpress.com/2010/09/01/level-9-intransitive-mechanics/) inform the removal test. [Spore retrospective](https://www.axios.com/2022/11/01/will-wright-spore-video-games) motivates shared rules across scales. See [design](design.md) for species evidence.
+
+## When should the colony wait for a second failure? · rules 1
+
+Run `cargo run --release -p lawn-sim --example diversion`. Compare the existing reactive pilot with one that ignores the first group returning empty. The next empty group triggers the usual diversion unless a successful shortcut return cleared the warning. Quiet ticks and detour deliveries do not resolve the uncertainty. A group means a tick with empty returns, regardless of worker count.
+
+Each pair starts as identical colonies. Both see their own previous returns. Neither sees the closure schedule. Enumerate every start from tick 15 through 60 directly, avoiding seed sampling. Cross seven durations with both memories for 644 pairs. The zero-duration controls repeat an uninterrupted route. These correlated timing cases are not independent games.
+
+With long memory, start at tick 40 and count food by tick 120. The replay test pins these results.
+
+| Closure ticks | Immediate | Confirmed | Better choice |
+|---:|---:|---:|---|
+| 0 | 228 | 228 | Tie |
+| 1 | 213 | 225 | Wait |
+| 12 | 201 | 198 | Divert immediately |
+| 30 | 180 | 183 | Wait |
+
+With long memory and a one-tick closure, confirmation won 32 times and tied 14. The immediate response won all 46 twelve-tick cases. Confirmation won all 46 thirty-tick cases. Short memory at 30 ticks produced 23 confirmation wins, 5 ties and 18 losses. Timing can reverse the comparison even at fixed duration.
+
+This is a counterexample to always diverting after one alarm. It is a scripted proxy, with no opponent or human evidence. The fixed horizon, return batches and countdown may explain advantages. Test varying the scoring horizon and replay an actual player's orders before changing the default. A hidden closure length alone gives the player no basis for choosing. Test whether a visible cue such as the sweep of a sprinkler helps people predict when to wait.

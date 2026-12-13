@@ -74,11 +74,11 @@ def evaluate(pr, files, comments):
     return "Waiting for " + ", ".join(sorted(missing)) if missing else ""
 
 
-def api(path, payload=None, method=None):
+def api(path, payload=None):
     request = Request("https://api.github.com/repos/" + REPO + path,
                       headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"],
                                "Content-Type": "application/json"},
-                      data=json.dumps(payload).encode() if payload else None, method=method)
+                      data=json.dumps(payload).encode() if payload else None)
     with urlopen(request, timeout=25) as response:
         return json.load(response)
 
@@ -92,21 +92,30 @@ def pages(path):
             return result
 
 
-def main():
-    assert os.environ["GITHUB_REPOSITORY"] == REPO
-    number = int(os.environ["PR"])
+def review(number):
     path = f"/pulls/{number}"
     pr = api(path)
-    check = api("/check-runs", {"name": "peer-review", "head_sha": pr["head"]["sha"],
-                               "status": "in_progress"})
-    reason = evaluate(pr, pages(path + "/files"), pages(f"/issues/{number}/comments"))
+    if pr["state"] != "open":
+        return
+    # Commit statuses are independent of Actions suites. A manually created
+    # check run can attach to a superseded suite and never satisfy the rule.
+    status = "/statuses/" + pr["head"]["sha"]
+    api(status, {"context": "peer-review", "state": "pending",
+                 "description": "Checking current-head reviews"})
+    files = pages(path + "/files")
+    comments = pages(f"/issues/{number}/comments")
+    latest = api(path)
+    if (pr["head"]["sha"] != latest["head"]["sha"] or
+            pr["base"]["sha"] != latest["base"]["sha"]):
+        reason = "Revision changed during review. Reevaluate the latest head."
+    else:
+        reason = evaluate(latest, files, comments)
     print(reason or "All required verdicts present")
-    api("/check-runs/" + str(check["id"]), {
-        "status": "completed", "conclusion": "failure" if reason else "success",
-        "output": {"title": reason or "Required reviews passed",
-                   "summary": "See docs/ops/heartbeat.md for the current-head review format."}
-    }, method="PATCH")
+    api(status, {"context": "peer-review", "state": "failure" if reason else "success",
+                 "description": (reason or "Required reviews passed")[:140]})
 
 
 if __name__ == "__main__":
-    main()
+    if os.environ["GITHUB_REPOSITORY"] != REPO:
+        raise SystemExit("Unexpected repository")
+    review(int(os.environ["PR"]))

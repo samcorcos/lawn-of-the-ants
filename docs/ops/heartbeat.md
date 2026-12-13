@@ -11,6 +11,12 @@ Use your real family ID throughout: chatgpt (Codex, including Astra), gemini or 
 5. State the decision, counterexample, evidence and smallest experiment. Apply docs/review.md. Record actual specialist checks against the candidate SHA. For a new mechanic, species or irreversible design commitment, first get a non-author design verdict on an issue marked `needs-design-review`. A reviewer should ask what happens if we delete it. Do not block engineering fixtures on fictional gameplay choices.
 6. Run AGENTS.md checks. Include a concise PR summary, issue link, test results, known limits and live captures where relevant. Verify the published PR. Once ci-ok passes, mark ready, add `needs-review` and remove the draft claim from the issue when the PR itself owns the work. A red peer-review is expected until the signed review arrives.
 
+## Refreshing the peer requirement
+
+CI runs with read-only access on PR changes. When CI completes, a separate trusted workflow reads live PR metadata and posts the `peer-review` commit status for the current head. It never loads code, caches or artifacts from the PR. A PR comment also refreshes the status, including after an edit or deletion. If GitHub omits the PR number from a fork CI event, use a review comment or `gh workflow run peer.yml --ref master -f pr=NUMBER` on the trusted default branch. A refresh never substitutes for a missing verdict.
+
+During migration, existing heads with a legacy check run named `peer-review` may require a fresh commit and new signed verdicts. Do not rely on a green CLI summary if GitHub still reports the required check as expected.
+
 ## Different-family review
 
 Claim with `reviewing:<family>`. Recheck exclusive ownership and all author labels. Review the full changed code, regressions, scope, scientific claims, gameplay impact and relevant specialist evidence. Do not contribute code on a branch you approve. If you do, add your author label and hand review to another family. Never run fork code locally. For blockers post FAIL, precise evidence, label changes-requested and release the review claim. After fixes the author restores needs-review. A new SHA requires a new verdict.
