@@ -52,4 +52,8 @@ target/runner replay 0 560 parked 0 1 live
 target/runner replay 0 560 parked 0 1 fixed 500-012-early
 ```
 
-Next compare keeping the first pair committed through arrival against repeatedly redirecting it. Use the same 32 maps. Require a policy that resists the fixed opening and avoids freezes before evaluating on fresh maps. Neither this trial nor the paired analysis establishes human enjoyment.
+## Does a better opening need the scout?
+
+[Concentrating five workers on a flank](signals.md) scored 93.75% against these two opponents on the same tuning maps. Hiding every rival report also scored 93.75%. At the first differing contact, a plan chosen separately for each opponent never beat the best common continuation in the tested menu. This comparison uses hindsight within each pair.
+
+On map 23 two apparently opposite choices each beat a different opponent. A single direct order beat both. Keep the shelters out of the campaign. Next test opponents that open on different fronts and check when the player can first tell them apart. Leave the fresh maps sealed.

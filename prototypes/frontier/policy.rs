@@ -69,7 +69,14 @@ fn distance(a: Pixel, b: Pixel) -> i32 {
     ((a.0 - b.0).pow(2) + (a.1 - b.1).pow(2)).isqrt()
 }
 
+#[cfg(all(test, frontier_signals))]
+#[path = "signals.rs"]
+mod signals;
+
+#[cfg_attr(all(test, frontier_signals), derive(Clone))]
 pub struct Policy {
+    #[cfg(all(test, frontier_signals))]
+    focus: Option<signals::Focus>,
     plan: Plan,
     // Own ground and food commands. A returning scout must not be retargeted.
     destination: Option<Pixel>,
@@ -82,6 +89,8 @@ pub struct Policy {
 impl Policy {
     pub fn new(plan: Plan) -> Self {
         Self {
+            #[cfg(all(test, frontier_signals))]
+            focus: None,
             plan,
             destination: None,
             last_visit: [0; 3],
@@ -122,7 +131,11 @@ impl Policy {
     // Every fixed party has a predeclared route and payment order. A banked
     // site's party reinforces the first unfinished destination in that order.
     // No contact signal or knowledge of the rival's funding can alter this.
-    fn intentions(&self, v: &View, pressure: [u8; 3]) -> ([usize; 3], [u8; 3]) {
+    fn intentions(&mut self, v: &View, pressure: [u8; 3]) -> ([usize; 3], [u8; 3]) {
+        #[cfg(all(test, frontier_signals))]
+        if let Some(focus) = self.focus.as_mut() {
+            return focus.intentions(v, pressure, self.provisioned);
+        }
         let mut desired = [0; 3];
         if let Plan::Fixed {
             parties,
