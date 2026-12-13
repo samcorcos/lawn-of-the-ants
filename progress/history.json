@@ -851,5 +851,36 @@
     "pr": 83,
     "files": 12,
     "graphics": "At three zooms, both plums accepted scout and staffing orders. Shelter deployment passed its overlap test. Grass turns still slide by up to 29.41 world pixels."
+  },
+  {
+    "sha": "032357faa02425a742ddccda8d445605ef1b89bd",
+    "time": 1797203257,
+    "title": "Moving workers stay selected from the first press.",
+    "pr": 83,
+    "files": 6,
+    "graphics": "Normal movement showed 216 positions instead of 108 in 3.6 seconds. Drawing can lag one tick. The same 650 frames preserved the field and orders."
+  },
+  {
+    "sha": "e77a96229005e4292d99ba2135884956109e6d35",
+    "time": 1797203535,
+    "title": "A scout can weigh watching against fetching food. The fixtures need a timing correction.",
+    "pr": 92,
+    "files": 2
+  },
+  {
+    "sha": "d861b558257b5c52b9220d5d51111a24d7259a6c",
+    "time": 1797204297,
+    "title": "Follow a red scout, remember its nest and resume a saved order.",
+    "pr": 83,
+    "files": 29,
+    "games": 51456,
+    "graphics": "The scout shows direction only after visible movement. Overlapping North and Plum 5 now accept separate orders even in fog."
+  },
+  {
+    "sha": "14f976aed7eed8dd83117fb5f1e615bb87462c09",
+    "time": 1797204349,
+    "title": "Of 719 blind wins, 456 reached two hatches. The rest came at the deadline.",
+    "pr": 24,
+    "files": 1
   }
 ]
