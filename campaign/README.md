@@ -83,7 +83,7 @@ rustup target add wasm32-unknown-unknown
 python3 campaign/build.py
 ```
 
-The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `9d67443` for grass and `92a26dd` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
+The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `5412046` for grass and `92a26dd` for the backyard. The first three missions now use the meadow light map and smooth worker arrivals at the nest. The backyard shares the updated bodies and cast shadows but has separate terrain. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
 
 ```sh
 python3 campaign/build.py --grass /path/to/crates/grass --yard /path/to/prototypes/yard
