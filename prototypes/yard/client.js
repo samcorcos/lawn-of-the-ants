@@ -76,6 +76,26 @@
     cam = { x: clamp(x, 0, 3600 - w), y: clamp(y, 0, 2400 - h), w, h, z };
     dirty = true;
   }
+  // Use the same margin across each edge. Crossing between the two HUD
+  // panels must not jerk the camera up and down while a worker walks past.
+  function followScout() {
+    const x = s[296],
+      y = s[297];
+    center(x, y);
+    const bounds = board.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const worldPerPixel = cam.h / bounds.height;
+    const top =
+      Math.max($('area').getBoundingClientRect().bottom, $('controls').getBoundingClientRect().bottom) -
+      bounds.top;
+    const bottom = bounds.bottom - $('toast').getBoundingClientRect().top;
+    // The 24-unit ring also has moving ticks and a minimum screen size.
+    const radius = 32 * Math.max(1, 0.78 / cam.z);
+    const above = Math.min(cam.h / 2, radius + top * worldPerPixel);
+    const below = Math.min(cam.h / 2, radius + bottom * worldPerPixel);
+    cam.x = clamp(cam.x, x + radius - cam.w, x - radius);
+    cam.y = clamp(cam.y, y + below - cam.h, y - above);
+  }
   function center(x, y, z = cam.z) {
     viewport(x - 600 / z, y - 400 / z, z);
   }
@@ -235,6 +255,7 @@
     };
     $('reset').onclick = () => run.retry();
     update();
+    if (following) followScout();
     window.focus();
     run.ready(s);
     saveView();
@@ -792,6 +813,12 @@
     }
     const { x, y } = cam;
     g.setTransform(w / cam.w, 0, 0, h / cam.h, (-x * w) / cam.w, (-y * h) / cam.h);
+    // The terrain is bounded. Clear the previous frame from any safe margin
+    // outside the yard, leaving the worker and its selection ring intact.
+    if (x < 0 || y < 0 || x + cam.w > 3600 || y + cam.h > 2400) {
+      g.fillStyle = '#112320';
+      g.fillRect(x, y, cam.w, cam.h);
+    }
     if (field.naturalWidth) {
       for (const f of painters) {
         g.save();
@@ -816,11 +843,11 @@
       const dx = axis('arrowright', 'arrowleft'),
         dy = axis('arrowdown', 'arrowup');
       if (dx || dy) pan(cam.x + cam.w * (0.5 + dt * dx), cam.y + cam.h * (0.5 + dt * dy));
-      if (following && dirty) center(s[296], s[297]);
     }
     if (dirty) {
-      draw();
       update();
+      if (following) followScout();
+      draw();
       dirty = false;
       saveView();
     }
@@ -859,6 +886,7 @@
       x = cam.x + u * cam.w,
       y = cam.y + v * cam.h;
     let i = labelHit(x, y, cam);
+    if (i < 0 && (x < 0 || y < 0 || x > 3600 || y > 2400)) return;
     if (i < 0) i = known.find((j) => Math.hypot(x - s[sites[j]], y - s[sites[j] + 1]) <= 72) ?? -1;
     if (i >= 0 && e.shiftKey) {
       if (!$('plus' + i).disabled) {
@@ -890,6 +918,7 @@
   $('follow').onclick = () => {
     following = !following;
     if (following) center(s[296], s[297], Math.max(1, cam.z));
+    else viewport(cam.x, cam.y, cam.z);
     dirty = true;
   };
   $('home').onclick = () => {
