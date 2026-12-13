@@ -14,6 +14,20 @@ Open **lawn.html** in a desktop browser. The entire [five-mission playtest](http
 
 **Each mission starts a fresh world.** The journal connects the races. Workers, trails, food and terrain reset between missions. Both nests live in the same world during the fifth mission. Founding time and daughter deliveries stay in the journal. Continuing that world into the garden and winning a species campaign remain future work.
 
+## Review a race
+
+Choose **Review race** at the finish or use **Colony journal** to reopen the latest finish and the first recorded win per mission. Choose a turning point or drag the timeline. Watch your scout, crews and supply lines on the field map. Dashed outlines mark old sightings. The graph shows sugar (solid) and protein (dashed) over the full race. A warning marks an observed setback, without claiming it caused the loss.
+
+On your own race, choose **Play from here** before the finish. The simulation repeats all earlier commands and discards later ones. At a mid-race start, press **Space** to resume. You inherit workers, cargo, remembered patches, hunger, unfinished brood and rival positions. Give fresh orders. The camera, queued clicks and automatic fallback are reset. **Retry here** restores the same point. At the end compare the new result against the original. Practice never advances a mission or replaces an attempt.
+
+Use **Save replay** to download a JSON file with the mission, starting conditions, commands, final totals and checksums. There is no player name, save journal, telemetry or device identifier. The file still describes how you played. Sharing it is voluntary. **Colony journal → Open replay file** plays a compatible file locally in view-only mode. The game checks the file structure, replays every command in a fresh engine and compares the finish. It cannot authenticate who played. The archive stores recordings separately from the journal. Existing wins without recordings remain in the journal. New recordings require free browser storage.
+
+## A rescue to try
+
+Run the same build command with `--practice` to make a separate **practice.html**. It opens [a scripted loss](practice.json) at 31 seconds in The planters. The daughter has just opened. Seven sugar and four protein remain. A crew is still assigned to an empty fly and a large plum sits near the new nest. Can you keep the original colony alive and beat the reds? **Play** watches the original finish. **Play from here** gives you control. **Rescue the colony** returns to the challenge from that build's menu. The regular campaign contains no sample orders.
+
+In the automated [browser comparison](rescue.cjs), the original orders led to starvation at 79.97 seconds. The rescue chose new routes and brood timing from the same position and won at 101.87 seconds with 92 food delivered through the daughter. Both outcomes used the normal simulation. This demonstrates a recovery route with scripted inputs. Its legibility and difficulty for people remain open.
+
 ## Build from source
 
 Use stable Rust with edition 2024 support, rustup and Python 3. Run from the repository root.
@@ -23,7 +37,7 @@ rustup target add wasm32-unknown-unknown
 python3 campaign/build.py
 ```
 
-The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `48d92db` for grass and `78b59f2` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
+The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `48d92db` for grass and `44fba3b` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
 
 ```sh
 python3 campaign/build.py --grass /path/to/crates/grass --yard /path/to/prototypes/yard
@@ -38,12 +52,15 @@ The builder runs both local build scripts, embeds the shared backdrop once and w
 Run the following with Node.js. The browser checks also require separately installed Playwright and Chromium.
 
 ```sh
-node --test campaign/tape.test.cjs
+python3 campaign/build.py --practice
+node --test campaign/*.test.cjs
+node campaign/review.test-browser.cjs
+node campaign/rescue.cjs
 node campaign/recovery.cjs
 node campaign/resume.cjs
 node campaign/journey.cjs
 ```
 
-When building across checkouts, set `YARD_DIR` to the same directory passed to `--yard` for the journey test. The recovery check uses isolated Chromium storage to test damaged saves, incompatible replays and stale tabs. The other checks cover command bounds and replay, restored versus uninterrupted grass play, and five scripted wins with three mid-race reloads, including a paused order during an expedition. The playthroughs use a controlled frame clock. Human difficulty and the conditions in [#13](https://github.com/samcorcos/lawn-of-the-ants/issues/13) and [#17](https://github.com/samcorcos/lawn-of-the-ants/issues/17) remain separate checks before adopting these rules in the shared simulation.
+When building across checkouts, pass both client directories to both builds. Set `YARD_DIR` and `GRASS_DIR` to those directories for tests. The recovery check uses isolated Chromium storage to test damaged saves, incompatible replays and stale tabs. The other checks cover command bounds and replay, restored versus uninterrupted grass play, and five scripted wins with three mid-race reloads, including a paused order during an expedition. The playthroughs use a controlled frame clock. Human difficulty and the conditions in [#13](https://github.com/samcorcos/lawn-of-the-ants/issues/13) and [#17](https://github.com/samcorcos/lawn-of-the-ants/issues/17) remain separate checks before adopting these rules in the shared simulation.
 
 The [title illustration](../assets/references/grass/README.md) is Gemini’s Nano Banana 3 concept art. The scenes use an OpenAI ImageGen field backdrop with Canvas animation and synthesized sound. See the [source license](../LICENSE), [creative asset terms](../LICENSE-ART) and [notices](../THIRD_PARTY_NOTICES.md).

@@ -2,6 +2,7 @@
 import argparse
 import base64
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -11,6 +12,7 @@ repo = root.parent
 parser = argparse.ArgumentParser()
 parser.add_argument("--grass", type=Path, default=repo / "crates/grass")
 parser.add_argument("--yard", type=Path, default=repo / "prototypes/yard")
+parser.add_argument("--practice", action="store_true", help="Open a prepared planter loss in practice mode")
 args = parser.parse_args()
 
 
@@ -31,19 +33,27 @@ def assemble(folder, name):
         raise ValueError("Unexpected standalone page format")
     page = page.replace(picture, "@@HABITAT@@")
     page = page.replace("<script>", "<script>window.expedition = parent.campaignSession;\n")
-    return picture, page
+    # One copy each of the grass and yard binaries. Replays and practice
+    # instantiate the very same engine as the playable mission.
+    engines = re.findall(r"atob\('([A-Za-z0-9+/=]+)'\)", page)
+    if len(engines) != 1 or not engines[0].startswith("AGFzbQ"):
+        raise ValueError("The client needs a single embedded WASM binary")
+    return picture, page.replace(engines[0], "@@ENGINE@@"), engines[0]
 
 
-field, grass = assemble(args.grass, "grass")
-other, yard = assemble(args.yard, "yard")
+field, grass, grass_engine = assemble(args.grass, "grass")
+other, yard, yard_engine = assemble(args.yard, "yard")
 if field != other:
     parser.error("The shared lawn image differs between scenes")
 art = encoded(repo / "assets/references/grass/grass-macro-contest.jpg")
-payload = json.dumps([field, grass, yard]).replace("<", r"\u003c")
+practice = json.loads((root / "practice.json").read_text()) if args.practice else None
+payload = json.dumps([field, grass, yard, grass_engine, yard_engine, practice]).replace("<", r"\u003c")
 html = (root / "index.html").read_text().replace("TITLE_ART", art)
-code = "\n;\n".join((root / filename).read_text() for filename in ["tape.js", "host.js"])
+html = html.replace("/*REVIEW_CSS*/", (root / "review.css").read_text())
+modules = ["tape", "reel", "replay_map", "field", "practice", "review", "host"]
+code = "\n;\n".join((root / f"{module}.js").read_text() for module in modules)
 html = html.replace("/*APP*/", code).replace("SCENE_PAYLOAD", payload)
-out = root / "target" / "lawn.html"
+out = root / "target" / ("practice.html" if args.practice else "lawn.html")
 out.parent.mkdir(exist_ok=True)
 out.write_text(html)
 print(out)

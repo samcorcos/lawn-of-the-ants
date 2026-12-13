@@ -37,6 +37,7 @@
       7,
     ],
   ];
+  Review.setup(chapters.map(([title]) => title));
   const key = 'lawn.expedition.1';
   const validSpeed = (s) => [0.5, 1, 2].includes(s);
   const defaultBook = () => ({
@@ -158,13 +159,10 @@
     if ($('result').open) $('caption').textContent = warning;
   }
   function stale() {
-    sessionOnly(
-      'Another tab changed this save. This tab will not save. Reload for the latest journal.',
-    );
+    sessionOnly('Another tab changed this save. This tab will not save. Reload for the latest journal.');
   }
   window.addEventListener('storage', (event) => {
-    if (storeOK && (event.key === key || event.key === null) && event.newValue !== checkpoint)
-      stale();
+    if (storeOK && (event.key === key || event.key === null) && event.newValue !== checkpoint) stale();
   });
   function persist({ rotate = true } = {}) {
     if (!storeOK) return;
@@ -347,11 +345,7 @@
       },
       ready(s) {
         if (active !== session) return;
-        if (
-          s[20] !== level ||
-          (level === 5 && s[552] !== 1) ||
-          Math.abs(s[0] * 30 - tape.tick) > 0.01
-        ) {
+        if (s[20] !== level || (level === 5 && s[552] !== 1) || Math.abs(s[0] * 30 - tape.tick) > 0.01) {
           const backup = earlierAttempt(index, tape);
           book.saves[index] = backup;
           if (storeOK)
@@ -381,9 +375,8 @@
           protein: s[4],
           broods: s[7],
           gathered: s[25] + s[26],
-          found: Array.from({ length: level >= 4 ? 16 : 4 }, (_, i) => s[44 + 16 * i]).filter(
-            Boolean,
-          ).length,
+          found: Array.from({ length: level >= 4 ? 16 : 4 }, (_, i) => s[44 + 16 * i]).filter(Boolean)
+            .length,
         };
         if (level === 5) {
           row.foundedAt = s[557];
@@ -488,12 +481,21 @@
           detach();
           render(book.level);
         };
+        const recording = Reel.capture(tape, s);
+        const archived = recording && storeOK && Reel.store(recording);
+        $('watch').hidden = !recording;
+        $('archiveStatus').textContent = !recording
+          ? 'This race could not be recorded.'
+          : archived
+            ? ''
+            : 'Replay available until you leave this result.';
+        $('watch').onclick = () => Review.open(recording, 'Your race', true);
         $('result').showModal();
       },
     };
     active = session;
     window.campaignSession = session;
-    frame.srcdoc = scenes[level >= 4 ? 2 : 1].replace('@@HABITAT@@', scenes[0]);
+    frame.srcdoc = scenePage(level);
     $('stage').append(frame);
     persist();
   }
@@ -522,7 +524,9 @@
       if (r?.level === 5) p.textContent += ' · ' + expansion(r);
       if (save) p.textContent += ' · Saved at ' + time(save.tape.tick / 30);
       $('records').append(p);
+      Review.archive(p, i + 1);
     }
+    $('fileError').textContent = '';
     $('book').showModal();
   };
   $('back').onclick = () => $('book').close();
@@ -535,4 +539,5 @@
     if (document.hidden) persist();
   });
   render(book.level);
+  if (scenes[5]) Review.example(scenes[5]);
 })();

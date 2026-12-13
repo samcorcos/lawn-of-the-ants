@@ -383,6 +383,7 @@
         width: 135px;
       }
     }
+    /*REVIEW_CSS*/
   </style>
   <main id="menu">
     <header>
@@ -413,7 +414,7 @@
       </div>
       <div id="launchArea">
         <button id="launch" class="primary"></button><button id="journal">Colony journal</button
-        ><span id="aside"></span>
+        ><button id="example" hidden>Rescue the colony</button><span id="aside"></span>
       </div>
     </section>
     <footer>
@@ -428,16 +429,87 @@
     <p id="report"></p>
     <dl id="figures"></dl>
     <p id="decision"></p>
+    <p id="archiveStatus" role="status"></p>
     <div class="actions">
       <button id="next" class="primary">Next mission →</button><button id="replay">Retry</button
-      ><button id="return">Back to missions</button>
+      ><button id="watch">Review race</button><button id="return">Back to missions</button>
     </div>
   </dialog>
   <dialog id="book" aria-labelledby="bookName">
     <div class="tag">Field record</div>
     <h2 id="bookName"></h2>
     <div id="records"></div>
-    <div class="actions"><button id="back">Back to missions</button></div>
+    <div class="actions">
+      <button id="back">Back to missions</button> <button id="loadRace">Open replay file</button
+      ><input type="file" accept=".json" id="raceFile" hidden />
+    </div>
+    <p id="fileError" role="status"></p>
+  </dialog>
+  <dialog id="review" aria-labelledby="reviewTitle">
+    <div id="viewer">
+      <div class="spread">
+        <div>
+          <div id="reviewSource" class="tag"></div>
+          <h2 id="reviewTitle"></h2>
+        </div>
+        <div class="spread">
+          <button id="saveReplay" title="Save the race orders and result to this device">
+            Save replay
+          </button>
+          <button id="closeReview" autofocus>Close</button>
+        </div>
+      </div>
+      <div id="film">
+        <div id="plate">
+          <canvas id="field" role="img"></canvas>
+          <div id="transport">
+            <button id="filmPlay">Play</button>
+            <button id="filmSpeed" aria-label="Playback speed">2×</button>
+            <input type="range" min="0" step="1" aria-label="Race time" id="scrubber" />
+            <output id="elapsed" for="scrubber"></output>
+          </div>
+          <div id="mapKey">
+            <span>◎ Scout</span><span>◆ Sugar</span><span>● Protein</span><span>Red rivals</span>
+          </div>
+        </div>
+        <div id="margin">
+          <dl id="stocks">
+            <div>
+              <dt>Sugar</dt>
+              <dd id="sugar"></dd>
+            </div>
+            <div>
+              <dt>Protein</dt>
+              <dd id="protein"></dd>
+            </div>
+            <div>
+              <dt>Broods</dt>
+              <dd id="broods"></dd>
+            </div>
+          </dl>
+          <div id="graph">
+            <svg
+              viewBox="0 0 300 70"
+              preserveAspectRatio="none"
+              role="img"
+              aria-label="Sugar and protein reserves over the full race"
+            >
+              <path id="carbs" />
+              <path id="meat" />
+              <line id="needle" y1="0" y2="70" />
+            </svg>
+          </div>
+          <h3>Turning points</h3>
+          <div id="moments"></div>
+          <div id="try">
+            <button id="branch" class="primary">Play from here →</button>
+            <p id="practiceNote">Practice only. Your original race and mission progress stay saved.</p>
+          </div>
+        </div>
+      </div>
+      <p id="reviewError" role="status"></p>
+    </div>
+    <div id="sandbox" hidden></div>
   </dialog>
   <script>
     'use strict';
