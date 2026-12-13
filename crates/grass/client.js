@@ -32,6 +32,7 @@
     speed = 1;
   let zoom = 1,
     view = 1,
+    followed = 0,
     left = 0,
     top = 0,
     selected = -1,
@@ -94,6 +95,7 @@
     wasm.reset(l, b, n);
     s = read();
     zoom = view = 1;
+    followed = 0;
     left = top = 0;
     selected = -1;
     order = null;
@@ -356,7 +358,7 @@
   let order = null,
     waiting = true;
   function scout(i, x, y) {
-    if (!running) return;
+    if (!running) return false;
     if (waiting) {
       last = performance.now();
       waiting = false;
@@ -371,6 +373,7 @@
     order = [Math.round(x), Math.round(y)];
     flash((s[109] === 2 ? 'After delivery → ' : 'Scouting → ') + (sources[i] || 'Open ground'));
     update();
+    return true;
   }
   for (const [i, name] of sources.entries()) {
     const row = document.createElement('div');
@@ -405,10 +408,11 @@
     $('plus' + i).onclick = () => enqueue(1 + i);
   }
   function enqueue(action) {
-    if (!running || queued.length >= 32 || (action === 9 && queued.includes(9))) return;
+    if (!running || queued.length >= 32 || (action === 9 && queued.includes(9))) return false;
     queued.push(action);
     soundscape.cue('mark');
     update();
+    return true;
   }
   function update() {
     txt('stage', 'Grass 0' + level + ' · Meadow ' + (seed + 1));
@@ -670,6 +674,43 @@
   // needs a wider frame. Camera changes never enter the Rust order tape.
   const routeScale = () => selected === 3 ? 1.31 : 1.68;
   const routeView = () => view !== 1 && view !== 2.25;
+  const ownWorker = (id) => Number.isInteger(id) && id >= 0 && id < s[9];
+  function follow(id) {
+    if (!running || dialog.open || !ownWorker(id)) return false;
+    followed = id;
+    view = 2.25;
+    dirty = true;
+    update();
+    return true;
+  }
+  // Overlay both paint paths without changing the scout's mint control ring.
+  // The badge stays legible on small boards even when a worker is resting.
+  const marker = document.createElement('div');
+  const badge = document.createElement('span');
+  marker.id = 'workerFocus';
+  marker.hidden = true;
+  Object.assign(marker.style, {
+    position: 'absolute', pointerEvents: 'none', transform: 'translate(-50%, -50%)',
+    aspectRatio: '1', borderRadius: '50%', border: '2px solid var(--honey)',
+    boxShadow: '0 0 0 2px #102821, inset 0 0 0 1px #102821aa',
+  });
+  Object.assign(badge.style, {
+    position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)',
+    background: '#102821', color: 'var(--honey)', borderRadius: '12px',
+    padding: '2px 7px', whiteSpace: 'nowrap', font: 'bold 13px/1.25 system-ui',
+  });
+  marker.append(badge);
+  $('zoom').before(marker);
+  function markFollowed(anchor) {
+    marker.hidden = !followed || view !== 2.25 || (tactical && !tactical.marked);
+    if (marker.hidden) return;
+    const nursing = s[anchor + 5] === 3;
+    const label = (nursing ? 'Nursing · ' : '') + '#' + followed;
+    if (badge.textContent !== label) badge.textContent = label;
+    marker.style.left = ((s[anchor] - left) * zoom) / 12 + '%';
+    marker.style.top = ((s[anchor + 1] - top) * zoom) / 8 + '%';
+    marker.style.width = 'max(32px, ' + (45 * zoom) / 12 + '%)';
+  }
   function render() {
     const w = Math.round(c.clientWidth * Math.min(2, devicePixelRatio)),
       h = Math.round((w * 2) / 3);
@@ -677,8 +718,9 @@
       c.width = w;
       c.height = h;
     }
-    left = clamp(s[104] - 600 / zoom, 0, 1200 - 1200 / zoom);
-    top = clamp(s[105] - 400 / zoom, 0, 800 - 800 / zoom);
+    const anchor = 104 + followed * 8;
+    left = clamp(s[anchor] - 600 / zoom, 0, 1200 - 1200 / zoom);
+    top = clamp(s[anchor + 1] - 400 / zoom, 0, 800 - 800 / zoom);
     if (tactical && routeView() && selected >= 0) {
       const i = sites[selected];
       left = clamp((s[27] + s[i]) / 2 - 600 / zoom, 0, 1200 - 1200 / zoom);
@@ -693,6 +735,7 @@
       ((-top * h) / 800) * zoom,
     );
     if (field.naturalWidth) g.drawImage(field, 0, 0, 1200, 800);
+    markFollowed(anchor);
     if (tactical) return tactical.draw(g, s, left, top, zoom, selected);
     for (const draw of [drawRoutes, drawObjects, drawAnts, drawLight, drawLabels]) {
       g.save();
@@ -744,11 +787,14 @@
   $('reset').onclick = () => (run ? run.retry() : start(level, bonus, seed));
   $('zoom').onclick = () => {
     view = view === 1 ? 2.25 : 1;
+    followed = 0;
+    dirty = true;
     update();
   };
   if (tactical) {
     $('routeView').onclick = () => {
       view = routeView() ? 1 : routeScale();
+      followed = 0;
       dirty = true;
       update();
     };
@@ -777,11 +823,14 @@
   window.addEventListener('keydown', (e) => {
     if (!running || dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     const key = e.key.toLowerCase();
+    if (key === ' ' && e.target.id === 'liveMap') return;
     if (tactical && key === ' ' && ['marks', 'routeView'].includes(e.target.id)) return;
-    if (tactical && key === 'r') $('routeView').click();
+    if (key === 'm' && $('liveMap') && e.target.tagName !== 'SELECT') $('liveMap').click();
+    else if (tactical && key === 'r') $('routeView').click();
     else if ('1234'.includes(key)) scout(Number(key) - 1);
     else if (key === 'b') $('brood').click();
     else if (key === 'z') $('zoom').click();
+    else if (key === 'f' && e.target.tagName !== 'SELECT') follow(0);
     else if (key === ' ' || key === 'escape') $('pause').click();
     else return;
     e.preventDefault();
@@ -800,6 +849,7 @@
       muted,
       zoom,
       view,
+      worker: view === 2.25 ? followed : null,
       selected,
       ...(tactical ? { route: routeView(), marked: tactical.marked } : {}),
       fallback: Number($('fallback').value),
@@ -829,6 +879,7 @@
       tactical.setMarks(d.marked !== false);
     }
     zoom = Number.isFinite(d.zoom) ? clamp(d.zoom, 1, 2.25) : view;
+    followed = view === 2.25 && ownWorker(d.worker) ? d.worker : 0;
     if (open(d.fallback)) $('fallback').value = String(d.fallback);
     if (Array.isArray(d.order) && d.order.length === 2 && d.order.every(Number.isInteger)) {
       const [x, y] = d.order;
@@ -864,6 +915,33 @@
       saveView();
       run.exit();
     };
+    // A hosted map can only queue the same legal actions as the trail rows.
+    const activeSite = (i) => running && !dialog.open && Number.isInteger(i) && i >= 0 && i < sites.length;
+    window.colonyLens = {
+      focus: follow,
+      crew(i, delta) {
+        if (!activeSite(i) || (delta !== 1 && delta !== -1)) return false;
+        if ($((delta === 1 ? 'plus' : 'minus') + i).disabled) return false;
+        return enqueue((delta === 1 ? 1 : 5) + i);
+      },
+      scout: (i) => activeSite(i) && !$('lead' + i).disabled && scout(i),
+      read: () => ({ worker: view === 2.25 ? followed : null, paused, waiting, known: [0, 1, 2, 3] }),
+    };
+    if (typeof run.openMap === 'function') {
+      const button = document.createElement('button');
+      button.id = 'liveMap';
+      button.textContent = 'Live map';
+      button.title = 'Open the live colony map (M)';
+      button.setAttribute('aria-keyshortcuts', 'M');
+      button.onclick = () => {
+        if (!running || dialog.open) return;
+        saveView();
+        run.openMap();
+      };
+      $('map').before(button);
+      button.parentElement.style.flexWrap = 'wrap';
+    }
+    $('zoom').title = 'Toggle meadow (Z) or follow scout (F)';
     const enableAudio = (e) => {
       if (!e.isTrusted) return;
       soundscape.start();
