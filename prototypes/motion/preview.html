@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Lawn of the Ants · Reduced-Motion Preview</title>
+    <style>
+      :root {
+        --bg: #101f1c;
+        --tray: #192f2a;
+        --ink: #fff7e1;
+        --muted: #afc4b9;
+        --mint: #89ebcc;
+        --red: #ff967e;
+        --honey: #ffcf74;
+        --protein: #ffa6a1;
+        --line: #ffffff24;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100svh;
+        padding: 18px;
+        background: radial-gradient(ellipse at 40% 15%, #273d31 0%, #13241e 46%, #0b1918 88%);
+        color: var(--ink);
+        font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+      main {
+        max-width: 1120px;
+        margin: 0 auto;
+        display: grid;
+        gap: 12px;
+      }
+      header,
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      h1 {
+        margin: 0;
+        font: 500 26px/1.1 Georgia, serif;
+        letter-spacing: -0.03em;
+      }
+      button {
+        font: 600 13px/1.2 system-ui, sans-serif;
+        color: var(--ink);
+        background: #29423a;
+        border: 1px solid #d5f2d12b;
+        border-radius: 9px;
+        padding: 8px 12px;
+        cursor: pointer;
+        transition: background 0.13s, color 0.13s;
+      }
+      button:hover {
+        background: #3d5b4f;
+      }
+      button.active {
+        background: #356456;
+        border-color: var(--mint);
+        color: var(--mint);
+      }
+      [data-reduced-motion='true'] * {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+        }
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 290px;
+        gap: 12px;
+      }
+      canvas {
+        width: 100%;
+        height: auto;
+        display: block;
+        border-radius: 16px;
+        border: 1px solid var(--line);
+        background: #182c22;
+      }
+      aside {
+        background: linear-gradient(150deg, #223c33, #152b26);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 14px;
+        display: grid;
+        gap: 10px;
+        align-content: start;
+      }
+      .badge {
+        border-radius: 10px;
+        padding: 8px 10px;
+        background: #692e22;
+        color: #ffeadb;
+        border: 2px solid #ff967e;
+        font-weight: 650;
+      }
+      .stat {
+        font-size: 12px;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .stat b {
+        color: var(--ink);
+      }
+      @media (max-width: 860px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Reduced-Motion Cue &amp; Camera Harness</h1>
+        <div class="row">
+          <button id="modeSystem" class="active">Follow system</button>
+          <button id="modeNormal">Preview normal</button>
+          <button id="modeReduced">Preview reduced</button>
+          <button id="toggleCam">Toggle zoom / pan</button>
+        </div>
+      </header>
+      <div class="layout">
+        <canvas id="scene" width="900" height="560" aria-label="Motion cue preview"></canvas>
+        <aside>
+          <div class="stat">Preference: <b id="prefLabel">normal</b></div>
+          <div class="stat">Camera state: <b id="camLabel"></b></div>
+          <div class="stat">Active cue shapes: <b id="shapeLabel"></b></div>
+          <div class="badge" id="warnBanner">! Starving · 12s remaining (steady warning)</div>
+          <div class="stat">
+            Simulated order parity: <b id="orderLabel">scout(420,210), +clover, +fly</b>
+          </div>
+          <p class="stat">
+            Workers stay in motion with sugar (gold), protein (pink), and rival (silver) loads
+            visible in both modes.
+          </p>
+        </aside>
+      </div>
+    </main>
+    <script src="./motion.js"></script>
+    <script>
+      'use strict';
+      (() => {
+        const canvas = document.getElementById('scene');
+        const ctx = canvas.getContext('2d');
+        const systemPref = LawnMotion.createMotionPreference(window);
+
+        let override = null; // null = system, false = normal, true = reduced
+        const previewListeners = new Set();
+        const previewHost = {
+          matchMedia() {
+            return {
+              matches: override === null ? systemPref.isReduced() : override,
+              addEventListener(_type, fn) {
+                previewListeners.add(fn);
+              },
+              removeEventListener(_type, fn) {
+                previewListeners.delete(fn);
+              },
+            };
+          },
+        };
+        const motion = LawnMotion.createMotionPreference(previewHost);
+
+        function notifyPreview() {
+          const matches = override === null ? systemPref.isReduced() : override;
+          for (const fn of previewListeners) fn({ matches });
+          motion.syncDocument(document);
+        }
+        systemPref.subscribe(notifyPreview);
+
+        let zoomed = false;
+        let cam = { x: 0, y: 0, z: 1 };
+        const targetClose = { x: 180, y: 110, z: 1.55 };
+        const targetWide = { x: 0, y: 0, z: 1 };
+
+        const btnSys = document.getElementById('modeSystem');
+        const btnNorm = document.getElementById('modeNormal');
+        const btnRed = document.getElementById('modeReduced');
+
+        function setMode(next) {
+          override = next;
+          btnSys.classList.toggle('active', next === null);
+          btnNorm.classList.toggle('active', next === false);
+          btnRed.classList.toggle('active', next === true);
+          notifyPreview();
+        }
+        btnSys.onclick = () => setMode(null);
+        btnNorm.onclick = () => setMode(false);
+        btnRed.onclick = () => setMode(true);
+        document.getElementById('toggleCam').onclick = () => {
+          zoomed = !zoomed;
+        };
+
+        notifyPreview();
+
+        let last = performance.now();
+        let simT = 0;
+
+        function drawAnt(x, y, heading, rival, loadKind) {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(heading);
+          ctx.fillStyle = rival ? '#d53a09' : '#1f1816';
+          ctx.strokeStyle = rival ? '#ffcf74' : '#dac7a9';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.ellipse(-6, 0, 5.5, 3.8, 0, 0, Math.PI * 2);
+          ctx.ellipse(2, 0, 3.5, 2.5, 0, 0, Math.PI * 2);
+          ctx.ellipse(8, 0, 3.4, 3.1, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          if (loadKind) {
+            ctx.fillStyle =
+              loadKind === 'sugar' ? '#ffd347' : loadKind === 'protein' ? '#ff969f' : '#e4f3ea';
+            ctx.beginPath();
+            ctx.arc(14, 0, 4.3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#20160c';
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        function tick(now) {
+          const dt = Math.min(0.1, (now - last) / 1000);
+          last = now;
+          simT += dt;
+
+          const target = zoomed ? targetClose : targetWide;
+          cam = motion.stepCamera(cam, target, dt, { rate: 6 }).camera;
+          const reduced = motion.isReduced();
+
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.fillStyle = '#182c22';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          ctx.save();
+          ctx.scale(cam.z, cam.z);
+          ctx.translate(-cam.x, -cam.y);
+
+          // Route between home nest (170, 280) and selected food (520, 220)
+          const routeSpec = motion.routeDisplaySpec(simT, true);
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(170, 280);
+          ctx.lineTo(520, 220);
+          ctx.strokeStyle = 'rgba(113,245,211,0.45)';
+          ctx.lineWidth = 7;
+          ctx.stroke();
+          ctx.setLineDash([7, 13]);
+          ctx.lineDashOffset = routeSpec.dashOffset;
+          ctx.strokeStyle = '#ccfff0';
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          if (routeSpec.showGlowSweep) {
+            const gx = 170 + (520 - 170) * (1 - routeSpec.glowPhase);
+            const gy = 280 + (220 - 280) * (1 - routeSpec.glowPhase);
+            ctx.fillStyle = '#fff5dc';
+            ctx.beginPath();
+            ctx.arc(gx, gy, 5, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (routeSpec.chevronsVisible) {
+            for (const f of [0.33, 0.66]) {
+              const cx = 170 + (520 - 170) * f;
+              const cy = 280 + (220 - 280) * f;
+              ctx.save();
+              ctx.translate(cx, cy);
+              ctx.rotate(Math.atan2(220 - 280, 520 - 170));
+              ctx.beginPath();
+              ctx.moveTo(-5, -6);
+              ctx.lineTo(5, 0);
+              ctx.lineTo(-5, 6);
+              ctx.strokeStyle = '#fff5dc';
+              ctx.lineWidth = 2.2;
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+          ctx.restore();
+
+          // Food site + selected halo
+          ctx.fillStyle = '#ffca62';
+          ctx.beginPath();
+          ctx.arc(520, 220, 18, 0, Math.PI * 2);
+          ctx.fill();
+          const halo = motion.drawSiteHalo(ctx, 520, 220, 48, '#ffca62', simT, 1);
+
+          // Waypoint flag
+          const flag = motion.drawWaypointFlag(ctx, 680, 360, simT, 1);
+
+          // Rival caravan alert marker
+          const rivalX = 700 + Math.cos(simT * 0.6) * 28;
+          const rivalY = 170 + Math.sin(simT * 0.6) * 14;
+          const alertSpec = motion.drawAlertMarker(
+            ctx,
+            rivalX,
+            rivalY,
+            34,
+            '#ffa086',
+            'rival',
+            simT,
+            1,
+          );
+          drawAnt(rivalX, rivalY, simT * 0.6 + Math.PI / 2, true, 'rival');
+
+          // Moving home workers carrying sugar and protein
+          const u1 = (simT * 0.25) % 1;
+          drawAnt(170 + 350 * u1, 280 - 60 * u1, -0.17, false, 'sugar');
+          const u2 = (simT * 0.22 + 0.5) % 1;
+          drawAnt(520 - 350 * u2, 220 + 60 * u2, Math.PI - 0.17, false, 'protein');
+
+          // Scout + focus ring
+          const sx = 320 + Math.sin(simT * 0.9) * 35;
+          const sy = 380 + Math.cos(simT * 0.9) * 20;
+          ctx.save();
+          ctx.translate(sx, sy);
+          const focus = motion.drawScoutFocus(ctx, simT, { radius: 24 });
+          ctx.restore();
+          drawAnt(sx, sy, simT * 0.9, false, null);
+
+          ctx.restore();
+
+          document.getElementById('prefLabel').textContent = reduced
+            ? 'reduced (prefers-reduced-motion: reduce)'
+            : 'normal';
+          document.getElementById('camLabel').textContent =
+            `x=${cam.x.toFixed(1)}, y=${cam.y.toFixed(1)}, z=${cam.z.toFixed(2)}`;
+          document.getElementById('shapeLabel').textContent =
+            `${focus.shape} / ${halo.shape} / ${flag.shape} / ${alertSpec.shape}`;
+
+          requestAnimationFrame(tick);
+        }
+
+        requestAnimationFrame(tick);
+      })();
+    </script>
+  </body>
+</html>
