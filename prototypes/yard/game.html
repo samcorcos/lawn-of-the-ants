@@ -726,6 +726,17 @@
         grid-row: 5/8;
       }
     }
+    #crewSize:not([hidden]) {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--gold);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    #command #crewSize button {width: 30px; padding-inline: 0; color: var(--gold)}
+    #crewCount {min-width: 4ch; text-align: center}
+    #orderNote {flex: 1; line-height: 1.2}
     .campaignOrders #command {
       display: flex;
       gap: 8px;

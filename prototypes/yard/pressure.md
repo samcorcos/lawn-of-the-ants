@@ -47,3 +47,11 @@ The group uses the same minus and plus orders as [the single-trail controls](ski
 ## Playback checks
 
 In the desktop campaign host, scripted browser controls completed the opening, one box drag and one destination click, then the planner continuation. The immediate and four-second runs both finished at tick 3589 and left the existing campaign save intact. A separate check against the skirmish Wasm and the actual selection dispatcher matched the Rust command sequence and result at every grouped timing and for all four choices at 0, 2 and 4 seconds. These are automated checks. Whether the cues help a player make this decision remains untested.
+
+## Split the trail
+
+Open decision 5 on Yard 400433 at 1:31. The pantry has 48 of 70 sugar, 8 of 12 protein and all three broods. A red ant passes Fly 11. That sighting alone says nothing about its destination. Press **Q** for Clover 1, choose a count with **[** and **]**, then click Fly 11. Loaded workers finish their trips.
+
+At the pause, with no further orders, sending none leaves the colony short of protein (71 sugar, 8 protein). Sending one wins with 71 and 12. Sending two or three leaves too little sugar (66 or 52, both with 20 protein). Run `node split-window.test.cjs` after building. Across 21 half-second delays from 0 through 10 seconds, one always wins, two wins from 3.5 seconds on, and zero or three always lose. These 84 continuations come from one position. They test a labor decision, not general balance or whether seeing a rival improves play.
+
+Run `node split.test-browser.cjs` and `node split-finish.test-browser.cjs` for selection and a separate continuation of Contested trails. With its seven follow-up orders fixed, moving two or three of the four plum workers immediately wins. Waiting even three ticks can let all four win too. That continuation differs from the planner above.

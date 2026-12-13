@@ -235,6 +235,8 @@ const yardMotion = LawnMotion.createMotionPreference();
     dirty = true;
   }
   function reset(n) {
+    aim = -1;
+    aimedPoint = null;
     tactics?.reset();
     watch?.reset();
     route?.reset();
@@ -294,6 +296,10 @@ const yardMotion = LawnMotion.createMotionPreference();
       else center(1800, 1200, levels[0]);
       log(drill.message || 'Practice · Found a second nest or keep the crew at home?');
       update();
+      // The opening can reveal enough food to overflow the list. Keep
+      // the prompt's named patch visible without moving it on later orders.
+      if (known.includes(drill.focusFood))
+        $('site' + drill.focusFood).scrollIntoView({ block: 'center' });
     } else if (tactics) {
       following = true;
       followWorker();
@@ -519,6 +525,7 @@ const yardMotion = LawnMotion.createMotionPreference();
           '<p><b>Plan a search.</b> Shift-click open ground to queue up to eight stops. The scout finishes its trip first. Shift-click food sends a worker instead. Take over with WASD or click a new destination. Esc cancels a crew order first, then clears waiting stops.</p>' +
           '<p><b>Track a carrier.</b> While a loaded red is visible, press L to send your scout after it. You give up scouting elsewhere. The scout stops if it loses the trail. Steer, click a destination or press L again to take over.</p>' +
           '<p><b>Select several trails.</b> Drag a box around workers or press Shift+Q for all working trails on screen. Each ringed crew includes the whole trail. Click or right-click food to redirect the group. Middle-drag or hold Alt while dragging to pan.</p>' +
+          '<p><b>Split a trail.</b> Select one trail, then use the − and + beside Select trail or the bracket keys [ ] to choose how many workers move. Hover over food to preview both assignments. Your carriers finish their trips first.</p>' +
           '<p><b>Move a crew.</b> Click a working ant or press Q to cycle staffed trails. Click a different food source or its name. X recalls the selected crew. Escape cancels remaining changes. Workers finish their trips. One assignment moves every half second. With no selection, right-click food to add one worker.</p>' +
           '<details><summary>Field note · Can ants read a rival’s trail?</summary><p class="note">A scent trail can give away a food source. In a lab test, black garden ants followed a mix of six species’ trail scents farther than their own scent alone. In this yard you follow a visible carrier. Lose sight of it and your scout stops. Try the same sighting twice. What did you miss while following?</p></details>' +
           '<p><b>Watch red.</b> Chevrons show facing. A double mark means a rival is near stocked food on a trail you are using. Press R to inspect a sighting for up to 15 seconds. Trail a carrier to an entrance. Counts at the red nest cover only nearby ants in sight.</p>' +
@@ -690,6 +697,11 @@ const yardMotion = LawnMotion.createMotionPreference();
         '">+</button>';
       $('scroll').prepend(row);
       crewUI?.add(i, row);
+      if (tactics) {
+        const site = $('site' + i);
+        site.onpointerenter = site.onfocus = () => preview(i);
+        site.onpointerleave = site.onblur = () => preview(-1);
+      }
       $('site' + i).onclick = () => {
         if (tactics?.order(s, i)) return;
         selected = i;
@@ -939,6 +951,88 @@ const yardMotion = LawnMotion.createMotionPreference();
       if (button.title !== why) button.title = why;
     }
   }
+  // Hover is presentation only. It never changes a route, starts the
+  // clock, stores a location in a save or reveals a hidden rival.
+  let aim = -1, aimedPoint = null;
+  function preview(id, point = null) {
+    aimedPoint = point;
+    if (aim !== id && tactics.source >= 0) dirty = true;
+    aim = id;
+    const picked = tactics.portion(s);
+    if (picked) previewNote(picked);
+  }
+  function previewNote({ id, count, total }) {
+    const keep = total - count;
+    const from = name(id) + '  ·  ' + total + '→' + keep;
+    if (aim === id) return txt('orderNote', name(id) + ' · Click again to cancel');
+    if (!known.includes(aim)) return txt('orderNote', name(id) + ' · ' + keep + (keep === 1 ? ' stays' : ' stay') + ' · Choose food');
+    const r = sites[aim];
+    if (!tactics.available(s, aim)) return txt('orderNote', name(id) + ' · ' + name(aim) + ' empty');
+    const traffic = !s[r + 11] ? ' · Seen ' + Math.ceil(s[0] - s[r + 9]) + 's ago' : s[r + 13] ? ' · ' + s[r + 13] + ' red' : '';
+    txt('orderNote', from + '   /   ' + name(aim) + '  ·  ' + s[r + 5] + '→' + (s[r + 5] + count) + traffic);
+  }
+  function showPortion(picked) {
+    const { id, total, count } = picked;
+    $('crewSize').hidden = false;
+    txt('crewCount', count + ' / ' + total);
+    $('crewFewer').disabled = count === 1;
+    $('crewMore').disabled = count === total;
+    $('releaseCrew').disabled = false;
+    $('pickCrew').setAttribute('aria-pressed', 'true');
+    for (const i of known) $('site' + i).classList.toggle('active', id === i);
+    previewNote(picked);
+  }
+  function markSplit() {
+    const picked = tactics.portion(s);
+    if (!picked) return;
+    // Re-hit the last pointer position after a pan or a moving camera.
+    // Sidebar focus stays attached to its named patch even off screen.
+    if (aimedPoint && !drag) {
+      const [u, v] = relative(aimedPoint, board);
+      const id = foodAt(cam.x + u * cam.w, cam.y + v * cam.h);
+      if (aim !== id) {
+        aim = id;
+        previewNote(picked);
+      }
+    }
+    if (clean || !known.includes(aim) || aim === picked.id || !tactics.available(s, aim)) return;
+    // Show changes at the two food sites. A straight line between them
+    // would imply carriers can bypass delivery at the nest.
+    for (const [i, sign, color] of [[picked.id, '−', '#ffdb82'], [aim, '+', '#94efd5']]) {
+      const r = sites[i];
+      const x = s[r], y = s[r + 1];
+      if (x < cam.x || y < cam.y || x > cam.x + cam.w || y > cam.y + cam.h) continue;
+      g.save();
+      g.translate(x, y);
+      g.scale(1 / cam.z, 1 / cam.z);
+      const radius = Math.max(22, 50 * cam.z);
+      if (!s[r + 11]) g.setLineDash([6, 4]);
+      g.beginPath();
+      g.arc(0, 0, radius, 0, 2 * Math.PI);
+      g.lineWidth = 5;
+      g.strokeStyle = '#10221e';
+      g.stroke();
+      g.lineWidth = 2;
+      g.strokeStyle = color;
+      g.stroke();
+      g.setLineDash([]);
+      g.translate((x > cam.x + cam.w / 2 ? -1 : 1) * (radius + 12), 0);
+      g.beginPath();
+      g.roundRect(-18, -12, 36, 24, 7);
+      g.fillStyle = '#10221e';
+      g.fill();
+      g.stroke();
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = color;
+      g.font = 'bold 15px system-ui';
+      g.fillText(sign + picked.count, 0, 0);
+      g.restore();
+    }
+  }
+  function adjustCrew(delta) {
+    if (tactics.adjust(s, delta)) dirty = true;
+  }
   function update() {
     if (planter) updatePlanters();
     txt('clock', fmt(s[1] - s[0]));
@@ -1002,7 +1096,10 @@ const yardMotion = LawnMotion.createMotionPreference();
       $('plus' + i).disabled = (!s[r + 2] && s[r + 10] !== 0) || s[r + 5] >= crew;
     }
     crewUI?.render(s);
-    tactics?.update(s, route?.length);
+    if (tactics) {
+      if (!tactics.portion(s)) $('crewSize').hidden = true;
+      tactics.update(s, route?.length);
+    }
     if (watch) {
       const button = $('shadow');
       button.disabled = !watch.active && !watch.available(s);
@@ -1134,6 +1231,7 @@ const yardMotion = LawnMotion.createMotionPreference();
     if (!clean) route?.draw(g, s, cam, move);
     if (tactics && !clean) drawSighting(g, tactics.report(s), cam);
     tactics?.draw(g, s, cam);
+    if (tactics && tactics.source >= 0) markSplit();
     if (watch?.active && !clean) {
       // observe() already matched this tick against live, unambiguous sightings.
       g.save();
@@ -1216,7 +1314,17 @@ const yardMotion = LawnMotion.createMotionPreference();
       panned: false,
     };
   };
+  function foodAt(x, y) {
+    const label = clean ? -1 : labelHit(x, y, cam);
+    return label >= 0 ? label :
+      known.find((j) => Math.hypot(x - s[sites[j]], y - s[sites[j] + 1]) <= 72) ?? -1;
+  }
+  board.onpointerleave = () => { if (tactics) preview(-1); };
   board.onpointermove = (e) => {
+    if (tactics && !drag && tactics.source >= 0) {
+      const [u, v] = relative(e, board);
+      preview(foodAt(cam.x + u * cam.w, cam.y + v * cam.h), { clientX: e.clientX, clientY: e.clientY });
+    }
     if (drag?.id !== e.pointerId) return;
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y;
@@ -1240,9 +1348,8 @@ const yardMotion = LawnMotion.createMotionPreference();
     const [u, v] = relative(e, board),
       x = cam.x + u * cam.w,
       y = cam.y + v * cam.h;
-    let i = clean ? -1 : labelHit(x, y, cam);
+    const i = foodAt(x, y);
     if (i < 0 && (x < 0 || y < 0 || x > 3600 || y > 2400)) return;
-    if (i < 0) i = known.find((j) => Math.hypot(x - s[sites[j]], y - s[sites[j] + 1]) <= 72) ?? -1;
     if (tactics && !e.shiftKey) {
       if (i >= 0 && tactics.order(s, i)) return;
       if (i < 0) {
@@ -1271,7 +1378,13 @@ const yardMotion = LawnMotion.createMotionPreference();
   if (tactics) {
     $('alert').title = 'Center on red or the last sighting within 15 seconds (R)';
     $('alert').setAttribute('aria-keyshortcuts', 'R');
-    $('pickCrew').onclick = () => tactics.pick(s);
+    tactics.showPortion = showPortion;
+    $('crewFewer').onclick = () => adjustCrew(-1);
+    $('crewMore').onclick = () => adjustCrew(1);
+    $('pickCrew').onclick = () => {
+      tactics.pick(s);
+      // Keep the destination under the pointer. The order strip names the selected trail.
+    };
     $('releaseCrew').onclick = () => tactics.order(s, -1);
     $('cleanView').onclick = () => {
       clean = !clean;
@@ -1284,8 +1397,7 @@ const yardMotion = LawnMotion.createMotionPreference();
       e.preventDefault();
       const [u, v] = relative(e, board);
       const x = cam.x + u * cam.w, y = cam.y + v * cam.h;
-      let i = clean ? -1 : labelHit(x, y, cam);
-      if (i < 0) i = known.find((j) => Math.hypot(x - s[sites[j]], y - s[sites[j] + 1]) <= 72) ?? -1;
+      const i = foodAt(x, y);
       if (i >= 0 && tactics.order(s, i)) return;
       if (i >= 0) $('plus' + i).click();
     };
@@ -1456,6 +1568,7 @@ const yardMotion = LawnMotion.createMotionPreference();
       else if (tactics && key === 'v') $('cleanView').click();
       else if (tactics && key === 'r') $('alert').click();
       else if (tactics && key === 'q') $('pickCrew').click();
+      else if (tactics && (key === '[' || key === ']')) adjustCrew(key === '[' ? -1 : 1);
       else if (tactics && key === 'x') tactics.order(s, -1);
       else if (tactics && key === 'escape' && tactics.cancel()) dirty = true;
       else if (key === 'escape' && watch?.active) $('shadow').click();

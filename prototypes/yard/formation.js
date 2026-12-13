@@ -5,6 +5,7 @@ class TrailSelection extends TrailBase {
   reset() {
     super.reset();
     this.group = [];
+    this.limit = null;
   }
   save(s) {
     const d = super.save(s);
@@ -13,6 +14,8 @@ class TrailSelection extends TrailBase {
       d.source = group[0] ?? -1;
       if (group.length) d.group = group;
     }
+    const selected = this.portion(s);
+    if (selected && this.limit !== null) d.portion = selected.count;
     if (d.batch?.pending) d.batch.pending = d.batch.pending.map(({ from, left }) => ({ from, left }));
     return d;
   }
@@ -50,6 +53,34 @@ class TrailSelection extends TrailBase {
       }
       if (total <= 15) this.batch = { ...b, pending };
     }
+    if (d && Object.hasOwn(d, 'portion')) {
+      const selected = this.portion(s);
+      // Never turn a corrupt partial selection into a whole-trail order.
+      if (!selected || d.batch != null || !Number.isInteger(d.portion) ||
+          d.portion < 1 || d.portion > selected.total || d.portion > 15) {
+        this.source = -1;
+        this.batch = null;
+        this.group = [];
+        return;
+      }
+      this.limit = d.portion;
+    }
+  }
+  portion(s) {
+    const ids = this.sources(s);
+    if (ids.length !== 1) return null;
+    const id = ids[0], total = s[45 + 16 * id];
+    return { id, total, count: Math.min(total, this.limit ?? total) };
+  }
+  adjust(s, delta) {
+    const selected = this.portion(s);
+    if (!selected || (delta !== -1 && delta !== 1)) return false;
+    // A dragged group can lose its other trails between UI refreshes.
+    // A later recruit on a dropped trail must not expand this order.
+    if (this.group.length) this.group = [selected.id];
+    this.source = selected.id;
+    this.limit = Math.max(1, Math.min(selected.total, selected.count + delta));
+    return true;
   }
   multiActive() {
     return this.group.length > 0 || !!this.batch?.pending;
@@ -77,6 +108,7 @@ class TrailSelection extends TrailBase {
     // Use the same stable order as Q regardless of drag direction.
     const ids = this.known().filter((i) => found.has(i));
     if (!ids.length) return false;
+    this.limit = null;
     this.group = ids;
     this.source = ids[0];
     this.batch = null;
@@ -84,25 +116,31 @@ class TrailSelection extends TrailBase {
     return true;
   }
   pick(s, id) {
-    if (id === undefined || (this.known().includes(id) && s[45 + 16 * id])) this.group = [];
+    if (id === undefined || (this.known().includes(id) && s[45 + 16 * id])) {
+      this.group = [];
+      this.limit = null;
+    }
     super.pick(s, id);
   }
   cancel() {
+    this.limit = null;
     this.group = [];
     return super.cancel();
   }
   order(s, to) {
-    if (!this.group.length) return super.order(s, to);
+    if (!this.group.length && this.limit === null) return super.order(s, to);
     const plans = this.sources(s).filter((i) => i !== to)
-      .map((from) => ({ from, left: s[45 + from * 16] }));
+      .map((from) => ({ from, left: Math.min(s[45 + from * 16], this.limit ?? 15) }));
     if (!plans.length) return this.cancel();
     if (to !== -1 && (!this.known().includes(to) || !this.available(s, to))) {
       this.cue('Picked clean · Choose a stocked patch', 'warning');
       return true;
     }
+    this.batch = { ...plans.shift(), to, released: false };
+    if (this.group.length) this.batch.pending = plans;
+    this.limit = null;
     this.group = [];
     this.source = -1;
-    this.batch = { ...plans.shift(), to, released: false, pending: plans };
     this.wake();
     this.cue((to < 0 ? 'Recall' : 'Redirect') + ' · Trips in progress will finish', 'mark');
     return true;
@@ -129,6 +167,8 @@ class TrailSelection extends TrailBase {
       this.group = this.sources(s);
       this.source = this.group[0] ?? -1;
     }
+    const selected = this.portion(s);
+    if (selected && this.showPortion) return this.showPortion(selected);
     if (!this.multiActive() && (this.source >= 0 || this.batch || waiting)) return super.update(s, waiting);
     const b = this.batch;
     const count = this.group.length;

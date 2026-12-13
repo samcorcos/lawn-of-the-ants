@@ -19,7 +19,7 @@ For articulated workers, supply a local copy of [swarm.js from Grass #18](https:
 python3 build.py --swarm ../../crates/grass/tactical/swarm.js
 ```
 
-Both builds write the same file. With the [campaign build](https://github.com/samcorcos/lawn-of-the-ants/pull/26) the same race opens directly from **Backyard skirmish**. Press **M** for the live map and **Menu → Back to campaign** to leave without overwriting a mission. In the updated campaign **Save & leave** also lets you resume one numbered yard. The four practice decisions never overwrite it. The default uses Canvas. The optional build draws live WebGL 2 workers over a 2D field and falls back to Canvas if necessary. Append `?canvas=1` to compare. Terrain, shadows and footing do not simulate a fully 3D world.
+Both builds write the same file. With the [campaign build](https://github.com/samcorcos/lawn-of-the-ants/pull/26) the same race opens directly from **Backyard skirmish**. Press **M** for the live map and **Menu → Back to campaign** to leave without overwriting a mission. In the updated campaign **Save & leave** also lets you resume one numbered yard. The five practice decisions never overwrite it. The default uses Canvas. The optional build draws live WebGL 2 workers over a 2D field and falls back to Canvas if necessary. Append `?canvas=1` to compare. Terrain, shadows and footing do not simulate a fully 3D world.
 
 ## Take over a race
 
@@ -29,17 +29,18 @@ Both races pause with the south planter available. Look at the pantry, the dista
 
 The openings replay ordinary inputs under fog. There are no later orders or prescribed solutions. Run `node decision.test-browser.cjs` after building to check the handover and retries against a separate copy of the simulation. Read the [paired study and outcomes](found_choice.md) after playing.
 
-Two further starts put a decision about red traffic directly in your hands.
+Three further starts put a decision about red traffic directly in your hands.
 
 - **Red carrier** · `target/decision-3.html` or `?decision=3`. Three red ants are visible. One has a load. Send your scout after it with **L** or stay on the food. [Tracking results](shadow_study.md).
 - **Contested trails** · `target/decision-4.html` or `?decision=4`. Red is at both southern food sources. Your next brood is already on the way. Try selecting the returning workers and ask what your pantry will need after their current loads arrive. [Pressure test](pressure.md).
+- **Split the trail** · `target/decision-5.html` or `?decision=5`. A red worker passes Fly 11. Decide how much sugar collection you can spare for protein. [Timing test](pressure.md#split-the-trail).
 
 ## Play a first race
 
 1. **Find sugar.** Click clover to lead a run. The first delivery calls up to two workers. To keep exploring instead, right-click food, Shift-click or use **+** to assign one worker. If everyone is busy this can pull one from the largest other crew. **−** recalls one.
 2. **Find protein.** Hold **WASD** or click open ground. Steering skirts known food. Click a patch or **↗** to collect deliberately. The scout finishes carrying before taking its next trip. Gold circles mark sugar and pink diamonds mark protein. Hollow marks show old reports.
 3. **Watch for red.** A chevron shows facing. A double mark signals a rival near visible, stocked food on a route you are using. Marks disappear at the edge of sight. Waiting for a second sighting can save an unnecessary retreat or cost you the last load.
-4. **Redirect a trail.** Click a working ant between patches or press **Q** to cycle staffed trails. The rings identify the crew. Click another patch or its name to transfer assignments. **X** recalls the selected crew. **Esc** cancels outstanding changes. A direct **+** or **−** also interrupts. Already issued orders stand and loaded workers finish their trips.
+4. **Redirect a trail.** Click a working ant between patches or press **Q** to cycle staffed trails. The rings identify the crew. Use **[** and **]** or the count buttons to choose how many to move. Hover over a patch to preview both crew counts. Click the patch or its name to transfer that many assignments. **X** recalls that many instead. **Esc** cancels outstanding changes. A direct **+** or **−** also interrupts. Already issued orders stand and loaded workers finish their trips.
 5. **Grow or expand.** **B** commits 8 sugar, 6 protein and a nurse for 12 seconds. Two more workers increase upkeep. A daughter can shorten return trips. The march ties up three workers and costs 10 sugar and 4 protein. Keep 6 sugar in reserve. Inspect discovered sites with **1** and **2** and use the founding button to depart. Lose the race to the site and the provisions are gone. Both entrances share supplies. You can win from home.
 
 **Move several trails.** Drag a box around working ants or press **Shift+Q** for all working trails on screen. The rings show everyone on each selected trail. Check the worker count before clicking or right-clicking a patch. A selected destination keeps its own crew. **X** recalls all selected crews. The same half-second delay applies across the whole group. Red numbers on a busy food label count only rivals actually seen near that food.

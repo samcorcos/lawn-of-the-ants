@@ -359,6 +359,9 @@
   gap: 8px;
   padding-top: 12px;
 }
+[data-skirmish] #decisionStarts button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
 [data-skirmish] #toast.decision {
   justify-self: start;
   max-width: 42%;
