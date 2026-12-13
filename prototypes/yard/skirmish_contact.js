@@ -14,8 +14,8 @@ function drawContact(g, s, cam) {
   // currently visible, stocked patch with our foragers committed to it.
   function contest(x, y) {
     for (let r = 40; r < 296; r += 16) {
-      if (!s[r + 4] || !s[r + 11] || !s[r + 2] || !s[r + 6] || !s[r + 13]) continue;
-      if ((x - s[r]) ** 2 + (y - s[r + 1]) ** 2 <= 150 ** 2 && live(s[r], s[r + 1])) return true;
+      if (!liveContest(s, r)) continue;
+      if ((x - s[r]) ** 2 + (y - s[r + 1]) ** 2 <= 150 ** 2) return true;
     }
     return false;
   }

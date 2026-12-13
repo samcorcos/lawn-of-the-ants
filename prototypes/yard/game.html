@@ -726,6 +726,23 @@
         grid-row: 5/8;
       }
     }
+    .campaignOrders #command {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 7px;
+      font-size: 13px;
+      color: var(--mint);
+    }
+    .campaignOrders #command button {padding: 5px 9px; white-space: nowrap}
+    .campaignOrders #cleanView {margin-left: auto}
+    .campaignOrders #pickCrew[aria-pressed=true] {background: var(--gold); color: #132d24}
+    .campaignOrders.clean :is(#area, #toast) {visibility: hidden}
+    @media (max-width: 960px) {
+      .campaignOrders #command {flex-wrap: wrap; gap: 4px}
+      .campaignOrders #orderNote {order: 1; width: 100%}
+      .campaignOrders #command button {font-size: 12px; padding: 5px}
+    }
   </style>
   <main>
     <header>

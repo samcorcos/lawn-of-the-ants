@@ -12,6 +12,7 @@ const assert = require('node:assert/strict');
   try {
     const page = await browser.newPage();
     await page.setContent('<canvas width="128" height="128"></canvas>');
+    await page.addScriptTag({ path: resolve(__dirname, 'surface.js') });
     await page.addScriptTag({ path: resolve(__dirname, 'skirmish_contact.js') });
     const result = await page.evaluate(() => {
       const c = document.querySelector('canvas').getContext('2d', { willReadFrequently: true });

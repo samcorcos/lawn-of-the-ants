@@ -85,3 +85,5 @@ To preview the entrance, use Blender and Grass’s `tactical/nests.py` in the ad
 ```sh
 blender --background --factory-startup --disable-autoexec --threads 3 --python-exit-code 2 --python skirmish_nest.py -- --preview
 ```
+
+The [equal-cadence trial](skirmish_sight.md) isolates what the player-side planner gained from seeing red. At two-second decisions, contact reports changed its orders on 20 of 64 starts. None changed the result. At half-second decisions it won fewer races with the reports. Check whether passing traffic really indicates competition before changing how the planner values a patch.

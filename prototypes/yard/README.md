@@ -106,3 +106,11 @@ The [continuing yard experiment](continuing_study.md) remains outside the game. 
 ## Sound
 
 Choose **Cues only** for deliveries and alerts, **Ambience only** for wind and birds, or **All sounds** for both. **Mute** silences the mix without changing it. The yard remembers this preference on the device when local storage is available. Run `node audio.test.cjs` after building to check the two channels in Chromium.
+
+## Scout and redirect in the campaign
+
+In both backyard missions, use WASD to skirt known patches. Click a patch to pick up food. Press R to locate a visible caravan, a rival at a working food source or the latest sighting. A single chevron shows heading. Two mark nearby competition for visible stock on your route. An empty entrance no longer takes priority over a worker elsewhere. A lost contact stays at its last observed position for 15 game seconds. F returns to the scout.
+
+Click a worker or press Q to select a staffed route. Click another food source to move assignments one at a time, or X to recall. Loaded workers finish the trip. Escape cancels remaining changes. Manual transfers pause empty-trail automation until finished or cancelled. V hides field markings. The campaign saves unfinished assignments, selection and recent sightings. It still runs the original opponent and records each ordinary command. Only the skirmish trial uses the alternate rival.
+
+The player view filters underground nurses before drawing, reporting contacts or marking contested sites. The legacy engine observation still drives the legacy opponent and recording checksum. This preserves old recordings. Check the display copy and transfers with `node --test surface.test.cjs skirmish_scout.test.cjs`.

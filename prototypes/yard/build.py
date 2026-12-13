@@ -21,8 +21,11 @@ html = (root / "game.html").read_text()
 for token, asset in [("WASM_BYTES", wasm), ("GRASS_BYTES", root / "habitat.png")]:
     html = html.replace(token, base64.b64encode(asset.read_bytes()).decode("ascii"))
 # One shared system preference for every yard renderer, including offline builds.
-scripts = ["../motion/motion", "terrain", "objects", "trails", "ants", "mist", "minimap", "planter", "sound", "client"]
+scripts = ["../motion/motion", "surface", "skirmish", "skirmish_steer", "skirmish_contact", "skirmish_marks", "terrain", "objects", "trails", "ants", "mist", "minimap", "planter", "sound", "client"]
 code = "\n;\n".join((root / f"{name}.js").read_text() for name in scripts)
+# The hidden command strip opens only inside a hosted campaign.
+html = html.replace('<div id="screen">', (root / "skirmish.html").read_text().replace(
+    '<div id="command">', '<div id="command" hidden>') + '<div id="screen">', 1)
 # Keep the experimental planner out of ordinary and hosted builds.
 crew = "\n;\n".join((root / f"{name}.js").read_text() for name in ["crew", "crew_ui"])
 practice = html.replace('<html lang="en">', '<html lang="en" data-planter data-crews>', 1)
@@ -38,7 +41,7 @@ print(out / "yard.html")
 print(out / "planters.html")
 print(out / "crews.html")
 
-# The alternative opponent and controls stay outside campaign replays.
+# The alternative opponent stays outside campaign replays.
 skirmish = out / "skirmish.wasm"
 subprocess.run([
     "rustc", "--edition=2024", "--cfg", "skirmish", "-O", "-C", "strip=debuginfo",
@@ -52,8 +55,6 @@ source = source.replace("WASM_BYTES", base64.b64encode(skirmish.read_bytes()).de
 source = source.replace("GRASS_BYTES", base64.b64encode((root / "habitat.png").read_bytes()).decode("ascii"))
 nest = base64.b64encode((root / "skirmish_nest.png").read_bytes()).decode("ascii")
 extras = [f"const nestTile = new Image(); nestTile.src = 'data:image/png;base64,{nest}';"]
-extras.extend((root / f"{name}.js").read_text() for name in
-              ["skirmish", "skirmish_steer", "skirmish_contact", "skirmish_marks"])
 if swarm is not None:
     extras.extend([swarm, (root / "skirmish_3d.js").read_text()])
 controls = "\n;\n".join(extras)

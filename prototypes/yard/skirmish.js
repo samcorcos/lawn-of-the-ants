@@ -14,6 +14,34 @@ class FieldOrders {
     this.due = 0;
     this.sighting = null;
   }
+  // Only store the last observed point. Never serialize the HUD text or
+  // counts. A live report is recalculated from the restored player's view.
+  save(s) {
+    const r = this.report(s) && this.sighting;
+    return {
+      source: this.source, batch: this.batch && { ...this.batch }, due: this.due,
+      mark: r && { x: r.x, y: r.y, at: r.at, nest: r.nest },
+    };
+  }
+  restore(s, saved) {
+    this.reset();
+    const known = this.known();
+    const b = saved?.batch, r = saved?.mark;
+    if (known.includes(saved?.source) && s[45 + 16 * saved.source]) this.source = saved.source;
+    else if (b && known.includes(b.from) && (b.to === -1 || known.includes(b.to)) &&
+        b.from !== b.to && Number.isInteger(b.left) && b.left >= 0 && b.left <= 15 &&
+        typeof b.released === 'boolean' && (b.left || b.released) && !(b.released && b.to < 0)) {
+      this.batch = { from: b.from, to: b.to, left: b.left, released: b.released };
+    }
+    if (Number.isInteger(saved?.due)) this.due = Math.max(0, Math.min(s[30] + 15, saved.due));
+    if (r && Number.isInteger(r.at) && r.at >= 0 && r.at < s[30] && s[30] - r.at <= 450 &&
+        Number.isInteger(r.x) && r.x >= 0 && r.x < 3600 && Number.isInteger(r.y) && r.y >= 0 && r.y < 2400 &&
+        s[704 + 96 * Math.floor(r.y / 37.5) + Math.floor(r.x / 37.5)] &&
+        (!r.nest || (r.x === s[31] && r.y === s[32]))) {
+      this.sighting = { x: r.x, y: r.y, at: r.at, nest: r.nest === true };
+    }
+    this.observe(s);
+  }
   // Packed red slots can change identity each tick. Remember one place,
   // never a worker or a predicted destination. Observation costs no orders.
   observe(s) {
@@ -36,7 +64,12 @@ class FieldOrders {
       // Allow for the f32 angle at a perpendicular crossing.
       if (s[i + 5] === 1 && dx * Math.cos(angle) + dy * Math.sin(angle) > 0.001) outward++;
     }
-    if (nest || target >= 0) {
+    // An empty visible entrance should not steal Locate from a live
+    // surface contact elsewhere. Keep explicit local counts otherwise.
+    if (nest && !seen && target >= 0) {
+      this.sighting = { at: s[30], nest: false, x: s[target], y: s[target + 1],
+        text: 'Red nest · 0 seen · Red spotted elsewhere' };
+    } else if (nest || target >= 0) {
       this.sighting = {
         at: s[30], nest, x: nest ? x : s[target], y: nest ? y : s[target + 1],
         text: nest

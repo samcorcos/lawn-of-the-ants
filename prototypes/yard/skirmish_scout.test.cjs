@@ -108,3 +108,41 @@ test('a sighting between whole seconds expires after exactly 450 game ticks', ()
   assert.match(observe(orders, view(451 / 30)).text, /15s ago/);
   assert.equal(observe(orders, view(452 / 30)), null);
 });
+
+test('a visible empty entrance does not hide a surface contact across the yard', () => {
+  const orders = new FieldOrders({});
+  const s = view(10, 2);
+  red(s, 1, 1500, 720, 0, 2);
+  const report = observe(orders, s);
+  assert.deepEqual([report.x, report.y], [1500, 720]);
+  assert.match(report.text, /elsewhere/);
+  assert.match(observe(orders, view(11, 2)).text, /0 heading out/);
+});
+
+test('save on a released worker restores one destination, cooldown and a frozen report', () => {
+  const config = { known: () => [0, 3], name: String, cue() {}, wake() {} };
+  const a = new FieldOrders(config), b = new FieldOrders(config);
+  const s = view(2);
+  red(s, 1, 1500, 720);
+  observe(a, s);
+  s.fill(0, 424, 552);
+  s[cell(1500, 720)] = 1;
+  s[30] += 12;
+  s[44] = s[92] = 1;
+  s[45] = 2;
+  s[90] = 20;
+  a.pick(s, 0);
+  a.order(s, 3);
+  assert.equal(a.next(s), 17);
+  s[45]--; s[24]++; s[30]++;
+  const saved = JSON.parse(JSON.stringify(a.save(s)));
+  b.restore(s, saved);
+  assert.deepEqual(b.report(s), a.report(s));
+  assert.equal(b.next(s), 4);
+  assert.equal(b.next(s), 0);
+  s[30] += 14;
+  assert.equal(b.next(s), 17);
+  b.restore(s, {batch: {...saved.batch, to: 5}, mark: {...saved.mark, x: 3000}});
+  assert.equal(b.next(s), 0);
+  assert.equal(b.report(s), null);
+});

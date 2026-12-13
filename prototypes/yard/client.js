@@ -23,10 +23,11 @@ const yardMotion = LawnMotion.createMotionPreference();
     fmt = (n) => Math.floor(Math.ceil(n) / 60) + ':' + String(Math.ceil(n) % 60).padStart(2, '0');
   const sites = Array.from({ length: 16 }, (_, i) => 40 + 16 * i),
     names = ['Clover', 'Split plum', 'Fly', 'Caterpillar'];
-  const read = () => {
+  const rawSnapshot = () => {
     const p = wasm.snapshot();
     return new Float32Array(wasm.memory.buffer, p, 6848).slice();
   };
+  const read = () => surfaceView(rawSnapshot());
   let s = read(),
     seed = /^\d{1,6}$/.test(querySeed) ? Number(querySeed) : 7,
     known = [],
@@ -53,7 +54,11 @@ const yardMotion = LawnMotion.createMotionPreference();
     highest = 0;
   let cam = { x: 0, y: 800, w: 1200, h: 800, z: 1 },
     drag = null;
-  const tactics = skirmish ? new FieldOrders({
+  if (run) {
+    document.body.classList.add('campaignOrders');
+    $('command').hidden = false;
+  }
+  const tactics = skirmish || run ? new FieldOrders({
     name, known: () => known, wake: awaken,
     cue(...args) {
       dirty = true;
@@ -245,6 +250,8 @@ const yardMotion = LawnMotion.createMotionPreference();
       orders: orders.slice(),
       move: move && move.slice(),
       acc,
+      fieldOrders: tactics.save(s),
+      clean,
       nextTransfer,
       transfer: transfer && { ...transfer },
     });
@@ -323,6 +330,8 @@ const yardMotion = LawnMotion.createMotionPreference();
         transfer = { from: d.transfer.from, to: d.transfer.to };
       log('Expedition restored · Press Space to resume.');
     }
+    if (resume) tactics.restore(s, d.fieldOrders);
+    if (d.clean === true) $('cleanView').click();
     if (known.includes(d.selected)) selected = d.selected;
     if (known.includes(d.fallback)) $('fallback').value = String(d.fallback);
     if (Array.isArray(d.orders))
@@ -338,6 +347,7 @@ const yardMotion = LawnMotion.createMotionPreference();
       move = d.move.some((n) => n < 0)
         ? [-1, -1]
         : [Math.min(d.move[0], 3600), Math.min(d.move[1], 2400)];
+    if (!resume && d.paused === true) paused = true;
     if (!resume && (move || orders.length)) {
       waiting = false;
       paused = true;
@@ -421,18 +431,18 @@ const yardMotion = LawnMotion.createMotionPreference();
   }
   function guide(back = close) {
     show(
-      tactics ? 'The race for the planters' : 'Out on the lawn',
+      tactics && planter ? 'The race for the planters' : 'Out on the lawn',
       'Field guide   /   Exploration',
       (tactics
-        ? '<p><b>Win the yard.</b> Raise three broods and stock 70 sugar and 12 protein before red. WASD skirts known food. Click a patch to collect it. Your scout carries a load home before accepting the next trip.</p>' +
+        ? '<p><b>Win the yard.</b> Raise three broods and stock ' + s[5] + ' sugar and ' + s[6] + ' protein before red. WASD skirts known food. Click a patch to collect it. Your scout carries a load home before accepting the next trip.</p>' +
           '<p><b>Move a crew.</b> Click a working ant or press Q to cycle staffed trails. Click a different food source or its name. X recalls the selected crew. Escape cancels remaining changes. Workers finish their trips. One assignment moves every half second. Right-click food to add one worker.</p>' +
           '<p><b>Watch red.</b> Chevrons show facing. A double mark means a rival is near stocked food on a trail you are using. Press R to inspect a sighting for up to 15 seconds. Trail a carrier to an entrance. Counts at the red nest cover only nearby ants in sight.</p>' +
           '<p><b>Clean view.</b> Press V to hide routes, labels and chevrons. A pale ring marks your destination. Press V again to restore the overlays.</p>'
         : '') +
         '<p><b>Explore.</b> Click open ground or steer with WASD. Drag or use arrow keys to pan. The wheel changes scale. F follows the scout. Click the field map to look ahead without revealing new ground.</p>' +
-        '<p><b>Read the map.</b> Gold circles mean sugar. Pink diamonds mean protein. Hollow marks are memories. Only your ants reveal current stock and passing reds. Click a food name in the list to locate it.</p>' +
+        '<p><b>Read the map.</b> Gold circles mean sugar. Pink diamonds mean protein. Hollow marks are memories. Only your ants reveal current stock and passing reds. Click a food name to locate it when no trail is selected.</p>' +
         '<p><b>Recruit.</b> Click food or ↗ to lead a trip. A first delivery calls up to two workers. Shift-click a food source or use + to send a worker directly. Use − to recall one. If all are assigned, + borrows from the largest other party. Trips finish before reassignment.</p>' +
-        (tactics ? '' : practice
+        (skirmish ? '' : practice
           ? '<p><b>Crew orders.</b> Manual sends one worker at a time. Bulk adjusts one trail once with the workers free now. Hold refills a crew when new workers arrive. Neither helper pulls workers from another route. They adjust one assignment per half second.</p><p><b>Change your mind.</b> A direct + or − releases only that trail. Release keeps its workers. Zero recalls them after their trips. Switching modes cancels all plans. Stale sightings can still attract workers until an ant spots the empty patch. Watch sugar when new workers go to protein.</p>'
           : '<p><b>Delegate.</b> Choose a known fallback under Empty trails to move crews from depleted fruit and insects, one worker per second. Clover grows back slowly. Other sources can be picked clean by either colony.</p>') +
         '<p><b>Grow.</b> B spends ' +
@@ -454,7 +464,9 @@ const yardMotion = LawnMotion.createMotionPreference();
   }
   function finish() {
     running = false;
-    if (run) return run.finish(s);
+    // The historical recording checksum includes all original Rust slots.
+    // No rendering or player controls consume this raw snapshot.
+    if (run) return run.finish(rawSnapshot());
     const won = s[2] === 1;
     if (won) {
       highest++;
@@ -639,7 +651,9 @@ const yardMotion = LawnMotion.createMotionPreference();
       return s[24] ? from + 1 : 0;
     }
     if (orders.length) return orders.shift();
-    if (tactics) return tactics.next(s);
+    // Pause fallback while selecting or moving a staffed trail. Leave the
+    // original campaign fallback active between manual orders.
+    if (skirmish || tactics?.batch || tactics?.source >= 0) return tactics.next(s);
     const to = Number($('fallback').value);
     if (to < 0 || !s[sites[to] + 2] || s[30] < nextTransfer) return 0;
     const from = known.find((i) => i !== to && s[sites[i] + 10] && s[sites[i] + 5] && !s[sites[i] + 2]);
@@ -675,7 +689,7 @@ const yardMotion = LawnMotion.createMotionPreference();
     const automatic = plan && !orders.length ? plan.next(s, known) : 0;
     const assigned = automatic ? plan.target((automatic - 1) % 16) : null;
     const a = plan ? orders.shift() ?? automatic : next();
-    if (tactics) wasm.step_skirmish(x, y, a);
+    if (skirmish) wasm.step_skirmish(x, y, a);
     else wasm.step(x, y, a);
     if (run) run.step(x, y, a);
     s = read();
@@ -885,7 +899,7 @@ const yardMotion = LawnMotion.createMotionPreference();
     }
     crewUI?.render(s);
     tactics?.update(s);
-    const contest = known.find((i) => s[sites[i] + 13] > 0 && s[sites[i] + 6] > 0);
+    const contest = known.find((i) => liveContest(s, sites[i]));
     const report = tactics?.report(s);
     const alert = planter && s[565]
       ? 'Rival caravan in sight'
@@ -946,7 +960,7 @@ const yardMotion = LawnMotion.createMotionPreference();
         drawLabels,
         drawPlanterLabels,
       ]
-    : [drawTerrain, drawRoutes, drawObjects, drawAnts, drawFog, drawLabels];
+    : [drawTerrain, drawRoutes, drawObjects, ...(tactics ? [(g, s, t, cam) => drawContact(g, s, cam)] : []), drawAnts, drawFog, drawLabels];
   function workerNumber() {
     return String(worker).padStart(2, '0');
   }
@@ -1156,7 +1170,7 @@ const yardMotion = LawnMotion.createMotionPreference();
   $('brood').onclick = () => action(33);
   $('alert').onclick = () => {
     if (planter && s[565]) return pan(s[566], s[567]);
-    const site = known.find((i) => s[sites[i] + 13] > 0 && s[sites[i] + 6] > 0);
+    const site = known.find((i) => liveContest(s, sites[i]));
     if (site !== undefined) {
       pan(s[sites[site]], s[sites[site] + 1]);
       return;
@@ -1262,7 +1276,7 @@ const yardMotion = LawnMotion.createMotionPreference();
     if (document.hidden) saveView();
   });
   field.onload = () => (dirty = true);
-  if (tactics) {
+  if (skirmish) {
     if (liveWorkers === drawAnts) window.tacticalMode = () => 'canvas';
     nestTile.onload = () => (dirty = true);
     // Starting on the lawn bypasses the normal start button gesture.
