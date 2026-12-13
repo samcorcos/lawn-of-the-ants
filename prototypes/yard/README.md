@@ -33,7 +33,21 @@ A new nest gives the colony local sight. Workers return to the nearer entrance a
 
 This experiment compresses colony growth and treats the queen as part of the expedition. Established [European red ant colonies can spread by budding](https://ask.ifas.ufl.edu/publication/in746). [Black garden ant queens can found colonies without workers](https://pmc.ncbi.nlm.nih.gov/articles/PMC5701228/). Both sides use the same movement, cost and pooled storage rules here to compare route decisions. Species-specific founding remains open.
 
-The [matched timing study](planter_study.md) compares expansion, holding home and removing escort labor. The [rival study](planter_rival.md) found a strong bias toward early settlement at faster speeds. Keep these rules experimental pending human tests and further counterplay. The [crew comparison](crew.md) separately tests alternatives to frequent clicks on the original yard. The standing-target script is an experiment only.
+The [matched timing study](planter_study.md) compares expansion, holding home and removing escort labor. The [rival study](planter_rival.md) found a strong bias toward early settlement at faster speeds. Keep these rules experimental pending human tests and further counterplay. The [crew comparison](crew.md) separately tests alternatives to frequent clicks on the original yard. Standing targets are available only in the separate crew experiment.
+
+## Optional crew playtest
+
+Open `target/crews.html` to compare orders on the planter map with the same Rust rules and rival. The campaign and both normal builds retain their existing controls. The [independent design review](https://github.com/samcorcos/lawn-of-the-ants/issues/28) limits this comparison to the standalone experiment. Empty-trail fallback is disabled in all three conditions.
+
+- **Manual** starts with individual worker orders. Compare it with the other options on the same yard using Retry.
+- **Bulk** makes one adjustment to a desired crew size with the workers available now. A new batch replaces the previous one. The order ends when it reaches its target or can no longer continue.
+- **Hold** keeps each chosen trail staffed. A new worker can go straight to a planned route while the scout explores. A plan can refill a stale route that the reds have already stripped. Watch the age of sightings and your sugar reserve.
+
+A direct **+** or **−** releases the target on that trail alone. **Release** or changing modes keeps the current assignment. Choosing **0** recalls workers and clears the order. In-flight trips finish. The helper issues at most one assignment change per half second and never borrows from other crews. Direct orders, brood and expeditions have priority. New workers still trigger the ordinary recruitment rules. Check the results for labor committed to protein and stale sightings. Assignment time is an estimate of where the order held capacity. It cannot establish what caused a loss.
+
+Build first, then use `node --test crew.test.cjs` for the scheduler and `node crews_test.cjs` with Playwright and Chromium for the interface. The test does not log player activity to a service. Compare the [earlier no-planter study](crew.md) with the [planter experiment](crew_study.md).
+
+Do players spend the saved clicks scouting and reacting to rivals? Can they explain which instruction diverted a new worker, then cancel it before a shortage? Prefer bulk or manual orders if those work just as well, if people delegate every trail, or if they cannot identify a stale commitment that costs a race.
 
 ## Rules and evidence
 

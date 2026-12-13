@@ -577,6 +577,122 @@
         padding: 6px;
       }
     }
+    [data-crews] label:has(#fallback) {
+      display: none;
+    }
+    [data-crews] #crewBar {
+      font-size: 12px;
+      font-weight: 600;
+    }
+    [data-crews] #crewMode {
+      flex: 1;
+      min-width: 0;
+    }
+    [data-crews] #releaseAll {
+      padding: 5px 7px;
+      font-size: 12px;
+    }
+    [data-crews] #crewHint {
+      display: block;
+      width: 100%;
+      padding: 2px 0 0;
+      background: none;
+      color: var(--gold);
+      border: 0;
+      font-weight: 600;
+      font-size: 12px;
+      text-align: left;
+    }
+    [data-crews] #crewHint:disabled {
+      font-weight: 400;
+      color: var(--dim);
+      opacity: 1;
+    }
+    [data-crews] .crew-editor {
+      display: none;
+    }
+    [data-crews] .crew-editing .row {
+      flex-wrap: wrap;
+      row-gap: 2px;
+    }
+    [data-crews] .crew-editing .crew-editor {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-basis: 100%;
+      min-width: 0;
+      color: var(--dim);
+      font-size: 11px;
+      line-height: 1.15;
+      font-weight: 500;
+    }
+    [data-crews] .crew-target {
+      width: 53px;
+      padding: 2px;
+      font-size: 12px;
+      height: 25px;
+    }
+    [data-crews] .crew-count {
+      color: var(--mint);
+      font-weight: 750;
+      font-size: 12px;
+    }
+    [data-crews] .crew-count:empty {
+      display: none;
+    }
+    [data-crews] .crew-status {
+      flex: 1;
+    }
+    [data-crews] .row .crew-release {
+      height: 25px;
+      width: 29px;
+      font-size: 16px;
+    }
+    [data-crews] .crew-active {
+      background: #94efd50c;
+    }
+    [data-crews] .crew-active .crew-target {
+      color: var(--mint);
+      border-color: #94efd592;
+    }
+    [data-crews] .crew-risk .crew-status,
+    [data-crews] .crew-risk .crew-count {
+      color: var(--gold);
+      font-weight: 700;
+    }
+    [data-crews] .crew-risk .crew-release {
+      border-color: var(--gold);
+    }
+    [data-crews] .crew-pulse {
+      background: #94efd531;
+      box-shadow: inset 3px 0 var(--mint);
+    }
+    [data-crews] #scroll {
+      /* The second line of each row is independently focusable. */
+      scroll-snap-type: none;
+    }
+    [data-crews] #scroll :focus-visible {
+      outline-offset: -2px;
+    }
+    [data-crews] .expanding #list {
+      min-height: 142px;
+    }
+    @media (max-height: 800px) and (min-width: 961px) {
+      [data-crews] .expanding #mini {
+        max-width: 168px;
+      }
+      [data-crews] .expanding #panel {
+        gap: 4px;
+      }
+      [data-crews] .expanding #list {
+        min-height: 132px;
+      }
+    }
+    @media (min-width: 611px) and (max-width: 960px) {
+      [data-crews] .expanding #list {
+        grid-row: 5/8;
+      }
+    }
   </style>
   <main>
     <header>

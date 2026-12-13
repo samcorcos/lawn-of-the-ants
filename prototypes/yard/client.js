@@ -4,7 +4,8 @@
   const planter = run
     ? run.level === 5
     : querySeed !== null || document.documentElement.hasAttribute('data-planter');
-  const victoryKey = planter ? 'yard-planter-wins-1' : 'yard-wins-1';
+  const practice = !run && document.documentElement.hasAttribute('data-crews');
+  const victoryKey = practice ? 'yard-crew-wins-1' : planter ? 'yard-planter-wins-1' : 'yard-wins-1';
   const planters = [576, 584];
   const directions = ['North', 'South'];
   const $ = (id) => document.getElementById(id),
@@ -48,6 +49,21 @@
     highest = 0;
   let cam = { x: 0, y: 800, w: 1200, h: 800, z: 1 },
     drag = null;
+  const plan = practice ? new CrewPlan() : null;
+  const crewUI = plan
+    ? new CrewUI(plan, {
+        state: () => s,
+        name,
+        log(msg) {
+          dirty = true;
+          log(msg);
+        },
+        wake() {
+          awaken();
+          dirty = true;
+        },
+      })
+    : null;
   const levels = [1 / 3, 0.65, 1, 1.45, 2];
   window.state = () => s.slice();
   window.camera = () => ({ ...cam });
@@ -104,6 +120,7 @@
     dirty = true;
   }
   function reset(n) {
+    plan?.reset();
     seed = n;
     if (planter) wasm.reset_planter(seed);
     else wasm.reset(seed);
@@ -226,9 +243,12 @@
     reset(n);
     if (planter)
       return show(
-        'The planters',
+        practice ? 'The planters · Crew test' : 'The planters',
         'Backyard   /   Yard ' + (seed + 1) + '   ·   ' + fmt(s[1]),
-        `<p>Beat the reds to <b>${s[8]} broods</b>, <span class="gold">${s[5]} sugar</span> and <span class="pink">${s[6]} protein</span>. Keep your workers close or risk a second nest to shorten your busiest trails.</p>
+        (practice
+          ? '<p><b>Try a crew order.</b> Start in Manual, then switch modes under the map. Set a crew size once or keep a trail staffed while you scout. Use + or − to take that trail back.</p>'
+          : '') +
+          `<p>Beat the reds to <b>${s[8]} broods</b>, <span class="gold">${s[5]} sugar</span> and <span class="pink">${s[6]} protein</span>. Keep your workers close or risk a second nest to shorten your busiest trails.</p>
         <p><b>Explore the middle of the yard.</b> Find a planter, then choose <b>Found here</b> to send ${s[563]} workers with ${s[560]} sugar and ${s[561]} protein. The first colony to arrive claims it. If the reds get there first or tie you, your workers walk home empty.</p>
         <p class="note">Both nests share a pantry. You can win from home alone. On new maps the richest food may be at the edges.</p>`,
         [
@@ -275,7 +295,9 @@
       '<p><b>Explore.</b> Click open ground or steer with WASD. Drag or use arrow keys to pan. The wheel changes scale. F follows the scout. Click the field map to look ahead without revealing new ground.</p>' +
         '<p><b>Read the map.</b> Gold circles mean sugar. Pink diamonds mean protein. Hollow marks are memories. Only your ants reveal current stock and passing reds. Click a food name in the list to locate it.</p>' +
         '<p><b>Recruit.</b> Click food or ↗ to lead a trip. A first delivery calls up to two workers. Shift-click a food source or use + to send a worker directly. Use − to recall one. If all are assigned, + borrows from the largest other party. Trips finish before reassignment.</p>' +
-        '<p><b>Delegate.</b> Choose a known fallback under Empty trails to move crews from depleted fruit and insects, one worker per second. Clover grows back slowly. Other sources can be picked clean by either colony.</p>' +
+        (practice
+          ? '<p><b>Crew orders.</b> Manual sends one worker at a time. Bulk adjusts one trail once with the workers free now. Hold refills a crew when new workers arrive. Neither helper pulls workers from another route. They adjust one assignment per half second.</p><p><b>Change your mind.</b> A direct + or − releases only that trail. Release keeps its workers. Zero recalls them after their trips. Switching modes cancels all plans. Stale sightings can still attract workers until an ant spots the empty patch. Watch sugar when new workers go to protein.</p>'
+          : '<p><b>Delegate.</b> Choose a known fallback under Empty trails to move crews from depleted fruit and insects, one worker per second. Clover grows back slowly. Other sources can be picked clean by either colony.</p>') +
         '<p><b>Grow.</b> B spends ' +
         s[15] +
         ' sugar and ' +
@@ -371,6 +393,13 @@
         ['New yard →', () => brief(seed + 1)],
       ],
     );
+    if (plan) {
+      const cost = document.createElement('p');
+      cost.className = 'note';
+      cost.id = 'crewReport';
+      cost.textContent = plan.summary(name);
+      $('copy').append(cost);
+    }
   }
   function expeditionResult(won) {
     if (s[553] === 3)
@@ -419,6 +448,7 @@
         name(i) +
         '">+</button>';
       $('scroll').prepend(row);
+      crewUI?.add(i, row);
       $('site' + i).onclick = () => {
         selected = i;
         pan(s[r], s[r + 1]);
@@ -452,6 +482,9 @@
     if (!running || orders.length >= 40 || (a === 33 && orders.includes(33))) return;
     if (a >= 34 && (!planter || !s[planters[a - 34] + 6] || orders.some((a) => a >= 34))) return;
     awaken();
+    if (plan && a >= 1 && a <= 32 && plan.release((a - 1) % 16)) {
+      cue('Target released · Manual control', 'mark', 2);
+    }
     orders.push(a);
     dirty = true;
     soundscape.cue('mark');
@@ -494,10 +527,15 @@
     // WebAssembly coerces coordinates to i32. Log exactly those integers.
     x = Math.trunc(x);
     y = Math.trunc(y);
-    const a = next();
+    // In crew tests the old two-step fallback never runs. A direct
+    // worker, nursery or expedition command always owns this tick.
+    const automatic = plan && !orders.length ? plan.next(s, known) : 0;
+    const assigned = automatic ? plan.target((automatic - 1) % 16) : null;
+    const a = plan ? orders.shift() ?? automatic : next();
     wasm.step(x, y, a);
     if (run) run.step(x, y, a);
     s = read();
+    plan?.update(old, s, automatic);
     discover();
     for (const i of known) {
       const r = sites[i];
@@ -514,6 +552,22 @@
     if (s[7] > old[7]) cue('Two new workers · Choose their trail', 'hatch');
     if (old[3] && !s[3]) soundscape.cue('warning');
     if (planter) expeditionCue(old, a);
+    if (automatic) {
+      const i = (automatic - 1) % 16;
+      const delta = automatic <= 16 ? '+1' : '−1';
+      log(
+        (plan.mode === 'bulk' ? 'Bulk' : 'Target') +
+          ' · ' +
+          delta +
+          ' ' +
+          name(i) +
+          ' · ' +
+          s[sites[i] + 5] +
+          ' / ' +
+          assigned,
+      );
+      crewUI.flash(i);
+    }
     if (s[2]) finish();
     dirty = true;
   }
@@ -681,6 +735,7 @@
       $('minus' + i).disabled = !s[r + 5];
       $('plus' + i).disabled = (!s[r + 2] && s[r + 10] !== 0) || s[r + 5] >= crew;
     }
+    crewUI?.render(s);
     const contest = known.find((i) => s[sites[i] + 13] > 0 && s[sites[i] + 6] > 0);
     txt(
       'alert',
@@ -842,10 +897,10 @@
     center(s[27], s[28], 1);
   };
   if (planter) {
-    document.title = 'Lawn of the Ants · The planters';
+    document.title = practice ? 'Lawn of the Ants · Crew test' : 'Lawn of the Ants · The planters';
     document.body.classList.add('expanding');
     $('planters').hidden = false;
-    txt('chapter', 'The planters');
+    txt('chapter', practice ? 'Crew test' : 'The planters');
     txt('home', 'Home');
     $('daughter').onclick = () => {
       if (s[553]) {
@@ -925,7 +980,7 @@
       e.ctrlKey ||
       e.metaKey ||
       e.altKey ||
-      (e.target.tagName === 'SELECT' && e.key.startsWith('Arrow'))
+      (e.target.tagName === 'SELECT' && (practice || e.key.startsWith('Arrow')))
     )
       return;
     const key = e.key.toLowerCase();
