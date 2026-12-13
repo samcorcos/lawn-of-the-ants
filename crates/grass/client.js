@@ -39,6 +39,7 @@
     acc = 0,
     queued = [],
     msg = '',
+    stockedSite = null,
     until = 0;
   let history = [],
     dirty = true,
@@ -55,7 +56,8 @@
     } catch {}
   }
   window.state = () => s.slice();
-  function flash(message, cue = 'mark', seconds = 2.3) {
+  function flash(message, cue = 'mark', seconds = 2.3, site = null) {
+    stockedSite = site;
     msg = message;
     until = s[0] + seconds;
     soundscape.cue(cue);
@@ -523,6 +525,17 @@
           : 'Gain two workers. One nurse leaves the trails for ' + s[14] + ' seconds.',
     );
     const warn = s[3] === 0;
+    // A returning scout can unlock a trail after the last load has left.
+    const scoutHint = (start, need) => {
+      const food = [start, start + 1]
+        .filter((i) => s[sites[i] + 2])
+        .map((i) => sources[i].toLowerCase());
+      return food.length
+        ? 'Scout ' + food.join(' or ') + ' for ' + need + '.'
+        : need === 'sugar'
+          ? 'Clover is regrowing.'
+          : 'No insects left here · Check the protein forecast.';
+    };
     let hint =
       out && !warn
         ? 'Protein exhausted · Retry to contest the insects earlier.'
@@ -533,26 +546,30 @@
             : !discovered.length
               ? 'Lead your scout to food · Click or press 1–4'
               : !s[44] && !s[60]
-                ? 'Scout clover or plum to feed the colony.'
-                : !s[76] && !s[92]
-                  ? 'Scout the fly or caterpillar for protein.'
+                ? scoutHint(0, 'sugar')
+                : short > 0 && !s[76] && !s[92]
+                  ? scoutHint(2, 'protein')
                   : s[17] && !done
                     ? 'Brood available · Grow now or bank food.'
-                    : s[24]
+                    : s[24] && discovered.some((r) => s[r + 2])
                       ? 'Assign free workers with +'
                       : s[66] === 1
                         ? 'Plum dries in ' + Math.ceil(s[65]) + 's'
                         : 'Watch the red trails for competition.';
-    if (
-      !waiting &&
-      !paused &&
-      s[0] >= until &&
-      !warn &&
-      !out &&
-      sites.some((r, i) => i && s[r + 5] && !s[r + 2]) &&
-      $('fallback').value === '-1'
-    )
-      hint = 'Empty trail · Set a fallback or wait for a refill.';
+    if (s[0] >= until && !warn && !out) {
+      const fallback = sites[Number($('fallback').value)];
+      if (!fallback || !s[fallback + 2]) {
+        const empty = sites.filter((r, i) => i && s[r + 5] && !s[r + 2]);
+        // Prefer stranded workers over a party waiting on scheduled food.
+        const r = empty.find((r) => !s[r + 10]) ?? empty[0];
+        if (r) {
+          const name = sources[sites.indexOf(r)];
+          hint = s[r + 10] >= 2
+            ? name + ' returns in ' + Math.ceil(s[r + 9]) + 's · Wait or move workers.'
+            : name + ' empty · Move workers to another trail.';
+        }
+      }
+    }
     if (waiting) hint = 'Click food to start both colonies · 1–4';
     if (paused)
       hint =
@@ -574,7 +591,7 @@
   $('fallback').onchange = () => {
     record(
       $('fallback').value === '-1'
-        ? 'Workers will wait for refills.'
+        ? 'Workers stay on their assigned trails.'
         : 'Empty patches → ' + sources[Number($('fallback').value)] + '. Reassign after refills.',
     );
     update();
@@ -614,17 +631,18 @@
     for (const [i, r] of sites.entries()) {
       if (!old[r + 4] && s[r + 4]) {
         record(sources[i] + ' trail established.');
-        flash(sources[i] + ' trail open · Add workers with +', 'found');
+        if (s[r + 2]) flash(sources[i] + ' trail open · Add workers with +', 'found', 2.3, r);
       }
       if (!old[360 + r + 4] && s[360 + r + 4]) {
         record('Reds reached the ' + sources[i].toLowerCase() + '.');
         soundscape.cue('rival');
       }
+      if (r === stockedSite && !s[r + 2]) until = 0;
       if (old[r + 2] && !s[r + 2] && i > 0)
         record(i === 1 && old[r + 9] < 0.1 ? 'The plum dried up.' : sources[i] + ' picked clean.');
       if (!old[r + 2] && s[r + 2] && i > 0) {
         record(sources[i] + ' opened.');
-        flash('Fresh food · ' + sources[i], 'found');
+        flash('Fresh food · ' + sources[i], 'found', 2.3, r);
       }
     }
     for (const [b, who] of [
@@ -783,6 +801,7 @@
       zoom,
       view,
       selected,
+      ...(tactical ? { route: routeView(), marked: tactical.marked } : {}),
       fallback: Number($('fallback').value),
       order: order && [...order],
       queued: [...queued],
@@ -802,9 +821,14 @@
     paused = true;
     speed = [0.5, 1, 2].includes(d.speed) ? d.speed : speed;
     muted = d.muted === true;
-    view = d.view === 2.25 ? 2.25 : 1;
-    zoom = Number.isFinite(d.zoom) ? clamp(d.zoom, 1, 2.25) : view;
     selected = site(d.selected) ? d.selected : -1;
+    view = d.view === 2.25 ? 2.25 : 1;
+    if (tactical) {
+      // Restore the lens intent, then let a saved in-flight zoom finish.
+      if (d.route === true && selected >= 0) view = routeScale();
+      tactical.setMarks(d.marked !== false);
+    }
+    zoom = Number.isFinite(d.zoom) ? clamp(d.zoom, 1, 2.25) : view;
     if (open(d.fallback)) $('fallback').value = String(d.fallback);
     if (Array.isArray(d.order) && d.order.length === 2 && d.order.every(Number.isInteger)) {
       const [x, y] = d.order;

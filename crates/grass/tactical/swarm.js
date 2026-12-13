@@ -402,6 +402,9 @@ function createSwarm(canvas) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.clearColor(0, 0, 0, 0);
+    // WebGL reports failed allocations through its error flag, not exceptions.
+    const error = gl.getError();
+    if (error !== gl.NO_ERROR) throw new Error('Worker setup failed with WebGL error ' + error);
   }
   function draw(s, left = 0, top = 0, zoom = 1) {
     if (lost || gl.isContextLost()) return;
@@ -445,8 +448,18 @@ function createSwarm(canvas) {
     lost = true;
   });
   canvas.addEventListener('webglcontextrestored', () => {
-    initialize();
-    lost = false;
+    try {
+      initialize();
+      lost = false;
+    } catch (error) {
+      lost = true;
+      console.warn('Using the Canvas workers.', error);
+    }
   });
-  return { draw };
+  return {
+    draw,
+    get ready() {
+      return !lost && !gl.isContextLost();
+    },
+  };
 }

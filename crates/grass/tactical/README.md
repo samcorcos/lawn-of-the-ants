@@ -2,7 +2,7 @@
 
 The [planter scene](https://github.com/samcorcos/lawn-of-the-ants/blob/c8ca138/assets/references/planters/planters-tactical-rts.jpg) is the visual target for **playing**. Test the angle, colony silhouettes, contact shadows, leg movement and amber returns while issuing orders. The reference contributes no pixels or measurements to the build.
 
-From the repository root, run `python3 crates/grass/build.py --tactical` and open `crates/grass/target/tactical.html`. No server or online account is required. Start First light and press **1** to contest the clover. **R** frames the ordered trail from nest to food. **V** hides or restores the markings. **Z** follows the scout or returns to the whole meadow. Try switching food while paused. The sidebar still controls crews and brood. The standard build and the separate five-mission campaign keep their existing renderer.
+From the repository root, run `python3 crates/grass/build.py --tactical` and open `crates/grass/target/tactical.html`. No server or online account is required. Start First light and press **1** to contest the clover. **R** frames the ordered trail from nest to food. **V** hides or restores the markings. **Z** follows the scout or returns to the whole meadow. Try switching food while paused. The sidebar still controls crews and brood. The standard build keeps its existing renderer. In the [five-mission campaign](https://github.com/samcorcos/lawn-of-the-ants/pull/26), use the campaign builder's `--tactical` flag to bring this view into the first three missions. A resumed race restores its trail camera and markings.
 
 ## What runs live
 
@@ -23,7 +23,7 @@ Inspect the four JPEGs in `target/` together at both zoom levels before replacin
 
 Install Playwright and Chromium for the test runner. From `crates/grass`, run `node tactical/measure.cjs target/tactical.html --perf`. On Apple Silicon, set `CHROMIUM_PATH` to a local Chrome binary and add `--metal`. Check the renderer name in the JSON report. Camera and display parity use a controlled clock. Performance uses a separate browser session, three seconds of warm-up and twelve seconds of real time with eight camera switches.
 
-Run `node tactical/camera.cjs` to check paused switches to each of the four routes with touch and mouse. Use `node tactical/depletion.cjs` to see the fly, caterpillar and plum run out and return in Nightfall. The test reads an isolated copy of each area to keep pixel readback from switching the live drawing backend.
+Run `node tactical/restore_error.cjs` to check Canvas fallback after shader and buffer failures and a subsequent return to 3D. Run `node tactical/camera.cjs` to check paused switches to each of the four routes with touch and mouse. Use `node tactical/depletion.cjs` to see the fly, caterpillar and plum run out and return in Nightfall. The test reads an isolated copy of each area to keep pixel readback from switching the live drawing backend.
 
 Six scripted runs compare 720 observation values at 77 checkpoints. The first mission ends at 37.9 seconds with 28 sugar, 4 protein and one brood. Measurements below are milliseconds between browser animation callbacks on Chrome 159 with Apple M3 Max via ANGLE Metal, device scale 1.
 

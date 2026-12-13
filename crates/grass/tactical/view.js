@@ -28,9 +28,9 @@ function tacticalView(board, redraw) {
     redraw();
   });
   glLayer.addEventListener('webglcontextrestored', () => {
-    // The renderer restores its own buffers before this listener runs.
-    swarm = workerRenderer;
-    if (swarm) glLayer.style.visibility = 'visible';
+    // A restored context can still fail to rebuild shaders or buffers.
+    swarm = workerRenderer?.ready ? workerRenderer : null;
+    glLayer.style.visibility = swarm ? 'visible' : 'hidden';
     redraw();
   });
   window.tacticalMode = () => (swarm ? 'webgl2' : 'canvas');
@@ -107,5 +107,12 @@ function tacticalView(board, redraw) {
     if (marked) drawLabels(g, s, s[0], zoom, selected);
     g.restore();
   }
-  return { draw, hit: (x, y, z) => (marked ? labelHit(x, y, z) : -1) };
+  return {
+    draw,
+    hit: (x, y, z) => (marked ? labelHit(x, y, z) : -1),
+    get marked() {
+      return marked;
+    },
+    setMarks,
+  };
 }

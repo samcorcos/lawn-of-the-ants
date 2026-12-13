@@ -59,7 +59,7 @@ rustc --edition=2024 -O balance.rs -o target/grass-balance
 
 For the trace, the arguments after the policy name are mission, bonus, zero-based seed and seat. The UI shows seed 14 as Meadow 15. Seeds 0–21 combine 11 event timings with two pickup priorities on a single map. Further sequential seeds repeat those cases. Compare the same policy from both seats. The [balance observations](findings.md) describe controlled trials and remaining difficulty concerns. The native sweep can deliberately spend beyond the brood goal to test the risk that the browser guard prevents. Human competitiveness remains unproven.
 
-With Playwright and Chromium installed, run `node campaign.cjs` for all three grass missions and two fallback comparisons using a controlled clock. Run `CHECK_END=1 node test.cjs` for pointer, keyboard, loss, retry and layout checks. Screenshots stay under `target/qa/`.
+With Playwright and Chromium installed, run `node campaign.cjs` for all three grass missions and two fallback comparisons using a controlled clock. Run `node advice.cjs` to verify scouting, crew and refill prompts through all three races. Run `CHECK_END=1 node test.cjs` for pointer, keyboard, loss, retry and layout checks. Screenshots stay under `target/qa/`.
 
 ## Optional campaign host
 
