@@ -57,3 +57,7 @@ target/runner replay 0 560 parked 0 1 fixed 500-012-early
 [Concentrating five workers on a flank](signals.md) scored 93.75% against these two opponents on the same tuning maps. Hiding every rival report also scored 93.75%. At the first differing contact, a plan chosen separately for each opponent never beat the best common continuation in the tested menu. This comparison uses hindsight within each pair.
 
 On map 23 two apparently opposite choices each beat a different opponent. A single direct order beat both. Keep the shelters out of the campaign. Next test opponents that open on different fronts and check when the player can first tell them apart. Leave the fresh maps sealed.
+
+## Can a scout read an opposing rush?
+
+[Ten fixed rivals](rivals/RESULTS.md) make the timing problem visible. On one close map a count of five versus six workers changes the winning deployment. Across the 16 settings where each rival had a winning reply but no blind plan could avoid a loss against one, the identifying cue never came in time with other observations held equal. This is a limitation of these tested plans. Keep the holdout closed.
