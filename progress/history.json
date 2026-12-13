@@ -410,5 +410,61 @@
     "title": "Update the campaign checklist and next player tests.",
     "pr": 24,
     "files": 1
+  },
+  {
+    "sha": "b6ce1f8016b76fae66dc9ba38835a352f0d56172",
+    "time": 1797190675,
+    "title": "Both tactical workers gain shaped leg joints.",
+    "pr": 18,
+    "files": 2,
+    "graphics": "Grass · Tapered legs help up close. The 1368 × 912 field reached 17.7 ms p95 in Chrome on M3 Max. Full 1080p is open."
+  },
+  {
+    "sha": "1dafe2527e0af2a535de39a0fdf65721e863b62e",
+    "time": 1797191406,
+    "title": "Vary both entrances. A central sighting still gives away the rival’s flank.",
+    "pr": 20,
+    "files": 15,
+    "games": 2560
+  },
+  {
+    "sha": "7e702f5068c97e244502269737133a19b8dafd10",
+    "time": 1797191447,
+    "title": "Retry a numbered yard without touching mission progress.",
+    "pr": 26,
+    "files": 4
+  },
+  {
+    "sha": "2f65e284243cf515b3ccda63846a723c5dc01219",
+    "time": 1797192011,
+    "title": "Revise both worker rigs and test the feet through a weight shift.",
+    "pr": 30,
+    "files": 9,
+    "add": [
+      "worker4"
+    ],
+    "art": "Blender · Both workers passed 48 flat-ground frames. The leg sockets still look like beads. Uneven ground and loaded turns are untested."
+  },
+  {
+    "sha": "81d3f307f27ba9782a77d3206e64e665dc71fec7",
+    "time": 1797192186,
+    "title": "Queue a search. The rival can now check the edge before the middle.",
+    "pr": 20,
+    "files": 14,
+    "games": 26240
+  },
+  {
+    "sha": "02e0894d7375e4c62be9c34ea49f35138d2407c9",
+    "time": 1797192258,
+    "title": "Keep a paused scout route when inspecting the live colony map.",
+    "pr": 26,
+    "files": 2
+  },
+  {
+    "sha": "425450a699182e024685f5331fafd541e5855408",
+    "time": 1797192314,
+    "title": "Track the scouting evidence and the failed food queue proposal.",
+    "pr": 24,
+    "files": 1
   }
 ]
