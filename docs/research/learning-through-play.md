@@ -6,7 +6,7 @@ Prioritize the [first real-time encounter](player-agency.md). The following are 
 
 ## First minute · a delivery worth more than a fight
 
-This is a proposed encounter for [design review](https://github.com/samcorcos/lawn-of-the-ants/issues/68). Follow a worker carrying the last protein needed for brood. Four red workers turn at the fork. At that instant the player can see the load, the red turn and the thin home trail. The longer route keeps the carrier out of the contest but risks missing the next delivery. Diverting help gives red a chance to take the clover. Keep the rival free to change course.
+In the proposed [first contact experiment](https://github.com/samcorcos/lawn-of-the-ants/issues/71), a single red ant crosses a trail. Follow it to see where the others are. In one version the scout discovers a group approaching a worker carrying the last protein needed for brood. In another the rival workers keep gathering elsewhere. Pulling help off clover can cost the next delivery. Watch how many workers can actually arrive in time.
 
 1. Let the player read the scene before offering advice. The camera follows the ant. Highlight a selected worker and its destination without hiding the load. Never show a red order beyond local sight.
 2. Let the player choose. Start with the simplest order that can change the outcome. [The fork study](https://github.com/samcorcos/lawn-of-the-ants/blob/19bea69/prototypes/fork/results.md) tried staffing, a waypoint and an escort for outbound workers. It failed because a fixed split kept winning. Do not require an escort on the return trip. Test whether intervention adds anything to a detour or delegated response.

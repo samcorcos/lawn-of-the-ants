@@ -4,7 +4,7 @@ These are design proposals. First earn the player's attention in a real-time con
 
 ## First playable target
 
-A carrier rounds a pebble. Rival workers are crossing its return path. Take the long way home and risk arriving too late to feed the brood. Or pull helpers off the next pickup to hold the crossing and watch the rival take the unattended food. Both colonies can change course. This encounter should work without a scheduled hazard.
+One red ant crosses your food trail. An entrance lies somewhere beyond the bend. Lead the scout forward to check for a larger force, pull nearby workers off a productive trail or wait and risk meeting the rival alone. Fall back to your group and see whether the loaded workers make it home. Both colonies can change course. The [first contact experiment](https://github.com/samcorcos/lawn-of-the-ants/issues/71) should work without a scheduled hazard.
 
 Frame the scene like macro photography. Give the 3D worker weight through planted feet, moving antennae, contact shadows and a load that clears the ground. Keep the crossing in focus as the distant lawn softens. Select with a click or cycle by keyboard. A restrained glow and distinct outline identify the worker against soil and leaves. Right-click or confirm a destination, steer directly, cancel, follow or pull back. Show the accepted path immediately. Explain a blocked order at the obstruction.
 

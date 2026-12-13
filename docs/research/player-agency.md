@@ -23,6 +23,18 @@ I sampled [GamerZakhXL’s SimAnt playthrough](https://www.youtube.com/watch?v=M
 | [1:12:07](https://www.youtube.com/watch?v=MQTze0CF6kg&t=4327s), [1:14:20](https://www.youtube.com/watch?v=MQTze0CF6kg&t=4460s) and [1:22:13–1:22:35](https://www.youtube.com/watch?v=MQTze0CF6kg&t=4933s) | Digging costs the individual energy. Followers frustrate the player. Later a jam inspires an improvised exit to the surface. Whether it helped is unclear. | A player who can alter a path can invent a solution. Make it obvious who uses it, who is still stuck and why. Repeating an ignored order adds friction. |
 | [1:25:35–1:27:35](https://www.youtube.com/watch?v=MQTze0CF6kg&t=5135s) | The player spends time hunting down remnants after the balance has swung. | End the mission at a meaningful ecological achievement. Leave optional cleanup to the colony. |
 
+## What the first sighting should make you wonder
+
+In a closer sampling of [1:05:18–1:06:13](https://www.youtube.com/watch?v=MQTze0CF6kg&t=3918s), the comparison panel shows 43 black ants to 21 red. At [1:05:48](https://www.youtube.com/watch?v=MQTze0CF6kg&t=3948s) a line of reds approaches the yellow ant. Five seconds later it is back among black ants by a large rock. At [1:06:03](https://www.youtube.com/watch?v=MQTze0CF6kg&t=3963s) a black column advances with the yellow ant near the front. The groups meet near a leaf. The player can be ahead overall and isolated *here*. The footage does not establish an AI targeting rule.
+
+For our opening, hide the totals. A player spots a lone red. Where is its entrance? How many are coming? Can I afford to leave the trail while I find out? Can my other ants reach me before theirs do? This is a design target from the player, who has yet to try this skirmish.
+
+The [standalone race](https://github.com/samcorcos/lawn-of-the-ants/blob/1e9cb5f/prototypes/yard/skirmish.md) provides a baseline. In a controlled Yard 8 run, steering east first showed one red around 6.7 seconds. Contact broke around 10.2. Six were visible by 12.3. At 12.7 the entrance came into sight with only two ants nearby, one headed out. The player can locate a recent sighting. The rival home is always in the same place. Rivals cannot displace the player. Nobody had to choose a defense in that test.
+
+The [first contact experiment](https://github.com/samcorcos/lawn-of-the-ants/issues/71) starts far enough upstream for the scout to learn something and then issue an order. Keep the first red identical. In one case the scout discovers a group coming through. In another the workers stay elsewhere. Pull real workers off a food run, wait for them, fall back to meet them or keep gathering. Record which workers arrived in time, which load got home, the opportunity lost elsewhere and whether the player recovered. Compare against waiting, a fixed split and automatic local defense. If the best plan ignores what the scout learns, reject the setup.
+
+A [straight-line timing check](https://github.com/samcorcos/lawn-of-the-ants/issues/71#issuecomment-7678240540) found enough warning to call a group after scouting ahead, too little if waiting. This assumes a clear path and only one pair of eyes. The first red could intercept the scout before the second sighting. Other friendly ants might see the group first. Check both failure modes on the playable map before drawing any conclusions.
+
 ## Where our opening falls short
 
 The latest human playtest felt effectively decided by two clicks. Our tests had rewarded reaching the finish by several routes. They missed whether anyone had a reason to **revise** a route after choosing it.
@@ -31,9 +43,9 @@ The latest human playtest felt effectively decided by two clicks. Our tests had 
 - In [560 matched starts](https://github.com/samcorcos/lawn-of-the-ants/blob/b71911a/crates/grass/second_wave.md), varying one late scout destination yielded zero pairs that required opposite winning replies. Only two pairs with distinct cues and a chance to respond were winnable on both sides of the comparison. The test offered too little leverage too late. It tells us little about earlier interventions.
 - The [live map](https://github.com/samcorcos/lawn-of-the-ants/blob/95a02f6/campaign/README.md) makes existing orders and workers easier to inspect. Following a worker moves the camera. The scout still collects automatically and each race resets the world. Keep these races as controls.
 
-## Next experiment · the fork at the broken pot
+## Rejected experiment · the fork at the broken pot
 
-**Design proposal awaiting independent review.** Start with one persistent patch, a working home trail and a scout the player can steer. Let players discover the far side of a broken pot. The short passage reaches fallen fruit first. A longer route passes a second source. Show only local sightings. Give both colonies the same limits.
+**Historical proposal.** A [fixed two-order split won every waypoint case](https://github.com/samcorcos/lawn-of-the-ants/blob/19bea69/prototypes/fork/results.md). The original hypothesis follows for comparison. Start with one persistent patch, a working home trail and a scout the player can steer. Let players discover the far side of a broken pot. The short passage reaches fallen fruit first. A longer route passes a second source. Show only local sightings. Give both colonies the same limits.
 
 1. Call a few nearby available workers. They have to catch up. Show which loads home is giving up. Keep walking, turn back, or release them early. Never conjure a crew or teleport a carrier.
 2. At the fork, watch what red does. If its workers crowd the short passage, guide yours around the rim to reach the other source. If red splits, take the shortcut before the fruit is stripped. Red can also spot the detour and pivot. These predictions need to survive testing.
