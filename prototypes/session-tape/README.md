@@ -7,6 +7,7 @@ Standalone Rust codec and deterministic two-seat recording fixtures for Issue #4
 - `codec.rs`: Two-stage wire container parser (`ParsedTape::parse`) and authoritative `yard-session-v1` validator/codec (`Tape`, `Order`, `StepOutcome`), plus atomic replay helpers (`decode_and_apply`, `decode_and_replay_checked`).
 - `fixtures.rs`: Host-admissible `seed = 7` two-seat recordings (`two_seat_yard_skirmish`, `all_quiet_match`, `zero_tick_match`, `max_duration_match`, `golden_two_seat_tape`, `golden_two_seat_bytes`) and a separate `invalid` module for quarantined invalid wire fixtures.
 - `lib.rs`: Module root and unit tests covering wire compatibility, structural vs. authoritative separation, 7,200 vs. 7,201 tick bounds, transactional early-terminal/consumer-rejection handling, and atomic rejection.
+- `yard_roundtrip.rs`: Integration test module (for Issue #73) that appends cleanly to an unmodified `prototypes/yard/session.rs` from a supplied local Yard source tree (`eebf9f8`) via `--extern session_tape` without copying the engine. Verifies two-seat `rival::decide` matches (`seed = 7`, `seed = 43`) with idle frames, `action = 33`, authority rejections (`WrongSession`, `Malformed`, `TooEarly`, `Late`, `UnknownSite`, `Duplicate`, `Occupied`, `Closed`), mid-match `reconnect` views/pending orders, a future order canceled across real match termination (`Receipt::Canceled`), binary `LOTATAPE` round-trip matching filtered views and canonical orders at every tick, and atomic rejection of post-terminal frames (`PostTerminalFrames`), `UnknownSite` consumer rejections (`ConsumerRejected`), and invalid wire tapes.
 
 ## Structural Parsing vs. Authoritative Validation
 
@@ -51,9 +52,29 @@ Checked before allocating `Vec<Frame>`:
 
 ## Run Tests
 
+Standalone codec tests (no Yard checkout required):
+
 ```sh
 rustfmt --edition 2024 --check prototypes/session-tape/*.rs
 rustc --edition=2024 --crate-type lib -D warnings prototypes/session-tape/lib.rs -o /tmp/libsession_tape.rlib
 rustc --edition=2024 --test -D warnings prototypes/session-tape/lib.rs -o /tmp/session-tape-test && /tmp/session-tape-test
 rm -f /tmp/libsession_tape.rlib /tmp/session-tape-test
 ```
+
+Real two-seat Yard session round-trip integration test (Issue #73; pinned against `master` `bc78ab3` and `#20` `eebf9f8` at a supplied local `YARD_DIR` checkout, e.g. a detached worktree at `eebf9f8`):
+
+```sh
+REPO_DIR="$(pwd)"
+YARD_DIR="/path/to/yard-at-eebf9f8"
+rustc --edition=2024 -O --crate-type rlib --crate-name session_tape -D warnings \
+  "$REPO_DIR/prototypes/session-tape/lib.rs" -o /tmp/libsession_tape.rlib
+(
+  cd "$YARD_DIR/prototypes/yard" && \
+  cat session.rs "$REPO_DIR/prototypes/session-tape/yard_roundtrip.rs" | \
+  rustc --edition=2024 -O --test - --extern session_tape=/tmp/libsession_tape.rlib -o /tmp/yard-roundtrip-test
+)
+/tmp/yard-roundtrip-test --test-threads=1
+rm -f /tmp/libsession_tape.rlib /tmp/yard-roundtrip-test
+```
+
+This tests the local `yard-session-v1` authority against `session_tape` in memory only (no sockets, listeners, external dependencies, or live multiplayer claims; planter commands are deferred).
