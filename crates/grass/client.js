@@ -13,6 +13,11 @@
     'Both colonies must feed three broods and survive to dusk. Hold enough protein to deny the reds their reserve. A big workforce is hungry. What will you keep in reserve?',
   ];
   const sites = [40, 56, 72, 88];
+  const steering = new Set();
+  const parties = new GrassParties(sources, (message) => {
+    flash(message);
+    dirty = true;
+  });
   const fmt = (n) => Math.floor(Math.ceil(n) / 60) + ':' + String(Math.ceil(n) % 60).padStart(2, '0');
   const txt = (id, value) => {
     if ($(id).textContent !== String(value)) $(id).textContent = value;
@@ -68,6 +73,7 @@
     txt('log', fmt(Math.floor(s[0])) + '  ·  ' + message);
   }
   function show(title, tag, body, buttons) {
+    steering.clear();
     txt('chapter', tag);
     txt('title', title);
     $('copy').innerHTML = body;
@@ -89,6 +95,7 @@
     dirty = true;
   }
   function load(l, b, n) {
+    steering.clear();
     level = l;
     bonus = b;
     seed = n;
@@ -101,6 +108,7 @@
     order = null;
     waiting = true;
     queued = [];
+    parties.reset();
     resetTransfer();
     acc = 0;
     history = [];
@@ -203,7 +211,8 @@
     show(
       'Field guide',
       'Grassland   /   How to play',
-      '<p><b>Scout.</b> Click anywhere. Click food or press 1–4 to lead a trail. If your scout is carrying food, the next order waits until it gets home.</p>' +
+      '<p><b>Read the trails.</b> Red ↗ counts ants approaching or waiting at food. Returning carriers are excluded. Select a working trail with Q or click a worker. Choose a trail you have opened with 1–4 or click food to move the whole party. X recalls it. Esc cancels remaining orders. Workers finish their trips first.</p>' +
+      '<p><b>Scout.</b> Hold WASD to walk past food. Click anywhere to move, or choose food with a click or 1–4 to lead a trail. If your scout is carrying food, the next order waits until it gets home.</p>' +
         '<p><b>Recruit.</b> Your first delivery calls up to two followers. Use + and − to set the size of each party. If no worker is free, + transfers one from the largest other party. Trips already underway finish first.</p>' +
         '<p><b>Set a fallback.</b> After a discovery, pick a trail under “When food runs out”. One worker per second switches from a depleted insect or plum while that trail has food. Leave workers in place to claim a refill sooner.</p>' +
         '<p><b>Race.</b> Both nests pick from the same stock, one group at a time. Gold feeds adults. Pink feeds brood. Clover refills gradually. Fruit can dry out. Watch for new protein.</p>' +
@@ -357,12 +366,16 @@
   }
   let order = null,
     waiting = true;
-  function scout(i, x, y) {
-    if (!running) return false;
+  function awaken() {
     if (waiting) {
       last = performance.now();
       waiting = false;
     }
+  }
+  function scout(i, x, y) {
+    if (!running) return false;
+    steering.clear();
+    awaken();
     selected = i;
     dirty = true; // A paused route can change without moving or zooming.
     if (tactical && routeView()) view = i < 0 ? 1 : routeScale();
@@ -375,6 +388,12 @@
     update();
     return true;
   }
+  function chooseFood(i) {
+    if (parties.order(s, i)) return;
+    scout(i);
+  }
+  $('pickParty').onclick = () => parties.pick(s);
+  $('recallParty').onclick = () => parties.order(s, -1);
   for (const [i, name] of sources.entries()) {
     const row = document.createElement('div');
     row.className = 'row';
@@ -387,7 +406,9 @@
       (i + 1) +
       '</kbd>' +
       name +
-      '</button><span id="load' +
+      '</button><span class="arriving" id="incoming' +
+      i +
+      '"></span><span id="load' +
       i +
       '" class="yield ' +
       (i < 2 ? 'gold' : 'pink') +
@@ -403,12 +424,13 @@
       name +
       '">+</button>';
     $('assign').append(row);
-    $('lead' + i).onclick = () => scout(i);
+    $('lead' + i).onclick = () => chooseFood(i);
     $('minus' + i).onclick = () => enqueue(5 + i);
     $('plus' + i).onclick = () => enqueue(1 + i);
   }
   function enqueue(action) {
     if (!running || queued.length >= 32 || (action === 9 && queued.includes(9))) return false;
+    if (action <= 8) parties.cancel();
     queued.push(action);
     soundscape.cue('mark');
     update();
@@ -462,9 +484,10 @@
     const short = needed - s[4] - carried;
     const proteinLeft = s[74] + s[90];
     const out = short > proteinLeft && s[82] === 0;
+    const incoming = grassTraffic(s);
     const contested = sites
-      .filter((r) => s[r + 6] && s[r + 366])
-      .sort((a, b) => s[b + 366] - s[a + 366])[0];
+      .filter((r, i) => s[r + 2] && s[r + 6] && incoming[i])
+      .sort((a, b) => incoming[sites.indexOf(b)] - incoming[sites.indexOf(a)])[0];
     txt(
       'contest',
       out
@@ -482,11 +505,21 @@
               ? 'Need ' + short + ' more protein including brood'
               : 'Protein secured · Keep bringing sugar',
     );
+    const choosing = parties.source >= 0;
+    $('pickParty').setAttribute('aria-pressed', String(choosing));
+    $('pickParty').disabled = !sites.some((r) => s[r + 5]);
+    $('recallParty').disabled = !choosing;
     for (const [i, r] of sites.entries()) {
       const open = s[r + 4],
         count = s[r + 5];
       $('fallback').options[i + 1].disabled = !open;
       txt('party' + i, open ? count : '·');
+      txt('incoming' + i, incoming[i] ? '↗' + incoming[i] : '');
+      const note = incoming[i] + ' red heading to ' + sources[i];
+      $('incoming' + i).title = note;
+      $('lead' + i).parentElement.classList.toggle('picked', parties.source === i);
+      $('lead' + i).setAttribute('aria-label', (choosing ? 'Transfer to ' : 'Scout ') + sources[i] +
+        ' · ' + note + ' · ' + count + ' assigned');
       txt('load' + i, s[r + 2] ? '+' + Math.min(s[r + 2], s[r + 7]) : '—');
       $('minus' + i).disabled = !count;
       $('plus' + i).disabled = !open || count >= s[9] - 1 - (s[12] ? 1 : 0);
@@ -496,13 +529,17 @@
     const discovered = sites.filter((r) => s[r + 4]);
     txt(
       'orderHelp',
-      $('fallback').value !== '-1'
-        ? 'Empty fruit and insect parties move here one per second. Reassign after refills.'
-        : !discovered.length
-          ? 'Click food to scout. Return with a load to recruit followers.'
-          : !s[24]
-            ? 'All assigned. Use + to transfer a worker from the largest other party.'
-            : 'Use + to send workers. Returning ants finish their trip before switching.',
+      choosing
+        ? sources[parties.source] + ' selected · 1–4 or click an open trail · Esc to cancel'
+        : parties.batch
+          ? parties.describe() + ' · One worker per ½ second · Esc to stop'
+          : $('fallback').value !== '-1'
+            ? 'Empty fruit and insect parties move here one per second. Reassign after refills.'
+            : !discovered.length
+              ? 'Red ↗ counts ants heading to food. Your first delivery recruits followers.'
+              : !s[24]
+                ? 'All assigned. Use + to transfer a worker from the largest other party.'
+                : 'Red ↗ counts ants heading to food. Use + to send a worker or Q to move a party.',
     );
     txt('adults', s[9] + ' adults · ' + s[369] + ' rivals');
     const done = s[7] >= s[8],
@@ -574,11 +611,11 @@
         }
       }
     }
-    if (waiting) hint = 'Click food to start both colonies · 1–4';
+    if (waiting) hint = 'WASD to move · Click food or press 1–4 to gather';
     if (paused)
       hint =
         'Paused · ' +
-        (queued.length || order ? 'Orders queued' : 'Plan your next move') +
+        (queued.length || order || parties.batch ? 'Orders queued' : 'Plan your next move') +
         ' · Space to resume';
     txt('toast', hint);
     $('toast').className = warn ? 'warn' : '';
@@ -614,6 +651,7 @@
       return s[24] ? from + 1 : 0;
     }
     if (queued.length) return queued.shift();
+    if (parties.batch || parties.source >= 0) return parties.next(s);
     const to = Number($('fallback').value),
       r = sites[to];
     if (to < 0 || !s[r + 4] || !s[r + 2] || s[0] < nextTransfer) return 0;
@@ -626,12 +664,15 @@
   }
   function tick() {
     const old = s;
-    const [x, y] = order && s[109] < 2 ? order : [-1, -1];
+    const dx = Number(steering.has('d')) - Number(steering.has('a'));
+    const dy = Number(steering.has('s')) - Number(steering.has('w'));
+    const [x, y] = dx || dy ? grassStride(s, dx, dy) : order && s[109] < 2 ? order : [-1, -1];
     if (x !== -1) order = null;
     const action = nextAction();
     wasm.step(x, y, action);
     if (run) run.step(x, y, action);
     s = read();
+    if (parties.source >= 0 && !s[45 + parties.source * 16]) parties.source = -1;
     for (const [i, r] of sites.entries()) {
       if (!old[r + 4] && s[r + 4]) {
         record(sources[i] + ' trail established.');
@@ -736,12 +777,15 @@
     );
     if (field.naturalWidth) g.drawImage(field, 0, 0, 1200, 800);
     markFollowed(anchor);
-    if (tactical) return tactical.draw(g, s, left, top, zoom, selected);
-    for (const draw of [drawRoutes, drawObjects, drawAnts, drawLight, drawLabels]) {
-      g.save();
-      draw(g, s, s[0], zoom, selected);
-      g.restore();
+    if (tactical) tactical.draw(g, s, left, top, zoom, selected);
+    else {
+      for (const draw of [drawRoutes, drawObjects, drawAnts, drawLight, drawLabels]) {
+        g.save();
+        draw(g, s, s[0], zoom, selected);
+        g.restore();
+      }
     }
+    parties.draw(g, s, zoom);
   }
   function frame(now) {
     const dt = clamp((now - last) / 1000, 0, 0.5);
@@ -772,9 +816,16 @@
       y = top + ((e.clientY - rect.top) * 800) / rect.height / zoom;
     let i = tactical ? tactical.hit(x, y, zoom) : labelHit(x, y, zoom);
     if (i < 0) i = sites.findIndex((r) => Math.hypot(x - s[r], y - s[r + 1]) <= 80);
+    if (i >= 0 && parties.order(s, i)) return;
+    if (i < 0) {
+      const route = parties.hit(s, x, y, zoom);
+      if (route >= 0) return parties.pick(s, route);
+      if (parties.source >= 0) parties.cancel();
+    }
     scout(i, x, y);
   };
   $('pause').onclick = () => {
+    steering.clear();
     paused = !paused;
     last = performance.now();
     soundscape.pause(paused);
@@ -820,14 +871,31 @@
     e.preventDefault();
     if (running) close();
   };
+  window.addEventListener('blur', () => steering.clear());
+  window.addEventListener('keyup', (e) => steering.delete(e.key.toLowerCase()));
   window.addEventListener('keydown', (e) => {
     if (!running || dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     const key = e.key.toLowerCase();
-    if (key === ' ' && e.target.id === 'liveMap') return;
+    if (['w', 'a', 's', 'd'].includes(key)) {
+      if (paused || e.target.tagName === 'SELECT') return;
+      steering.add(key);
+      awaken();
+      followed = 0;
+      if (routeView()) view = 1;
+      if (s[109] < 2) order = null;
+      if (!order) selected = -1;
+      dirty = true;
+      e.preventDefault();
+      return;
+    }
+    if (key === ' ' && ['liveMap', 'pickParty', 'recallParty'].includes(e.target.id)) return;
     if (tactical && key === ' ' && ['marks', 'routeView'].includes(e.target.id)) return;
     if (key === 'm' && $('liveMap') && e.target.tagName !== 'SELECT') $('liveMap').click();
     else if (tactical && key === 'r') $('routeView').click();
-    else if ('1234'.includes(key)) scout(Number(key) - 1);
+    else if (key === 'q' && e.target.tagName !== 'SELECT') $('pickParty').click();
+    else if (key === 'x' && e.target.tagName !== 'SELECT') parties.order(s, -1);
+    else if (key === 'escape' && parties.cancel()) dirty = true;
+    else if (/^[1-4]$/.test(key)) chooseFood(Number(key) - 1);
     else if (key === 'b') $('brood').click();
     else if (key === 'z') $('zoom').click();
     else if (key === 'f' && e.target.tagName !== 'SELECT') follow(0);
@@ -837,6 +905,7 @@
   });
   window.addEventListener('resize', () => (dirty = true));
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) steering.clear();
     if (document.hidden && running && !paused && !dialog.open) $('pause').click();
   });
   field.onload = () => (dirty = true);
@@ -855,6 +924,7 @@
       fallback: Number($('fallback').value),
       order: order && [...order],
       queued: [...queued],
+      parties: parties.save(),
       nextTransfer,
       transfer: transfer && { ...transfer },
       acc,
@@ -883,6 +953,7 @@
       const [x, y] = d.order;
       if (x >= 0 && x <= 1200 && y >= 0 && y <= 800) order = [x, y];
     }
+    parties.restore(s, d.parties);
     if (Array.isArray(d.queued)) {
       queued = d.queued.slice(0, 32).filter((n) => Number.isInteger(n) && n >= 1 && n <= 9);
     }
@@ -916,6 +987,7 @@
     txt('audio', muted ? 'Unmute' : 'Mute');
     txt('speed', speed + '×');
     $('map').onclick = () => {
+      steering.clear();
       saveView();
       run.exit();
     };
@@ -939,6 +1011,7 @@
       button.setAttribute('aria-keyshortcuts', 'M');
       button.onclick = () => {
         if (!running || dialog.open) return;
+        steering.clear();
         saveView();
         run.openMap();
       };

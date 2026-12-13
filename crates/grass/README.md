@@ -15,12 +15,20 @@ python3 build.py
 
 Open `target/grass.html` in a desktop browser. The file includes the Rust simulation compiled to WebAssembly, Canvas artwork, sound and controls. It runs offline. The browser stores campaign unlocks and best times locally when storage is available. Moving the file or changing browsers may start a fresh campaign. A retry restarts the mission.
 
-1. **Scout.** The clock waits for your first order. Click a food source or press **1–4**. Follow the ringed worker with **Z**. It must bring food home to open a trail. Click another destination on the return trip to send it there next.
+1. **Scout.** The clock waits for your first order. Hold **WASD** to steer past food. Click a food source or press **1–4** to collect it. If interrupting a click inside a patch’s pickup radius, the scout finishes moving to the rim. Follow the ringed worker with **Z**. It must bring food home to open a trail. Click another destination on the return trip to send it there next.
 2. **Recruit.** A new trail calls up to two followers. Use **+** and **−** to change the party size. With no spare workers, adding one takes a worker from the largest other party. Ants already traveling finish the trip. **Space** pauses for planning.
 3. **Raise brood.** Press **B** or use the nursery. Each brood costs 8 sugar, 6 protein and one nurse for 12 seconds after a worker becomes available. Two new workers join when it finishes. The nursery closes once you meet the mission’s brood goal. Every adult consumes one sugar per 20 seconds. Twelve consecutive seconds at zero sugar lose the colony.
 4. **Watch the reds.** Both sides draw from the same supply. One ant can collect every 0.7 seconds at each site. If their queue grows, decide whether a second route can pay for its longer journey.
 
 5. **Delegate.** Under **When food runs out**, pick a discovered route for workers from stripped fruit and insects. They stay there when the old patch refills. See [why this can cost you a race](foraging.md).
+
+## Read and move a party
+
+The red arrow counts ants approaching or waiting for that food, including the red scout. The field labels include returning workers and exclude the scout. Press **Q** to cycle staffed trails or click a working ant between patches. Gold rings mark the selected party. Choose another established trail by name, number or click. **X** recalls the selected crew and **Esc** cancels any remaining changes. The campaign restores unfinished changes on reload.
+
+Transfers use ordinary assignment controls, one worker per half second. If a nurse or a new discovery takes the vacancy, the transfer stops. Click **+** or **−** to take over. A loaded worker still delivers to its original trail. Selecting a party suspends empty-trail automation until the selection or transfer ends. Use **Space** to plan.
+
+Run `node --test steer.test.cjs parties.test.cjs` after the standard build. The [contested pickup study](counterplay.md) found a narrow reversal that a fixed script bypassed. Do not use this as evidence that responding to red is necessary.
 
 ## Win the patch
 

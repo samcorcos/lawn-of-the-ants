@@ -30,6 +30,8 @@ if args.tactical:
     html = html.replace("/*objects*/", script)
 else:
     html = html.replace("GRASS_BYTES", encode(root/"habitat.png"))
+controls = "\n;\n".join((root / name).read_text() for name in ["steer.js", "parties.js"])
+html = html.replace("/*client*/", controls + "\n;\n/*client*/")
 for module in ["objects", "light", "trails", "ants", "sound", "client"]:
     html = html.replace(f"/*{module}*/", (root / f"{module}.js").read_text())
 out = root / "target" / ("tactical.html" if args.tactical else "grass.html")

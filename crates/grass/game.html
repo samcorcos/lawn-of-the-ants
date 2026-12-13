@@ -306,6 +306,16 @@
       color: var(--honey);
       min-height: 17px;
     }
+    #partyHead {
+      margin-bottom: 4px;
+      gap: 4px;
+    }
+    #partyHead button {font-size: 12px; padding: 5px 7px; border-radius: 6px}
+    #partyHead #recallParty {margin-right: auto}
+    #pickParty[aria-pressed="true"] {background: var(--honey); color: #14281e}
+    .row.picked {box-shadow: inset 3px 0 var(--honey); background: #ffcf7410}
+    .row.picked .name {padding-left: 6px}
+    .arriving {color: var(--red); font-size: 12px; font-weight: 700}
     #orderHelp {
       min-height: 32px;
     }
@@ -625,7 +635,7 @@
           id="board"
           width="1200"
           height="800"
-          aria-label="Two colonies share a patch of grass. Click food to move your scout."
+          aria-label="WASD moves your scout. Click food to gather or a worker to select its trail."
         ></canvas>
         <div class="overlay">
           <small id="stage">Meadow · 01</small>
@@ -653,7 +663,11 @@
           <div class="note" id="contest"></div>
         </section>
         <section>
-          <div class="between"><small>Foraging parties</small><span id="free" class="mint"></span></div>
+          <div class="between" id="partyHead">
+            <button id="pickParty" aria-keyshortcuts="Q" aria-pressed="false">Select trail (Q)</button>
+            <button id="recallParty" aria-keyshortcuts="X" disabled>Recall (X)</button>
+            <span id="free" class="mint"></span>
+          </div>
           <div id="assign"></div>
           <label class="between note" id="orders"
             >When food runs out
@@ -678,7 +692,7 @@
     </div>
     <footer>
       <span id="log">Select a food source to lead your first trail.</span
-      ><span class="hint">1–4 Scout · B Brood · Z Zoom · Space Pause</span>
+      ><span class="hint">WASD Move · 1–4 Food · B Brood · Z Zoom · Space Pause</span>
     </footer>
   </main>
   <dialog id="dialog" aria-labelledby="title">
