@@ -273,5 +273,29 @@
     "title": "Next tests cover rival decisions, human play and worker anatomy.",
     "pr": 24,
     "files": 1
+  },
+  {
+    "sha": "44fba3bc18ee50232fada1709a9ac20be82193a2",
+    "time": 1797180213,
+    "title": "Counting protein in transit saved a sugar route. Slower orders reversed the advantage.",
+    "pr": 20,
+    "files": 3,
+    "games": 9600
+  },
+  {
+    "sha": "8d69948c54b37356d91ad2e0aa17206927b9d81f",
+    "time": 1797180354,
+    "title": "Replay a race and change your orders. One rescue turned starvation into victory.",
+    "pr": 26,
+    "files": 15,
+    "graphics": "2D replay · Trail and nest locations match each recorded view. At 1280 × 720 the field map, turning points and controls fit together. Live 3D and frame timing remain open."
+  },
+  {
+    "sha": "1360ed885aab68f8ec4f22078fa727c378444242",
+    "time": 1797180376,
+    "title": "Next tests cover a continuous backyard and worker posture.",
+    "pr": 24,
+    "files": 1,
+    "art": "Worker · An independent check confirmed the scale bars. The preserved posture obscures leg pivots. Compare a neutral model against the live poses."
   }
 ]
