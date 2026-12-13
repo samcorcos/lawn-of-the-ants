@@ -70,7 +70,7 @@ def illuminate(scene, neutral):
     card('eye catch', (3.1,-2.53,1.71), 28, (.73,.68), (1.,.97,.91), (1,0,.7))
 
 
-def setup(study=False, pose=0.):
+def setup(study=False, pose=0., *, red=False, carry=True):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.name = 'Worker · inspection' if study else 'Worker · late sun'
@@ -104,8 +104,13 @@ def setup(study=False, pose=0.):
     root = add(scene,'Worker • 4 mm')
     root.empty_display_size = .28
     mats = cuticle.make()
-    body.build(root,mats)
-    head.build(root,mats)
+    if red:
+        import rubra
+        cuticle.rubra(mats)
+        rubra.build(root, mats)
+    else:
+        body.build(root, mats)
+    head.build(root, mats, red=red, carry=carry)
     limbs = legs.build(root,mats,phase=pose)
     illuminate(scene, study)
     lens = bpy.data.cameras.new('Measured ortho' if study else 'Macro prime')

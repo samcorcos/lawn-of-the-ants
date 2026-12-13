@@ -1,8 +1,36 @@
-# Worker on a flowerpot rim
+# Starter workers on a flowerpot rim
+
+[Model and animation register](production.md) · [Black worker measurements](../references/worker/README.md)
+
+For a matched shot use Blender 5.3 from this directory. The scenes are independent offline studies. Use `preview` for a cheap still. Only use `portrait` or `motion` when a new capture is needed. Local Apple GPU rendering accepts `--metal` after the job. The motion job resumes existing frames, so move old ones aside before testing a change.
+
+```sh
+for s in niger rubra; do
+  blender -b --factory-startup --disable-autoexec -t 6 --python-exit-code 2 -P pair.py -- "$s" preview
+done
+```
+
+For a saved motion study, substitute `motion` for `preview` above. Open the resulting scene without auto-execution, or check both scenes and encode a paired review with these commands.
+
+```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 2 -P test_gait.py
+blender -b --factory-startup --disable-autoexec --python-exit-code 2 -P test_gait.py -- --rubra
+for s in niger rubra; do
+  blender -b --factory-startup --disable-autoexec "target/pair/$s/$s.blend" --python-exit-code 2 -P check_motion.py
+done
+ffmpeg -framerate 24 -start_number 1 -i target/pair/niger/frames/niger_%04d.png \
+  -framerate 24 -start_number 1 -i target/pair/rubra/frames/rubra_%04d.png \
+  -filter_complex '[0:v][1:v]hstack=inputs=2,format=yuv420p[v]' -map '[v]' \
+  -c:v libx264 -crf 15 -movflags +faststart target/pair/workers.mp4
+```
+
+Each worker walks, stops, probes and resumes in 48 frames. Both share one stride length and a tracking camera, with estimated head and antenna motion. Compare them unloaded. The player must restart the shot to watch it again.
+
+## Original black worker study
 
 This is an offline Blender study for the close camera in *Lawn of the Ants*. The editable model, lights and environment are built entirely from local Python code. The images and motion study show the intended look. Real-time rendering and game integration still need separate performance and readability tests.
 
-## Reproduce
+### Reproduce
 
 Use Blender 5.3 with Cycles and OpenImageDenoise. Run from this directory with Blender on the path. Each command starts with an empty scene and uses up to eight render threads. Keep the generated files under `target/` out of version control.
 
@@ -30,9 +58,9 @@ ffmpeg -framerate 24 -start_number 1 -i target/studio/frames/rim_%04d.png \
   -pix_fmt yuv420p -movflags +faststart target/studio/walk.mp4
 ```
 
-## Art and motion checks
+### Art and motion checks
 
-One scene unit represents one millimetre. The worker faces +X with Z up and rests on the clay at Z = 0. The [worker references](../assets/references/worker/) include the specimen CASENT0178774. The black garden ant's projected head, eyes, pronotum, waist and limb spans guide the model. The extended abdomen, hair placement, gait, antenna sweeps and amber solid morsel are artistic estimates. See the [flowerpot references](../assets/references/flowerpot/) for the setting. No reference images are embedded or needed to render.
+One scene unit represents one millimetre. The worker faces +X with Z up and rests on the clay at Z = 0. The [worker references](../references/worker/) include the specimen CASENT0178774. The black garden ant's projected head, eyes, pronotum, waist and limb spans guide the model. The extended abdomen, hair placement, gait, antenna sweeps and amber solid morsel are artistic estimates. See the [flowerpot references](../references/flowerpot/) for the setting. No reference images are embedded or needed to render.
 
 The two views for inspection use all feet planted. The beauty shot shows a different step. The moving shot samples the leg solver every sixteenth of a stride, stores absolute shape keys and moves the worker 0.94 mm per cycle. The camera follows 82% of that displacement. The script checks the keyed leg times and root motion before rendering. The saved scene plays without drivers or Python callbacks. Camera aperture and light intensities are tuned visually in scene units.
 

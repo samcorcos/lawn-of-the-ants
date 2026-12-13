@@ -115,25 +115,54 @@ def crown(x,y):
     return z + h * max(0,1-abs(y/w)**2.45)**(1/2.45)
 
 
-def capsule(root,m,rng):
+def _rugae(x, y_fraction):
+    """Authored relief on the red worker, inspired by specimen 10-19.
+
+    Soften the ridges as they approach the eyes, socket rims and neck.
+    Use the same height function on the hair roots and the shell.
+    """
+    def ramp(v):
+        v = min(1., max(0., v))
+        return v * v * (3. - 2. * v)
+    f = y_fraction
+    edge = ramp((.965 - abs(f)) * 8.) * ramp((x + .44) * 8.) * ramp((.412 - x) * 10.)
+    socket = ramp((math.hypot(x - .247, abs(f)*.42 - .175) - .045) * 16.)
+    # Shallow sinuous crests fan outward behind the sockets, with shorter
+    # interruptions and lateral links toward the back of the capsule.
+    u = math.asin(f)
+    wave = 49.*u + 3.7*math.sin(4.*x)*f + .73*math.sin(18.*x + 13.*f)
+    wave += .34*math.sin(39.*x - 11.*f) + .21*math.sin(68.*x + 55.*f)
+    ridge = (.5 + .5*math.cos(wave))**2
+    link = (.5 + .5*math.sin(67.*x + 4.*math.sin(12.*f) + 24.*f))**4
+    return edge * socket * (.014 * ridge + .006 * link * ramp((.11 - x)*5.) - .002)
+
+
+def capsule(root,m,rng,red=False):
     hull, hairs = Surface(), Surface()
     def signed(a):
         return math.copysign(abs(a)**(2/2.45), a)
     def section(x):
         w,h,z = profile(x)
-        return [(x,w*signed(math.cos(a*TAU/64)),z+h*signed(math.sin(a*TAU/64))) for a in range(64)]
-    stations = [a[0]+(b[0]-a[0])*n/3 for a,b in zip(PROFILE,PROFILE[1:]) for n in range(3)]
+        count = 384 if red else 64
+        for i in range(count):
+            a = i*TAU/count
+            f = signed(math.cos(a))
+            lift = _rugae(x, f) if red and i < count//2 else 0.
+            yield (x, w*f, z + h*signed(math.sin(a)) + lift)
+    steps = 10 if red else 3
+    stations = [a[0]+(b[0]-a[0])*n/steps for a,b in zip(PROFILE,PROFILE[1:]) for n in range(steps)]
     hull.loft(section(x) for x in stations+[PROFILE[-1][0]])
     hull.commit(root,'Capsule',m['shell'],(-.46,0,-.059))
     # Scattered erect hairs above an oblique, closely appressed undercoat.
-    for i in range(300):
+    for i in range(490):
         x = rng.uniform(-.441,.438)
         w, h, z = profile(x)
         y = rng.uniform(-.93,.93)*w
         if abs(y)>.34 and -.24<x<.05:
             continue
         up = rng.uniform(.042,.1) if i%9==0 else rng.uniform(.008,.018)
-        hairs.bristle((x,y,crown(x,y)),(rng.uniform(-.047,-.023),y*.066,up),rng.uniform(.0012,.0021))
+        height = crown(x,y) + (_rugae(x,y/w) if red else 0.)
+        hairs.bristle((x,y,height),(rng.uniform(-.047,-.023),y*.066,up),rng.uniform(.0014,.0027))
     hairs.commit(root,'Crown-setae',m['hair'])
     return hull
 
@@ -170,7 +199,7 @@ def eye(root,m,side,tag):
     facets.commit(root,'Ommatidia-'+tag,m['eye'])
 
 
-def antenna(root,m,side,tag,rng):
+def antenna(root,m,side,tag,rng,red=False):
     socket=Vector((.247,.175*side,crown(.247,.175)-.015))
     ball=Surface()
     ball.tube([socket+Vector((.22*t,0,t)) for t in [-.042,-.007,.012,.027,.045]],
@@ -184,7 +213,8 @@ def antenna(root,m,side,tag,rng):
     rod=Surface()
     rod.tube([pole(t) for t in (-.022,0,.026,.059,.145,.32,.60,.84,.95,.982,1.006)],
              [.018,.038,.040,.024,.026,.028,.032,.037,.040,.038,.026],18)
-    rod.commit(root,'Scape-'+tag,m['leg'],start)
+    scape = rod.commit(root,'Scape-'+tag,m['leg'],start)
+    scape['scape_side'] = side
     hairs=Surface()
     for i in range(62):
         t=rng.uniform(.13,.96)
@@ -193,7 +223,9 @@ def antenna(root,m,side,tag,rng):
         radial=(radial-axis*axis.dot(radial)).normalized()
         hairs.bristle(pole(t)+radial*(.023+.014*t),
                       axis*.024+radial*rng.uniform(.011,.041),.0016)
-    hairs.commit(root,'Scape-setae-'+tag,m['hair'],start)
+    scape_hairs = hairs.commit(root,'Scape-setae-'+tag,m['hair'],start)
+    scape_hairs.parent = scape
+    scape_hairs.location.zero()
 
     # The long basal scape bends sharply into a pedicel and ten flagellomeres.
     core, hairs = Surface(), Surface()
@@ -202,6 +234,8 @@ def antenna(root,m,side,tag,rng):
         t=i/10
         direction=Vector((1,side*(.18-.43*t+.078*side),.25-.59*t-.05*side)).normalized()
         r=.027+.011*t**1.35
+        if red and i >= 7:
+            r *= (1.11, 1.21, 1.30, 1.36)[i-7]
         where=lambda f:node + direction*(length*f)
         core.tube([where(f) for f in (-.045,.04,.15,.36,.78,.93,1.025)],
                   [r*.52,r*.72,r*.9,r,r*1.01,r*.9,r*(.16 if i==10 else .55)],14)
@@ -212,11 +246,14 @@ def antenna(root,m,side,tag,rng):
             hairs.bristle(where(rng.uniform(.2,.8))+radial*(r*.91),
                           direction*.023+radial*rng.uniform(.012,.034),.0013)
         node=where(1)
-    core.commit(root,'Funiculus-'+tag,m['leg'],elbow)
-    hairs.commit(root,'Funiculus-setae-'+tag,m['hair'],elbow)
+    for segment in (core.commit(root,'Funiculus-'+tag,m['leg'],elbow),
+                    hairs.commit(root,'Funiculus-setae-'+tag,m['hair'],elbow)):
+        segment.parent = scape
+        segment.location = position(elbow) - position(start)
+        segment['elbow'] = True
 
 
-def mouth(root,m,rng,hull):
+def mouth(root,m,rng,hull,carry=True):
     shield, hairs, lip = Surface(), Surface(), Surface()
     # A broad upper shield tapers into a short labrum, above the moving jaws.
     shield.tube([(.287,0,.207),(.345,0,.177),(.402,0,.123),(.454,0,.064),(.483,0,.025)],
@@ -259,6 +296,8 @@ def mouth(root,m,rng,hull):
             palp.tube([p-d*.08,p+d*.41,p+d*.85,p+d*1.05],[.014,.022,.018,.009],12)
             p+=d
         palp.commit(root,'Palp-'+tag,m['joint'])
+    if not carry:
+        return
     crumb=Surface()
     center=Vector((.744,0,-.120))
     def section(a):
@@ -273,10 +312,38 @@ def mouth(root,m,rng,hull):
     crumb.commit(root,'Amber',m['amber'],center)
 
 
-def build(root,m):
+def build(root,m,red=False,carry=True):
     rng=random.Random(11047)
-    hull=capsule(root,m,rng)
+    hull=capsule(root,m,rng,red)
     for side,tag in ((1,'L'),(-1,'R')):
         eye(root,m,side,tag)
-        antenna(root,m,side,tag,rng)
-    mouth(root,m,rng,hull)
+        antenna(root,m,side,tag,rng,red)
+    mouth(root,m,rng,hull,carry)
+
+
+def animate(root, frames, red=False):
+    """Two offset tactile searches. Timing is art direction, not a gait measurement."""
+    for scape in root.children:
+        side = scape.get('scape_side')
+        if side is None:
+            continue
+        segments = [child for child in scape.children if child.get('elbow')]
+        # Independent passes with different dwell times. The distal sweep
+        # lags behind a base swivel. Key only this worker's local rotations.
+        for frame in range(1, frames + 1):
+            phase = TAU*(frame-1)/frames + (.81 if red else 0.) + side*.66
+            lateral = phase*(2 if side > 0 else 3) + .53*math.sin(phase)
+            probe = 4.*phase + .6*math.sin(3.*phase + side)
+            scape.rotation_euler = (
+                -side*.09*math.sin(probe),
+                .06 + .081*math.sin(probe+.4),
+                side*.20*math.tanh(1.6*math.sin(lateral)),
+            )
+            scape.keyframe_insert(data_path='rotation_euler', frame=frame)
+            for segment in segments:
+                segment.rotation_euler = (
+                    0.,
+                    .09 + .22*math.sin(probe-.56) + .045*math.sin(7.*phase),
+                    side*(.10*math.sin(lateral-.39) - .08 + .08*math.sin(probe+.27)),
+                )
+                segment.keyframe_insert(data_path='rotation_euler', frame=frame)

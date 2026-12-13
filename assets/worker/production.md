@@ -1,0 +1,60 @@
+# Lawn of the Ants · model and animation register
+
+**Feedback requested on two worker studies. Hold further production.** The first test is whether the two living animals look convincing in the same light, first standing still and then moving. No more species, castes, paid renders or production rigs until Sam has seen both. [Reproduce the pair](README.md). Track field references separately in [the specimen catalogue](https://github.com/samcorcos/lawn-of-the-ants/pull/67).
+
+## Production queue
+
+Each ID identifies one body or developmental stage. Keep wing loss, loads and duties as states when the underlying body permits it. Add a row for every new body before making a mesh. Record specimen, evidence, source revision, action coverage, test result and approval independently. A preserved scan in the catalogue does not count as a finished model.
+
+| ID · form | Research evidence or gap | Geometry | Motion | Checks | Decision |
+|---|---|---|---|---|---|
+| LN-W · black worker | [Photo voucher CASENT0178774](../references/worker/README.md), 11-32 CASENT0745065, compare 11-33/34 | Editable study | Walk, stop, sample, resume | Level gait and 48 saved frames passed | Await feedback |
+| MR-W · red worker | 10-19 CASENT0745018, compare 10-22 | Editable study | Walk, stop, sample, resume | Level gait and 48 saved frames passed | Await feedback |
+| LN-Q · black queen | CASENT0178773, verify thorax and wing scars | — | Plan flight, shed wings, found nest | — | Hold |
+| MR-Q · red queen | 10-23, confirm morph and scale | — | Plan flight and nest entry | — | Hold |
+| LN-M · black male | CASENT0178775 and 11-35 | — | Plan takeoff | — | Hold |
+| MR-M · red male | 10-20 and 10-21 | — | Plan takeoff | — | Hold |
+| LN-E/L/P · black brood | Need egg, larva and pupa references by age and size | — | Plan worker transport and tending | — | Hold |
+| MR-E/L/P · red brood | Verify each stage and visible differences from black brood | — | Plan worker transport and tending | — | Hold |
+
+A dash means no production or validation started. For both workers, turning, reversing, navigating grit, pickup and release, contact with a rival, retreat, feeding and brood care remain open. An optional solid morsel is a pose study. Neither comparison includes a load. Match the actual simulation event and contact point before adding a clip. A player should be able to distinguish an ant probing an unknown path from one returning with food.
+
+## How to judge realism
+
+1. **Shape before shading.** Compare a grey render from above, in profile and face-on against the same measured individual. Overlay the head, eye, waist, antennal socket and leg roots. Repeat with a second specimen before fixing proportions. [Micro-CT](https://www.nature.com/articles/s41592-026-03005-0) constrains hidden shape. Use live macro footage for stance and color. These are original authored meshes, with estimated structures where evidence is missing.
+2. **Test the shell under moving light.** Use the same lens, exposure, clay and sun for both animals. Move the light across the body and compare highlight width with a live reference. Vary [roughness and reflection direction](https://docs.blender.org/manual/en/latest/render/shader_nodes/shader/principled.html) by body region. Check the hairs along the silhouette, fine ridges, flexible joints, eye facets and contact shadows. Reject an evenly varnished shell. Avoid using blur to hide the feet.
+3. **Measure movement.** [Walking observations across 12 species](https://pubmed.ncbi.nlm.nih.gov/9317406/) support alternating tripods. Match stride, cadence, turning radius and pauses to measured live footage at the right speed. [Carpenter ant sampling](https://pubmed.ncbi.nlm.nih.gov/30266788/) suggests independent antennal sweeps. The timing here is an artistic estimate for both starters. Film loaded and unloaded turns separately.
+4. **Check the actual scene.** Both workers passed 201 sampled level poses with 41 mesh checks per worker. Reopening each animation showed at least three supporting feet in every frame and six during the pause. This covers a flat plane at frame times. Verify terrain, subframes, loads, natural timing and visible jitter separately. The two-second review clip restarts at the beginning of the path.
+5. **Test the RTS view before scaling up.** After feedback, make a lightweight rig, bake the small surface detail and test reduced meshes. Compare against the close study at 1× and 2.25× with moving groups, clutter, selection rings and changing light. Ask players to identify side, action and direction without labels. Record frame times, hardware and visible worker count. No real-time performance or human visual approval yet.
+
+## Starter workers · anatomical direction
+
+**Build two adult worker bodies.** Both [*Lasius niger*](https://doi.org/10.1016/j.ejsobi.2016.08.006) and [*Myrmica rubra*](https://pmc.ncbi.nlm.nih.gov/articles/PMC7329192/) have monomorphic workers. Allow modest variation between individuals. Represent scouting, foraging, defense and nursing through behavior on the same species rig. Do not invent a giant-headed soldier, a miniature nurse or a permanent scout caste. In the black garden ant study, workers outside the nest were slightly larger on average. Size alone should never identify a job.
+
+### Black garden ant · *Lasius niger*
+
+- **Shape and finish.** Check [worker 11-32](https://biomedisa.info/antscan/specimen/1492) against the [BWARS identification notes](https://bwars.com/index.php/ant/formicidae/formicinae/lasius-niger). Give it a single waist segment. Keep dark brown in the shell even where it reads black. Put fine upright hairs on the long first antennal segments and tibiae, dense short hairs on the face just above the jaws. Inspect under raking light. Verify species IDs on garden photographs because *L. platythorax* looks similar.
+- **Motion cue.** [Filmed foragers](https://pmc.ncbi.nlm.nih.gov/articles/PMC3130237/) walked faster and straighter when route experience and trail pheromone agreed. Test one searching approach and one assured return. Derive playback from ground speed. The experiment does not supply a six-foot animation cycle.
+- **Hold for feedback.** A [winged female, a queen after wing loss and a smaller winged male](https://www.nhm.ac.uk/discover/when-why-winged-ants-swarm-nuptial-flight.html) belong in a future flight and founding sequence. Wing loss is a state change. The queen needs her [own deeper middle body](https://bwars.com/sites/default/files/diary_downloads/2561_Seifert%20Lasius%201992.pdf).
+
+### European red ant · *Myrmica rubra*
+
+- **Shape and finish.** Check [worker 10-19](https://biomedisa.info/antscan/specimen/1098). Match the [two waist segments, varied reddish brown, strongly sculpted head and middle body, glossier rear and fine hairs](https://ask.ifas.ufl.edu/publication/IN746). Leave a smooth patch between the short rear-facing spines. Curve the long first antennal segments gently at their bases. Let the first waist node slope toward the second. Compare with [BWARS](https://bwars.com/node/1404).
+- **Motion cue.** Show individual departures near an entrance and workers gathering unevenly. [A second opening delayed recruitment under specific laboratory conditions](https://pmc.ncbi.nlm.nih.gov/articles/PMC7062076/). Show this only when the simulation produces it. Avoid an innate slow walk penalty.
+- **Hold for feedback.** [Queens and males](https://bwars.com/node/1404) need separate studies. A [small parasitic queen morph documented in Finnish populations](https://pubmed.ncbi.nlm.nih.gov/25809499/) warrants a research flag only. Never present it as a minor worker.
+
+Treat all scan poses as preserved anatomy. Establish color from live reference and measure stance, speed, turn, antennal sweeps and load contact from calibrated footage before final acceptance.
+
+## Later candidates · all on hold for Sam’s approval
+
+Start only after feedback on both starter workers. These five entries are a research shortlist. They carry no production, roster or purchase commitment. Each ID below matches the [Antscan specimen index](https://www.antscan.info/species-list-scans) used by the atlas. Scan labels identify individual specimens. They cannot establish living color, gait or occupation.
+
+| Candidate | Body forms to compare | Action to study and what still needs evidence |
+| --- | --- | --- |
+| Red harvester · *Pogonomyrmex barbatus* | One worker body first. Compare [14-17](https://doi.org/10.35097/bwtcnm038mxfu4y2) and [15-48](https://doi.org/10.35097/4p19sh2wh9x2ym8e) for variation. | Carry a seed, patrol and clear the entrance. [Marked workers switched tasks](https://web.stanford.edu/~dmgordon/old2/Gordon1989DynamicsHQ.pdf), so use the same worker for several jobs. Keep this dry-habitat candidate distinct from the European red starter. |
+| Bullet ant · *Paraponera clavata* | [Worker GAGA-M-1](https://doi.org/10.35097/6gbg0jt2ksr74tfc) and [queen L-5](https://doi.org/10.35097/k9wdbph5ayakehfc). | Study a [nectar handoff on the return from a distant source](https://pubmed.ncbi.nlm.nih.gov/28313225/). Both participants are workers. Reserve for a tropical setting. |
+| Leafcutter · *Atta sexdens* | Compare worker size and head proportions. [24-27](https://doi.org/10.35097/75sscwfdze1u0ah8) and [24-28](https://doi.org/10.35097/2ccvdp0vahgh97ve) are labeled only as workers. | [Gardeners, foragers, waste removers and soldiers differ in anatomy and activity](https://pubmed.ncbi.nlm.nih.gov/42284730/). Measure head widths and obtain task footage before assigning any scan to a role. Test cutting, carrying and preparing fragments for fungus separately. |
+| Door-head ant · *Colobopsis truncata* | [Minor 11-08](https://doi.org/10.35097/vuc32hzjeusz85vp), [major 11-10](https://doi.org/10.35097/qub0ptc007rckzpd), [winged queen 11-12](https://doi.org/10.35097/5jzdnskezgsb9v3m). | Fit the major’s flattened head to a cavity. [Entrance blocking is documented](https://pmc.ncbi.nlm.nih.gov/articles/PMC12671993/). Check how the ant backs away to admit nestmates before animating the exchange. |
+| Big-headed ant · *Pheidole aberrans* | [Major 20-47](https://doi.org/10.35097/e74wwuz94grj5yrm) and [minor 20-48](https://doi.org/10.35097/bmhdx103pdt3bh2m). | [The species record identifies both worker forms](https://www.antweb.org/description.do?genus=pheidole&rank=species&species=aberrans). Compare head clearance through the same opening. Verify duties in this species before assigning a major to defense. |
+
+All five candidates remain at reference stage with no game geometry, motion, tests or approval. This list covers proposed game candidates. The wider [Antscan index](https://www.antscan.info/species-list-scans) is a discovery tool. It contains multiple records per species and cannot establish a full list of living species or their castes. Check the source, attribution and rights of each reference before reuse.

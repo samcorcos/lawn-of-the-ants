@@ -41,7 +41,7 @@ def _collisions(obj, vertices, faces, shells, siblings):
     socket = _group(obj, "Coxa")
     for name, other in shells.items():
         hits = tree.overlap(other)
-        if name == "GEO-Worker-mesosoma":
+        if name in {"GEO-Worker-mesosoma", "GEO-Rubra-mesosoma"}:
             if not hits:
                 raise AssertionError(f"{obj.name} missing its thoracic attachment")
             # Only the actual coxa faces are exempt, not the entire leg base.
@@ -76,14 +76,20 @@ def run():
     bpy.context.collection.objects.link(root)
     keys = ("shell", "joint", "hair", "leg", "band", "eye", "amber")
     materials = {k: bpy.data.materials.new(k) for k in keys}
-    body.build(root, materials)
-    head.build(root, materials)
+    red = '--rubra' in sys.argv
+    if red:
+        import rubra
+        rubra.build(root, materials)
+    else:
+        body.build(root, materials)
+    head.build(root, materials, red=red)
     bpy.context.view_layer.update()
     shells = {
-        o.name: BVHTree.FromPolygons(*_geometry(o)) for o in root.children
+        o.name: BVHTree.FromPolygons(*_geometry(o)) for o in root.children_recursive
         if o.type == 'MESH' and materials['hair'] not in list(o.data.materials)
     }
-    assert {'GEO-Worker-mesosoma', 'GEO-Worker-gaster', 'GEO-Head-Capsule'} <= shells.keys()
+    prefix = 'GEO-Rubra-' if red else 'GEO-Worker-'
+    assert {prefix+'mesosoma', prefix+'gaster', 'GEO-Head-Capsule'} <= shells.keys()
     anchors, last, tripods = {}, {}, set()
     max_drift = max_length_error = max_motion = 0.
     min_support = 6
