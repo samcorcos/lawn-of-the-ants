@@ -1,0 +1,1204 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Lawn of the Ants — Development tracker</title>
+  <style>
+    :root {
+  --ink: #151513;
+  --paper: #faf9f4;
+  --blue: #2146f3;
+  --gray: #deded6;
+  --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  max-width: 1240px;
+  margin: auto;
+  padding: 30px 44px;
+  color: var(--ink);
+  background: var(--paper);
+  font:
+    16px/1.35 Arial,
+    Helvetica,
+    sans-serif;
+}
+header,
+.line,
+.top,
+.wordmark,
+.transport,
+.summary,
+.key,
+footer,
+.key span,
+.ticket {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+header,
+footer,
+.line {
+  justify-content: space-between;
+}
+header {
+  padding-bottom: 21px;
+  border-bottom: 4px solid;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: clamp(34px, 4.6vw, 62px);
+  line-height: 1;
+  letter-spacing: -0.066em;
+}
+h2 {
+  font-size: 25px;
+  letter-spacing: -0.045em;
+}
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+a:hover,
+summary:hover {
+  color: var(--blue);
+}
+button,
+input,
+summary {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+}
+.top,
+small,
+.summary,
+.key,
+.line a,
+.line span,
+footer,
+#sync,
+.ticket,
+.label,
+.num,
+.count {
+  font: 12px/1.3 var(--mono);
+}
+.top,
+small,
+.label,
+.key,
+.line span,
+#channel,
+.ticket b {
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+}
+.top {
+  gap: 20px;
+  font-weight: bold;
+}
+.top a {
+  border: 1px solid;
+  padding: 9px 12px;
+  text-decoration: none;
+}
+.line {
+  padding: 10px 0;
+  border-bottom: 2px solid;
+}
+.timeline .line {
+  border: 0;
+  padding: 16px 0 11px;
+}
+.timeline h2 {
+  font: 700 13px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+#when {
+  margin-left: auto;
+}
+#counter {
+  color: var(--blue);
+  font-weight: bold;
+}
+button {
+  background: transparent;
+  color: inherit;
+  border: 1.5px solid;
+  font: 700 15px var(--mono);
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 0;
+}
+button:hover:enabled {
+  background: var(--gray);
+}
+button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+#play {
+  background: var(--ink);
+  color: white;
+  min-width: 99px;
+  border-color: var(--ink);
+}
+#play:hover {
+  background: var(--blue);
+}
+.transport {
+  gap: 6px;
+}
+#track {
+  position: relative;
+  flex: 1;
+  height: 36px;
+  margin: 0 10px;
+}
+#ticks {
+  position: absolute;
+  inset: 5px 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(transparent 46%, var(--ink) 46% 54%, transparent 54%);
+}
+#ticks b {
+  width: 2px;
+  height: 16px;
+  background: var(--ink);
+}
+#ticks b.hot {
+  height: 26px;
+  background: var(--blue);
+}
+#scrub {
+  appearance: none;
+  -webkit-appearance: none;
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  margin: 0;
+}
+#scrub::-webkit-slider-thumb {
+  appearance: none;
+  width: 15px;
+  height: 34px;
+  border: 2px solid var(--ink);
+  background: var(--blue);
+  border-radius: 0;
+}
+#scrub::-moz-range-thumb {
+  width: 13px;
+  height: 32px;
+  border: 2px solid var(--ink);
+  background: var(--blue);
+  border-radius: 0;
+}
+.summary {
+  padding: 12px 0 17px;
+  min-height: 50px;
+  gap: 10px;
+  font-size: 14px;
+}
+#revision,
+#permalink {
+  color: var(--blue);
+  font-weight: 700;
+}
+#channel,
+.ticket b {
+  font: 11px var(--mono);
+  padding: 3px 5px;
+  border: 1px solid;
+  white-space: nowrap;
+}
+#metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-block: 2px solid;
+}
+.metric {
+  padding: 14px 17px;
+  border-left: 1px solid;
+}
+.metric:first-child {
+  border: 0;
+  padding-left: 0;
+}
+.metric strong {
+  display: block;
+  font-size: clamp(34px, 4.4vw, 58px);
+  letter-spacing: -0.055em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.metric em {
+  font-style: normal;
+  font-size: 0.55em;
+  color: #686862;
+  letter-spacing: -0.045em;
+}
+.label {
+  display: block;
+  margin-top: 5px;
+}
+.key {
+  gap: 20px;
+  padding: 19px 0 6px;
+}
+.key a {
+  margin-left: auto;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.key span {
+  gap: 7px;
+}
+i {
+  background: var(--gray);
+  display: block;
+  height: 15px;
+}
+.key i {
+  width: 15px;
+}
+.solid {
+  background: var(--blue);
+}
+.draft {
+  background: repeating-linear-gradient(120deg, #e3e7ff 0 3px, var(--blue) 3px 5px);
+}
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 42px;
+}
+.columns > * {
+  min-width: 0;
+}
+section + section:not(.columns section),
+.columns + section {
+  margin-top: 22px;
+}
+summary {
+  list-style: none;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1.4fr) 1fr 46px 12px;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary:after {
+  content: '+';
+  font: 18px var(--mono);
+}
+details[open] > summary:after {
+  content: '−';
+}
+details {
+  border-bottom: 1px solid #bdbdb6;
+}
+.num {
+  color: #656560;
+}
+.count {
+  text-align: right;
+  font-size: 14px;
+}
+.bar {
+  display: flex;
+  gap: 3px;
+}
+.bar i {
+  flex: 1;
+  height: 17px;
+}
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 12px 30px;
+}
+li {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  font-size: 14px;
+  padding: 3px 0;
+}
+li i {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+li a {
+  font: 12px var(--mono);
+  margin-left: auto;
+  white-space: nowrap;
+}
+.notes,
+#method p,
+#sync {
+  margin-top: 12px;
+  color: #575751;
+  font-size: 14px;
+}
+.notes div {
+  line-height: 1.5;
+}
+.ticket {
+  border-bottom: 1px solid #bdbdb6;
+  padding: 10px 0;
+  text-decoration: none;
+  font-size: 14px;
+}
+.ticket b {
+  margin-left: auto;
+}
+#sync {
+  font-size: 12px;
+}
+#method {
+  border-top: 2px solid;
+  padding: 15px 0;
+}
+#method p {
+  max-width: 86ch;
+  line-height: 1.55;
+}
+footer {
+  border-top: 2px solid;
+  margin-top: 12px;
+  padding: 20px 0;
+}
+@media (max-width: 960px) {
+  .columns {
+    gap: 0 22px;
+  }
+  body {
+    padding: 20px;
+  }
+  summary {
+    font-size: 14px;
+    gap: 6px;
+    grid-template-columns: 16px minmax(0, 1.35fr) 1fr 38px 11px;
+  }
+  .count {
+    font-size: 12px;
+  }
+  .top span {
+    display: none;
+  }
+  .label,
+  small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 790px) {
+  .columns {
+    display: block;
+  }
+  .columns section + section {
+    margin-top: 18px;
+  }
+  .notes div + div {
+    margin-top: 10px;
+  }
+  .top {
+    gap: 0;
+  }
+  .metric {
+    padding: 14px 8px;
+  }
+  .summary {
+    font-size: 12px;
+  }
+  .key {
+    gap: 11px;
+    font-size: 11px;
+  }
+  .label {
+    letter-spacing: 0;
+  }
+}
+@media (max-width: 600px) {
+  body {
+    padding: 16px 14px;
+  }
+  .wordmark {
+    gap: 7px;
+  }
+  .wordmark svg {
+    width: 32px;
+  }
+  h1 {
+    font-size: clamp(23px, 6.9vw, 34px);
+  }
+  h2 {
+    font-size: 21px;
+  }
+  .top a {
+    padding: 5px;
+    white-space: nowrap;
+    font-size: 10px;
+  }
+  header {
+    padding-bottom: 9px;
+    gap: 5px;
+  }
+  .timeline h2,
+  .line span {
+    font-size: 10px;
+  }
+  .line {
+    gap: 6px;
+  }
+  .transport {
+    gap: 4px;
+  }
+  button {
+    height: 36px;
+    font-size: 12px;
+    padding: 0 7px;
+  }
+  #play {
+    min-width: 70px;
+  }
+  #track {
+    margin: 0 4px;
+  }
+  #ticks b {
+    width: 1px;
+  }
+  .summary {
+    flex-wrap: wrap;
+    gap: 6px;
+    min-height: 90px;
+  }
+  #message {
+    width: 100%;
+    min-height: 32px;
+  }
+  #metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .metric {
+    padding: 9px 12px;
+  }
+  .metric:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .metric:nth-child(n + 3) {
+    border-top: 1px solid;
+  }
+  .key {
+    flex-wrap: wrap;
+    font-size: 10px;
+    gap: 10px;
+    padding: 13px 0 3px;
+  }
+  .key span {
+    gap: 4px;
+  }
+  .key a {
+    margin-left: 0;
+  }
+  .key i {
+    height: 11px;
+    width: 11px;
+  }
+  summary {
+    grid-template-columns: 16px minmax(0, 1.6fr) 1fr 38px 10px;
+    min-height: 45px;
+  }
+  .ticket {
+    gap: 8px;
+    font-size: 12px;
+  }
+  .label {
+    font-size: 10px;
+  }
+  .line a,
+  footer {
+    font-size: 11px;
+  }
+  ul {
+    padding-left: 0;
+  }
+  li {
+    font-size: 13px;
+  }
+}
+#message,
+.ticket span:nth-child(2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 601px) and (max-width: 720px) {
+  .summary {
+    min-height: 70px;
+  }
+}
+
+  </style>
+  <body>
+    <header>
+      <div class="wordmark">
+        <svg viewBox="0 0 44 36" width="53" height="44" fill="currentColor" aria-hidden="true">
+          <path
+            d="M0 18h3v-4h10v2h3v3h3v-4h6v2h2v-3h3v-3h9v2h3v7h-3v3h-9v-2h-3v2h-9v-1h-3v3h-3v2H4v-2H0z"
+          />
+          <path
+            d="M18 16v-5h-5V7H9V4M22 15V7h3V3M32 12V6h-4V1M36 12V8h5V4M19 23v4h-4v5H9M23 22v6h3v7M27 22v4h6v5h5"
+            stroke="currentColor"
+            stroke-width="2.7"
+            fill="none"
+          />
+          <path d="M36 15h3v3h-3z" fill="white" />
+        </svg>
+        <h1>Lawn of the Ants</h1>
+      </div>
+      <div class="top">
+        <span>Development tracker</span
+        ><a href="https://github.com/samcorcos/lawn-of-the-ants">GitHub ↗</a>
+      </div>
+    </header>
+    <main>
+      <noscript
+        >This interactive timeline requires JavaScript.
+        <a href="https://github.com/samcorcos/lawn-of-the-ants/blob/master/docs/queue.md"
+          >Read the development plan</a
+        >.</noscript
+      >
+      <section class="timeline" aria-label="Commit history">
+        <div class="line">
+          <h2>Commit history</h2>
+          <span id="when"></span><span id="counter"></span>
+        </div>
+        <div class="transport">
+          <button id="play" aria-label="Play history">▶ Play</button>
+          <button id="previous" aria-label="Previous commit">←</button>
+          <button id="next" aria-label="Next commit">→</button>
+          <div id="track">
+            <div id="ticks"></div>
+            <input type="range" id="scrub" min="0" value="0" step="1" aria-label="Select a commit" />
+          </div>
+          <button id="latest">Latest</button>
+        </div>
+        <div class="summary">
+          <a id="revision"></a><span id="channel"></span><span id="message"></span>
+        </div>
+      </section>
+      <div id="metrics"></div>
+      <div class="key">
+        <span><i class="solid"></i>On master</span><span><i class="draft"></i>In a draft</span
+        ><span><i></i>Open</span><a href="#method">How estimates work ↓</a>
+      </div>
+      <div class="columns">
+        <section>
+          <div class="line">
+            <h2>Development roadmap</h2>
+            <small>06 phases</small>
+          </div>
+          <div id="phases"></div>
+        </section>
+        <section>
+          <div class="line">
+            <h2>Campaign</h2>
+            <small>07 stages</small>
+          </div>
+          <div id="stages"></div>
+        </section>
+      </div>
+      <section class="visual">
+        <div class="line">
+          <h2>Art &amp; graphics</h2>
+          <a href="https://github.com/samcorcos/lawn-of-the-ants/blob/master/docs/rendering.md"
+            >Test criteria ↗</a
+          >
+        </div>
+        <div class="columns">
+          <div id="art"></div>
+          <div id="graphics"></div>
+        </div>
+        <div class="columns notes">
+          <div id="artNote"></div>
+          <div id="liveNote"></div>
+        </div>
+      </section>
+      <section>
+        <div class="line">
+          <h2>Game systems</h2>
+          <small>Tracked checks</small>
+        </div>
+        <div class="columns">
+          <div id="game"></div>
+          <div id="tests"></div>
+        </div>
+      </section>
+      <section id="work">
+        <div class="line">
+          <h2>Work in progress</h2>
+          <a href="https://github.com/samcorcos/lawn-of-the-ants/pulls">All pull requests ↗</a>
+        </div>
+        <div id="feed"></div>
+        <p id="sync"></p>
+      </section>
+      <section id="method">
+        <h2>How estimates work</h2>
+        <p>
+          Open any row to see its checks and the commits behind them. Each check has equal weight within
+          its row. Percentages include draft work. They estimate coverage of the plan, not time spent or
+          a release date. Unassessed quality stays open. The match count covers recorded grass, backyard
+          and order timing batches. Human difficulty remains untested.
+        </p>
+        <p>
+          Replay includes master commits and selected prototype revisions in commit order. Taller ticks
+          indicate more changed files. Recent master commits without an assessment use short ticks. Each
+          frame carries prior results forward until new evidence changes them. The live pull request list
+          stays separate from playback. <a id="permalink">Link to this frame ↗</a>
+        </p>
+      </section>
+    </main>
+    <footer>
+      <span>LAWN OF THE ANTS</span
+      ><a href="https://github.com/samcorcos/lawn-of-the-ants/blob/master/docs/queue.md"
+        >Development queue ↗</a
+      >
+    </footer>
+    <script type="application/json" id="data">
+      [{"sha": "c3beff6e15dbe90acabd7a27dfd5ff45e1258964", "time": 1797171502, "title": "Deterministic Rust trail experiment and campaign design", "pr": 0, "files": 16, "add": ["route1", "deterministic1", "deterministic2"]}, {"sha": "485bff3fa13fe139868e0a35b62c7387713494c3", "time": 1797171502, "title": "Independent review and rendering test criteria", "pr": 0, "files": 13, "add": ["deterministic3"]}, {"sha": "723c946265aeb603eae58843d0e7d0642cbe692a", "time": 1797172625, "title": "Replay checks now catch errors that food totals miss", "pr": 0, "files": 1, "add": ["route2", "deterministic4"]}, {"sha": "4b2b233d21f71e2551cadc98cae8536f83cf8d37", "time": 1797172628, "title": "Public source release and master checks", "pr": 0, "files": 20}, {"sha": "233c2712fc90413a2e058ea6768ca2aca2ec9d8d", "time": 1797173675, "title": "644 paired trials test when a detour is worth the delay", "pr": 0, "files": 3, "add": ["route3"]}, {"sha": "30b8e39fe95bfec36e99671d1b7a859f83333e3b", "time": 1797173678, "title": "Flowerpot art direction at worker and tactical scales", "pr": 0, "files": 3, "add": ["scale1", "concept1", "concept2"], "art": "Flowerpot \u00b7 Check worker scale and contrast against dark soil."}, {"sha": "3205519b51ea0ad3ecdf992adb189fe4a9144959", "time": 1797173684, "title": "Signed review checks on public changes", "pr": 0, "files": 5}, {"sha": "a27976e355e9f99fca1e7b32e1fd485fa122cab3", "time": 1797174491, "title": "First playable patio trail with a worker camera and two routes", "pr": 0, "files": 11, "add": ["route4", "scale2", "controls1", "controls2", "audio1"]}, {"sha": "fbd5690095ba25e8d9e9eb8c01cf0ddab128974f", "time": 1797175008, "title": "Three grass races against a rival for the same food", "pr": 18, "files": 31, "add": ["rival1", "grass1", "grass2", "grass3", "ai1", "automation1", "audio2"], "games": 7128, "missions": 3}, {"sha": "3356ca4b12ce722e4555208fc89ce31e6fb2cec8", "time": 1797175799, "title": "Backyard scouting with separate maps and remembered supplies", "pr": 20, "files": 25, "add": ["rival2", "yard1", "yard2", "yard3", "ai2", "automation2", "controls3"], "games": 3584, "missions": 1}, {"sha": "8dce89c95a38f27522d867274473eaba8e0e0f36", "time": 1797176663, "title": "Grass clearing art direction at worker and tactical scales", "pr": 0, "files": 3, "add": ["concept3", "concept4"], "art": "Grass \u00b7 Dark shadows hide the reds under the plum. Amber loads can disappear against sunlit sand."}, {"sha": "08c0f807bc354844cc926136a9cf7dcc34f3dae1", "time": 1797177100, "title": "Acceptance criteria for seven stages and twelve game systems", "pr": 24, "files": 1}, {"sha": "fb559f3c104acb3a605cd5d329fbcfded820dda7", "time": 1797177516, "title": "Slower orders cost 126 wins in 256 games. Fallback recovered eight.", "pr": 20, "files": 9, "add": ["rival3", "ai3", "net1", "net2", "net3", "save1", "automation3"], "games": 2048}, {"sha": "b2440383d4726c206f3963abe7f26548b5f5e6b0", "time": 1797177530, "title": "Grass missions can restore their queued orders", "pr": 18, "files": 3, "add": ["save2"]}, {"sha": "4dbd7d1f5098e8448fb0faa76201aba6d2be5fd2", "time": 1797177657, "title": "One offline campaign with four missions and a resumable journal", "pr": 26, "files": 10, "add": ["invest1", "campaign1", "save3", "save4"]}, {"sha": "41ba7e1432e0c1e071361390f7db83f281ac54cf", "time": 1797177684, "title": "Four missions tested. Order timing still favors fast play.", "pr": 24, "files": 1}]
+    </script>
+    <script>
+      'use strict';
+const $ = (id) => document.getElementById(id);
+const repo = 'samcorcos/lawn-of-the-ants',
+  github = 'https://github.com/' + repo,
+  api = 'https://api.github.com/repos/' + repo;
+const rows = {
+  phases: [
+    [
+      'route',
+      'First interactive route',
+      'Simulate two trails',
+      'Replay a sequence of orders',
+      'Compare detour strategies',
+      'Direct and follow a worker',
+      'New players can explain and reverse the decision',
+    ],
+    [
+      'scale',
+      'Scale proof',
+      'Set a visual target for the flowerpot',
+      'Track a worker in the 2D prototype',
+      'Traverse macro, tactical and atlas views in one world',
+      'Meet the live frame budget',
+      'Four of five new players find their worker unaided',
+    ],
+    [
+      'rival',
+      'Two colonies',
+      'Compete for finite food',
+      'Give each side its own view',
+      'Check local replay and reconnect',
+      'Show a counter to each opening',
+      'Test an experienced human rush',
+    ],
+    [
+      'invest',
+      'Investment',
+      'Carry a named journal between races',
+      'Risk provisions to found a daughter nest',
+      'Keep the original nest alive',
+      'Prototype both starter mission trees',
+      'Test comebacks on mirrored terrain',
+    ],
+    [
+      'inherit',
+      'Inheritance',
+      'Transmit one founder trait',
+      'Track a three-site family',
+      'Observe a sustained split',
+      'Succeed with either branch',
+      'Players can distinguish drift and selection',
+    ],
+    [
+      'campaign',
+      'Campaign & multiplayer',
+      'Connect grass and backyard missions',
+      'Connect all seven environments',
+      'Support networked opponents',
+      'Pass accessibility checks',
+      'Complete independent human playtests',
+    ],
+  ],
+  stages: [
+    [
+      'grass',
+      'A patch of grass',
+      'Gather food under pressure',
+      'Feed the first brood',
+      'Race a rival across three missions',
+      'Prove different openings on a second layout',
+      'Validate uncoached play and independently review the stage',
+    ],
+    [
+      'yard',
+      'The backyard',
+      'Explore under limited visibility',
+      'Discover and remember resources',
+      'Contest supplies with the reds',
+      'Establish a daughter nest',
+      'Validate sustained territorial play and independently review the stage',
+    ],
+    [
+      'garden',
+      'The garden',
+      'Discover a renewable source',
+      'Test tending aphids against clover',
+      'Specialize the workforce',
+      'Adapt to a habitat change',
+      'Validate counterplay and independently review the stage',
+    ],
+    [
+      'house',
+      'The house',
+      'Find an indoor source',
+      'Expose the cost of detection',
+      'Choose dispersed or busy routes',
+      'Recover from a disrupted trail',
+      'Validate player understanding and independently review the stage',
+    ],
+    [
+      'neighborhood',
+      'The neighborhood',
+      'Connect several nests',
+      'Move a colony',
+      'Delegate local work',
+      'Defend two fronts',
+      'Validate player agency and independently review the stage',
+    ],
+    [
+      'ecosystem',
+      'The ecosystem',
+      'Track founder variation',
+      'Model selection and drift separately',
+      'Observe recognition after contact',
+      'Choose a divergent branch',
+      'Validate the biology and independently review the stage',
+    ],
+    [
+      'region',
+      'Regional expansion',
+      'Cross habitats',
+      'Persist through seasons',
+      'Retain lineage history',
+      'Win through distinct species objectives',
+      'Validate both starter paths and independently review the stage',
+    ],
+  ],
+  art: [
+    [
+      'concept',
+      'Concept studies',
+      'Flowerpot at worker scale',
+      'Flowerpot at tactical scale',
+      'Grass clearing at worker scale',
+      'Grass clearing at tactical scale',
+    ],
+    [
+      'worker',
+      'Worker art',
+      'Measured references',
+      'Anatomy review',
+      'Approved mesh',
+      'Rig and gait',
+      'Materials under moving light',
+    ],
+    ['artpass', 'Visual review', 'Silhouette', 'Foot contact', 'Material scale', 'Lighting'],
+  ],
+  graphics: [
+    [
+      'fixtures',
+      'Live 3D captures',
+      'Rim · 1 worker',
+      'Fork · 32 workers',
+      'Lawn · 512 visible workers',
+    ],
+    ['motion', 'In motion', 'Temporal stability', 'Selection readability', 'Input response'],
+    [
+      'budget',
+      'Performance',
+      'Warmed 1080p p95 ≤ 16.7 ms',
+      'Four of five players recover the worker from the atlas',
+    ],
+  ],
+  game: [
+    [
+      'ai',
+      'Rival AI',
+      'Compete on grass',
+      'Scout with limited information',
+      'Measure sensitivity to order timing',
+      'Counter held-out human tactics',
+      'Hold up against experienced players',
+    ],
+    [
+      'automation',
+      'Automation',
+      'Fall back from empty trails',
+      'Keep working while scouting',
+      'Measure the benefit of slower play with fallback',
+      'Test adjustable crew targets',
+      'Verify the attention saved with players',
+    ],
+    [
+      'save',
+      'Persistence',
+      'Restore backyard orders',
+      'Restore grass orders',
+      'Resume through a mission journal',
+      'Recover damaged and stale saves',
+      'Retain connected nests and families',
+    ],
+    [
+      'species',
+      'Species victories',
+      'Black garden ant mission tree',
+      'European red ant mission tree',
+      'Alternate paths for both',
+      'Fair expansion matchups',
+    ],
+  ],
+  tests: [
+    [
+      'deterministic',
+      'Simulation',
+      'Deterministic Rust benchmark',
+      'Compare single and multiple threads',
+      'Run automated correctness checks',
+      'Compare replay events',
+      'Unify all stages in one world',
+    ],
+    [
+      'net',
+      'Multiplayer',
+      'Isolate local seats',
+      'Reject invalid or stale orders',
+      'Test local reconnects',
+      'Run remote sessions under delay',
+      'Verify simultaneous victories',
+    ],
+    [
+      'controls',
+      'Controls & access',
+      'Pointer orders',
+      'Keyboard shortcuts',
+      'Scout and map controls',
+      'Keyboard parity and focus',
+      'Test scaling and reduced motion',
+    ],
+    [
+      'audio',
+      'Sound & film',
+      'Patio sound cues',
+      'Race sound cues',
+      'Independent audio controls',
+      'Mix in gameplay',
+      'Skippable cinematics',
+    ],
+  ],
+};
+const make = (tag, text, cls) => {
+  const el = document.createElement(tag);
+  if (text != null) el.textContent = text;
+  if (cls) el.className = cls;
+  return el;
+};
+const commit = (sha) => github + '/commit/' + sha;
+const pad = (n) => String(n).padStart(2, '0');
+const ids = new Set();
+const elements = [];
+for (const [group, list] of Object.entries(rows)) {
+  list.forEach(([key, label, ...checks], n) => {
+    const panel = make('details', null, 'row'),
+      summary = make('summary'),
+      bar = make('span', null, 'bar'),
+      count = make('span', null, 'count'),
+      ul = make('ul');
+    bar.setAttribute('aria-hidden', 'true');
+    summary.append(make('span', pad(n + 1), 'num'), make('span', label), bar, count);
+    panel.append(summary, ul);
+    $(group).append(panel);
+    const cells = checks.map((check, i) => {
+      const id = key + (i + 1);
+      ids.add(id);
+      const box = make('i'),
+        mark = make('i'),
+        li = make('li'),
+        source = make('a');
+      bar.append(box);
+      li.append(mark, make('span', check), source);
+      ul.append(li);
+      return { id, box, mark, source };
+    });
+    elements.push({ cells, count, group, label, summary });
+  });
+}
+function compile(input) {
+  const states = new Map(),
+    seen = new Set();
+  let games = 0,
+    missions = 0,
+    art = 'Waiting for the first paired concept studies.',
+    graphics =
+      'Live quality unassessed. Measure motion, selection and response during a 12-second zoom. Target p95 ≤ 16.7 ms at 1080p.';
+  return input.map((frame) => {
+    if (
+      !/^[0-9a-f]{40}$/.test(frame.sha) ||
+      seen.has(frame.sha) ||
+      !Number.isSafeInteger(frame.time) ||
+      !Number.isSafeInteger(frame.pr) ||
+      typeof frame.title !== 'string'
+    )
+      throw Error('Invalid evidence');
+    seen.add(frame.sha);
+    for (const key of frame.remove || []) {
+      if (!ids.has(key)) throw Error('Unknown check ' + key);
+      states.delete(key);
+    }
+    for (const key of frame.add || []) {
+      if (!ids.has(key)) throw Error('Unknown check ' + key);
+      states.set(key, frame);
+    }
+    games += frame.games || 0;
+    missions += frame.missions || 0;
+    if (!Number.isSafeInteger(games) || !Number.isSafeInteger(missions)) throw Error('Invalid totals');
+    art = frame.art || art;
+    graphics = frame.graphics || graphics;
+    return { ...frame, games, missions, art, graphics, states: new Map(states) };
+  });
+}
+const embedded = JSON.parse($('data').textContent);
+let frames = compile(embedded),
+  cursor = 0,
+  timer = null,
+  interacted = false;
+const startAt = new URL(location.href).searchParams.get('at');
+function metric(name, total, denominator) {
+  const tile = make('div', null, 'metric'),
+    value = make('strong', total.toLocaleString('en-US'));
+  if (denominator) value.append(make('em', ' / ' + denominator));
+  tile.append(value, make('span', name, 'label'));
+  return tile;
+}
+function render(n, write = true) {
+  cursor = Math.max(0, Math.min(frames.length - 1, n));
+  const f = frames[cursor],
+    s = f.states;
+  $('scrub').value = cursor;
+  $('previous').disabled = cursor === 0;
+  $('next').disabled = $('latest').disabled = cursor === frames.length - 1;
+  $('revision').textContent = f.sha.slice(0, 7);
+  $('revision').href = commit(f.sha);
+  $('message').textContent = f.title;
+  $('revision').title = f.files == null ? 'Unassessed commit' : f.files + ' changed files';
+  $('channel').textContent = f.pr ? 'Draft #' + f.pr : 'Master';
+  $('when').textContent = new Date(f.time * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  $('counter').textContent = pad(cursor + 1) + ' / ' + pad(frames.length);
+  $('scrub').setAttribute('aria-valuetext', $('counter').textContent + ' · ' + f.title);
+  [...$('ticks').children].forEach((tick, i) => tick.classList.toggle('hot', i <= cursor));
+  let phase = 0,
+    stages = 0;
+  for (const { cells, group, label, summary, count } of elements) {
+    let complete = 0,
+      drafts = 0;
+    for (const { id, box, mark, source } of cells) {
+      const event = s.get(id);
+      const style = event ? (event.pr ? 'draft' : 'solid') : '';
+      box.className = mark.className = style;
+      mark.setAttribute('aria-label', !event ? 'Open' : event.pr ? 'Draft' : 'On master');
+      mark.setAttribute('role', 'img');
+      source.hidden = !event;
+      if (event) {
+        complete++;
+        if (event.pr) drafts++;
+        source.href = commit(event.sha);
+        source.textContent = event.sha.slice(0, 7) + ' ↗';
+        source.title = event.title;
+      } else {
+        source.removeAttribute('href');
+        source.textContent = '';
+      }
+    }
+    const fraction = complete + '/' + cells.length;
+    count.textContent = ['phases', 'stages'].includes(group)
+      ? Math.round((100 * complete) / cells.length) + '%'
+      : fraction;
+    summary.setAttribute('aria-label', label + ' · ' + fraction + ' checks, ' + drafts + ' in draft');
+    if (group === 'phases') phase += complete;
+    if (group === 'stages' && complete > 0) stages++;
+  }
+  $('metrics').replaceChildren(
+    metric('Roadmap checks', phase, 30),
+    metric('Stages prototyped', stages, 7),
+    metric('Playable missions', f.missions),
+    metric('Scripted matches', f.games),
+  );
+  $('artNote').textContent = f.art;
+  $('liveNote').textContent = f.graphics;
+  const link = new URL(location.href);
+  link.searchParams.set('at', f.sha.slice(0, 7));
+  $('permalink').href = link.href;
+  if (write && location.protocol !== 'file:') {
+    if (cursor === frames.length - 1) link.searchParams.delete('at');
+    history.replaceState(null, '', link.href);
+  }
+}
+function setup(at) {
+  $('scrub').max = frames.length - 1;
+  $('ticks').replaceChildren(
+    ...frames.map((f) => {
+      const t = make('b');
+      t.style.height = Math.min(32, 7 + Math.sqrt(f.files || 0) * 4) + 'px';
+      return t;
+    }),
+  );
+  const i = at ? frames.findIndex((f) => f.sha.startsWith(at)) : -1;
+  render(i >= 0 ? i : frames.length - 1, false);
+}
+function stop() {
+  clearInterval(timer);
+  timer = null;
+  $('play').textContent = '▶ Play';
+  $('play').setAttribute('aria-label', 'Play history');
+}
+function seek(n) {
+  interacted = true;
+  stop();
+  render(n);
+}
+$('scrub').oninput = (e) => seek(Number(e.target.value));
+$('previous').onclick = () => seek(cursor - 1);
+$('next').onclick = $('latest').onclick = (e) =>
+  seek(e.currentTarget.id === 'next' ? cursor + 1 : frames.length - 1);
+$('play').onclick = () => {
+  interacted = true;
+  if (timer) {
+    stop();
+    return;
+  }
+  if (cursor === frames.length - 1) render(0);
+  $('play').textContent = 'Ⅱ Pause';
+  $('play').setAttribute('aria-label', 'Pause history');
+  timer = setInterval(() => {
+    render(cursor + 1);
+    if (cursor === frames.length - 1) stop();
+  }, 1050);
+};
+setup(startAt);
+function tickets(list, caption) {
+  $('feed').replaceChildren();
+  for (const [number, title, status] of list) {
+    const row = make('a', null, 'ticket');
+    row.href = github + '/pull/' + number;
+    row.append(make('span', '#' + number), make('span', title), make('b', status));
+    $('feed').append(row);
+  }
+  $('sync').textContent = caption;
+}
+const snapshot = new Map();
+for (const f of frames) if (f.pr) snapshot.set(f.pr, [f.pr, f.title, 'Draft']);
+tickets(
+  [...snapshot.values()].reverse(),
+  'Recorded drafts at the last checkpoint. Live GitHub data unavailable.',
+);
+async function refresh() {
+  const request = async (path) => {
+    const response = await fetch(api + path, { credentials: 'omit', signal: AbortSignal.timeout(6500) });
+    if (!response.ok) throw Error('GitHub unavailable');
+    return response.json();
+  };
+  const [pulls, commits] = await Promise.allSettled([
+    request('/pulls?state=open&per_page=100'),
+    request('/commits?sha=master&per_page=100'),
+  ]);
+  const recent = commits.status === 'fulfilled' && Array.isArray(commits.value) ? commits.value : [];
+  const base = embedded.filter((f) => !f.pr).at(-1);
+  // A newer master may carry new assessments. Only parse data from the
+  // public repository, never load scripts from branches or PRs.
+  let historyData;
+  if (recent[0]?.sha !== base.sha) {
+    historyData = await fetch(
+      'https://raw.githubusercontent.com/' + repo + '/master/progress/history.json',
+      {
+        credentials: 'omit',
+        signal: AbortSignal.timeout(6500),
+      },
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+  }
+  let ledger = embedded;
+  if (Array.isArray(historyData) && historyData.length >= embedded.length) {
+    try {
+      const recorded = compile(historyData);
+      if (embedded.every((item) => recorded.some((f) => f.sha === item.sha))) ledger = historyData;
+    } catch {
+      /* An incompatible future schema leaves the published copy usable. */
+    }
+  }
+  const assessments = new Set(ledger.map((f) => f.sha));
+  const extra = recent
+    .slice()
+    .reverse()
+    .filter((c) => !assessments.has(c.sha))
+    .map((c) => ({
+      sha: c.sha,
+      time: Date.parse(c.commit.committer.date) / 1000,
+      title: c.commit.message.split('\n')[0].slice(0, 140),
+      pr: 0,
+    }));
+  if (extra.length || ledger !== embedded) {
+    const selected = interacted ? frames[cursor].sha : startAt;
+    const merged = [...ledger, ...extra].sort((a, b) => a.time - b.time);
+    frames = compile(merged);
+    setup(selected);
+  }
+
+  if (pulls.status === 'fulfilled' && Array.isArray(pulls.value)) {
+    const list = pulls.value.map((p) => [p.number, p.title, p.draft ? 'Draft' : 'Open']);
+    let note = list.length
+      ? 'GitHub · Open pull requests, newest first.'
+      : 'GitHub · No open pull requests.';
+    if (recent.length) {
+      const head = commits.value[0];
+      note += ' Master at ' + head.sha.slice(0, 7) + '.';
+      if (!assessments.has(head.sha)) note += ' New master activity awaits assessment.';
+    }
+    tickets(list, note);
+  }
+}
+if (location.protocol === 'https:' || location.protocol === 'http:') refresh().catch(() => {});
+
+    </script>
+  </body>
+</html>
