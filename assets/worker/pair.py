@@ -64,6 +64,15 @@ def animate(scene, root, mats, limbs, red):
         if piece.name.startswith('GEO-Head-'):
             piece.parent = pivot
             piece.location -= pivot.location
+    # Art-directed roll and pitch around the thoracic sockets. Legs
+    # stay in root space, so planted feet keep their exact ground targets.
+    trunk = render.add(scene, 'Thorax · weight transfer', xyz=(0., 0., .71))
+    trunk.parent = root
+    trunk.empty_display_size = .07
+    for piece in list(root.children):
+        if piece != trunk and piece not in limbs:
+            piece.parent = trunk
+            piece.location -= trunk.location
     camera = scene.camera
     x0 = camera.location.x
     # Stop at a six-footed support phase to sample the air. Re-use the
@@ -75,11 +84,24 @@ def animate(scene, root, mats, limbs, red):
             step = 16 - (20-u)**2 / 16
         if 28 < u < 36:
             step = 16 + (u-28)**2 / 16
+        # Offset the two performances without changing distance or
+        # endpoints. One reaches the pause sooner and lingers longer.
+        if red:
+            if u < 20:
+                step += .012 * step * (16 - step)
+            elif u > 28:
+                step -= .014 * (step - 16) * (31 - step)
+        phase = math.tau * step / render.PER_STRIDE
+        roll = math.sin(phase)
+        trunk.rotation_euler.x = .031 * roll
+        trunk.rotation_euler.y = .014 * math.sin(2 * phase)
+        trunk.rotation_euler.z = .009 * roll
+        trunk.keyframe_insert(data_path='rotation_euler', frame=frame)
         for leg in limbs:
             keys = leg.data.shape_keys
             keys.eval_time = step * keys.key_blocks[1].frame
             keys.keyframe_insert(data_path='eval_time', frame=frame)
-        scan = math.exp(-((u-24.)/5.)**2)
+        scan = math.exp(-((u-(22. if red else 26.))/5.)**2)
         pivot.rotation_euler.y = .014 * math.sin(math.pi * step / 4) + .083 * scan
         pivot.rotation_euler.z = (.051 if red else -.051) * scan
         pivot.keyframe_insert(data_path='rotation_euler', frame=frame)
@@ -87,7 +109,7 @@ def animate(scene, root, mats, limbs, red):
         root.keyframe_insert(data_path='location', frame=frame)
         camera.location.x = x0 + .81 * root.location.x
         camera.keyframe_insert(data_path='location', frame=frame)
-    for obj in [root, camera] + [o.data.shape_keys for o in limbs]:
+    for obj in [root, camera, trunk, pivot] + [o.data.shape_keys for o in limbs]:
         render.linear_action(obj)
     scene.frame_set(21)
 

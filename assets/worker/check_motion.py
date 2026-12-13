@@ -3,7 +3,7 @@
 blender -b --factory-startup --disable-autoexec target/pair/rubra/rubra.blend --python-exit-code 2 -P check_motion.py
 
 One scene unit is one mm. Tests claw contact with the clay (ignoring dust),
-leg/capsule and appendage intersections at integer frames, excluding elbows.
+leg/socket contact, leg/capsule and appendage intersections at integer frames, excluding elbows.
 The body origin is a balance proxy. No physics or subframe guarantees.
 """
 import json
@@ -23,16 +23,21 @@ def run():
     objects = scene.objects
     root = objects[scene.name + ' · worker']
     neck = objects['Neck · sampling']
-    assert neck.parent == root
+    trunk = objects['Thorax · weight transfer']
+    assert neck.parent == trunk and trunk.parent == root
     deps = bpy.context.evaluated_depsgraph_get()
     rim = objects['GEO-wheel-thrown rim']
     clay = BVHTree.FromObject(rim, deps)
     capsule = objects['GEO-Head-Capsule']
     shell = BVHTree.FromObject(capsule, deps)
+    mid = next(o for o in trunk.children if o.name.endswith('-mesosoma'))
+    middle = BVHTree.FromObject(mid, deps)
     legs = [o for o in root.children if o.name.startswith('GEO-Leg.')]
     assert len(legs) == 6
-    claws = {}
+    claws, sockets = {}, {}
     for leg in legs:
+        coxa = leg.vertex_groups['Coxa'].index
+        sockets[leg] = {v.index for v in leg.data.vertices if any(g.group == coxa for g in v.groups)}
         ids = [leg.vertex_groups[label].index for label in ('Claw A', 'Claw B')]
         claws[leg] = [[v.index for v in leg.data.vertices if any(g.group == i for g in v.groups)]
                       for i in ids]
@@ -44,14 +49,17 @@ def run():
     parts = legs + antennae
     faces = {o: [tuple(p.vertices) for p in o.data.polygons] for o in parts}
     planted, rotations, sweeps, x = {}, {}, {}, []
+    rolls = []
     min_feet, min_z, drift = 6, math.inf, 0.
     for frame in range(1, 49):
         scene.frame_set(frame)
         deps = bpy.context.evaluated_depsgraph_get()
         origin = root.evaluated_get(deps).matrix_world.translation
+        to_mid = mid.evaluated_get(deps).matrix_world.inverted()
         to_head = capsule.evaluated_get(deps).matrix_world.inverted()
         to_rim = rim.evaluated_get(deps).matrix_world.inverted()
         x.append(origin.x)
+        rolls.append(trunk.rotation_euler.x)
         pause = 21 <= frame <= 29
         trees, angles = {}, []
         for part in parts:
@@ -73,6 +81,13 @@ def run():
                 continue
             limb = BVHTree.FromPolygons([to_head @ v for v in vertices], faces[part])
             assert not shell.overlap(limb), (frame, part.name, 'head contact')
+            # Weight shifts move the trunk relative to the feet. Permit
+            # intersection only inside the coxa at each attachment.
+            socket = BVHTree.FromPolygons([to_mid @ v for v in vertices], faces[part])
+            hits = socket.overlap(middle)
+            assert hits, (frame, part.name, 'detached socket')
+            assert all(sockets[part].issuperset(faces[part][i]) for i, _ in hits), (
+                frame, part.name, 'trunk collision')
             a, b = [min((vertices[i] for i in ids), key=lambda v: v.z) for ids in claws[part]]
             if min(a.z, b.z) > EPS:
                 planted.pop(part, None)
@@ -93,6 +108,8 @@ def run():
         min_feet = min(min_feet, len(angles))
     assert min_feet == 3 and drift < EPS, (min_feet, drift)
     assert max(x[20:29])-min(x[20:29]) < EPS and abs(x[-1]-x[0]-31*.94/16) < EPS
+    assert min(rolls) < -.025 and max(rolls) > .025
+    assert max(abs(v) for v in rolls[20:29]) < EPS
     assert min(sweeps.values()) > .05, sweeps
     print(json.dumps(dict(worker=scene.name, frames=len(x), minimum_support=min_feet,
                           max_slip_mm=drift, antenna_min_z_mm=min_z,

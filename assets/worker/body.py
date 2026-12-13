@@ -95,7 +95,16 @@ def _sample(rows, index):
     )
 
 
-def _surface(rows, index, angle, lift=0):
+def _surface(rows, index, angle, lift=0, plated=False):
+    if plated or rows is _GASTER:
+        # Sweep the free edge farther back across the flank. Shift the
+        # parameter along the profile so the underlying body stays smooth.
+        side = sin(angle)**2
+        sweep = .29 + .13 * sin(1.48 * index) + .05 * cos(5 * angle + index)
+        index += side * sweep * min(1., index / 3, (len(rows) - 1 - index) / 3)
+        # The dorsal plates tuck underneath at the sides. Attenuate the
+        # step across the belly instead of cutting a ring right around it.
+        lift *= .28 + .72 * min(1., max(0., .64 + .86 * cos(angle)))
     axis, radius, high, low = _sample(rows, index)
     width, up = sin(angle), cos(angle)
     height = (high + low) * .5 + ((high - low) * .5 + lift) * up
@@ -128,20 +137,26 @@ def _mesh(root, name, verts, faces, materials, mat_ids=None):
     return obj
 
 
-def _loft(root, name, rows, sides, materials, seams=()):
+def _loft(root, name, rows, sides, materials, seams=(), *, plated=False):
     """A continuous skin with rolled distal margins and recessed joints.
 
     Each seam adds a series of tightly spaced sections to the otherwise
     smooth surface. Material indices mark the lip and underlying fold.
     """
     stations = [(i / 3, 0., 0) for i in range(1, 3 * (len(rows) - 1))]
+    if plated:
+        # A shallow ramp to a thin, rolled lip and a short shadow where
+        # the next tergite emerges. Most of the step is above the skin.
+        profile = ((-1., 0., 0), (-.46, .32, 0), (-.18, .53, 0),
+                   (-.08, .56, 2), (-.03, .49, 2), (.025, -.15, 1),
+                   (.11, -.28, 1), (.25, -.18, 0), (1., 0., 0))
+    else:
+        profile = ((-1., 0., 0), (-.46, .18, 0), (-.20, .30, 2),
+                   (-.04, .26, 2), (.04, -.34, 1), (.12, -1., 1),
+                   (.29, -.94, 0), (.59, -.30, 0), (1., 0., 0))
     for center, span, depth in seams:
         stations = [p for p in stations if abs(p[0] - center) > span * 1.09]
-        for offset, lift, slot in (
-            (-1., 0., 0), (-.46, .18, 0), (-.20, .30, 2),
-            (-.04, .26, 2), (.04, -.34, 1), (.12, -1., 1),
-            (.29, -.94, 0), (.59, -.30, 0), (1., 0., 0),
-        ):
+        for offset, lift, slot in profile:
             stations.append((center + span * offset, depth * lift, slot))
     verts = [_surface(rows, 0, 0)]
     faces, mat_ids = [], []
@@ -150,7 +165,7 @@ def _loft(root, name, rows, sides, materials, seams=()):
         ring = len(verts)
         for j in range(sides):
             theta = tau * j / sides
-            verts.append(_surface(rows, index, theta, lift))
+            verts.append(_surface(rows, index, theta, lift, plated))
             k = (j + 1) % sides
             if previous is None:
                 faces.append((0, ring + k, ring + j))
@@ -167,14 +182,13 @@ def _loft(root, name, rows, sides, materials, seams=()):
 
 
 def _setae(root, material):
-    # The larger erect setae interrupt the silhouette. A few shorter,
-    # reclining hairs on the dorsum pick up light against the cuticle.
+    # A sparse row of upright setae stands above finer, reclining hairs.
     rng = Random(8774)
     verts, faces, roots = [], [], []
 
     def bristle(rows, index, angle, length, rake, radius):
         p = _surface(rows, index, angle)
-        if length < .035 and any((q - p).length_squared < .042**2 for q in roots):
+        if length < .035 and any((q - p).length_squared < .023**2 for q in roots):
             return
         roots.append(p)
         across = (_surface(rows, index, angle + .01) - _surface(rows, index, angle - .01)).normalized()
@@ -185,8 +199,10 @@ def _setae(root, material):
         u = direction.cross(across).normalized() * radius
         v = direction.cross(u)
         base = len(verts)
-        for h, r in ((-.005, 1.), (.58 * length, .57)):
-            center = p + h * direction + max(h, 0.)**2 / length * .18 * tangent
+        # Start beneath the triangulated skin. The smooth interpolation
+        # above can sit a few microns outside the actual mesh at a lip.
+        for center, r in ((p - .008 * normal, 1.),
+                          (p + length * (.58 * direction + .061 * tangent), .57)):
             verts.extend((center + r*u, center + r*v, center - r*u, center - r*v))
         verts.append(p + length * (direction + .18 * tangent))
         faces.append((base+3, base+2, base+1, base))
@@ -209,15 +225,15 @@ def _setae(root, material):
         bristle(_SCALE, rng.uniform(5.8, 7.25), rng.uniform(0, tau),
                 rng.uniform(.045, .093), rng.uniform(.6, 1.25), .0017)
     for rows, count, start, end, folds in (
-        (_GASTER, 440, 1.6, 12.9, (5.04, 7.35, 9.56, 11.46)),
-        (_THORAX, 140, 2.4, 14.4, (7.12, 11.)),
+        (_GASTER, 2200, 1.6, 12.9, (5.04, 7.35, 9.56, 11.46)),
+        (_THORAX, 660, 2.4, 14.4, (7.12, 11.)),
     ):
         for _ in range(count):
             station = rng.uniform(start, end)
             if any(-.43 < station - fold < .27 for fold in folds):
                 continue
-            bristle(rows, station, rng.uniform(-1.73, 1.73),
-                    rng.uniform(.018, .032), rng.uniform(1.95, 3.33), rng.uniform(.001, .0017))
+            bristle(rows, station, rng.uniform(-2.04, 2.04),
+                    rng.uniform(.022, .034), rng.uniform(2., 3.4), rng.uniform(.0011, .0019))
     _mesh(root, 'Worker-trunk-setae', verts, faces, [material])
 
 
@@ -227,6 +243,7 @@ def build(root, m):
           [m['shell'], m['joint'], m['shell']], ((7.12, .70, .011), (11., .48, .009)))
     _loft(root, 'Worker-petiole-stalk', _WAIST, 28, [m['joint']])
     _loft(root, 'Worker-petiole-scale', _SCALE, 32, [m['shell']])
-    _loft(root, 'Worker-gaster', _GASTER, 64, [m['shell'], m['joint'], m['band']],
-          ((5.04, .44, .016), (7.35, .46, .014), (9.56, .49, .013), (11.46, .53, .011)))
+    _loft(root, 'Worker-gaster', _GASTER, 96, [m['shell'], m['joint'], m['band']],
+          ((5.04, .44, .014), (7.35, .46, .012), (9.56, .49, .010), (11.46, .53, .009)),
+          plated=True)
     _setae(root, m['hair'])

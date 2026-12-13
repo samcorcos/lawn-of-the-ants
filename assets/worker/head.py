@@ -85,13 +85,13 @@ class Surface:
 # Station, half width, half depth and vertical offset. The broad occiput
 # narrows at the genae before the short, raised median clypeal margin.
 PROFILE = (
-    (-.480, .023, .023, .012), (-.472, .145, .101, .015),
-    (-.453, .237, .184, .022), (-.414, .330, .259, .022),
-    (-.360, .397, .310, .019), (-.276, .449, .353, .009),
-    (-.150, .477, .392, .000), (-.025, .480, .400, -.003),
-    (.115, .462, .386, -.010), (.235, .426, .349, -.020),
-    (.315, .388, .304, -.032), (.385, .333, .245, -.035),
-    (.430, .262, .180, -.025), (.463, .176, .119, -.017),
+    (-.480, .023, .023, .012), (-.472, .156, .119, .017),
+    (-.453, .263, .189, .030), (-.414, .357, .255, .043),
+    (-.360, .424, .308, .057), (-.276, .466, .347, .053),
+    (-.150, .480, .377, .036), (-.025, .475, .380, .015),
+    (.115, .451, .367, -.016), (.235, .410, .342, -.045),
+    (.315, .375, .311, -.066), (.385, .327, .257, -.071),
+    (.430, .266, .195, -.057), (.463, .184, .128, -.028),
     (.478, .096, .073, -.012), (.480, .047, .040, -.012),
 )
 
@@ -115,54 +115,66 @@ def crown(x,y):
     return z + h * max(0,1-abs(y/w)**2.45)**(1/2.45)
 
 
-def _rugae(x, y_fraction):
-    """Authored relief on the red worker, inspired by specimen 10-19.
+def _ramp(v):
+    v = min(1., max(0., v))
+    return v * v * (3. - 2. * v)
 
-    Soften the ridges as they approach the eyes, socket rims and neck.
-    Use the same height function on the hair roots and the shell.
+
+def _rugae(x, angle):
+    """Fine, broken relief winding around the eye and antenna socket.
+
+    Angle starts at the dorsal midline. Bend the paths over the cheeks
+    rather than embossing parallel lines on the top of the capsule.
     """
-    def ramp(v):
-        v = min(1., max(0., v))
-        return v * v * (3. - 2. * v)
-    f = y_fraction
-    edge = ramp((.965 - abs(f)) * 8.) * ramp((x + .44) * 8.) * ramp((.412 - x) * 10.)
-    socket = ramp((math.hypot(x - .247, abs(f)*.42 - .175) - .045) * 16.)
-    # Shallow sinuous crests fan outward behind the sockets, with shorter
-    # interruptions and lateral links toward the back of the capsule.
-    u = math.asin(f)
-    wave = 49.*u + 3.7*math.sin(4.*x)*f + .73*math.sin(18.*x + 13.*f)
-    wave += .34*math.sin(39.*x - 11.*f) + .21*math.sin(68.*x + 55.*f)
-    ridge = (.5 + .5*math.cos(wave))**2
-    link = (.5 + .5*math.sin(67.*x + 4.*math.sin(12.*f) + 24.*f))**4
-    return edge * socket * (.014 * ridge + .006 * link * ramp((.11 - x)*5.) - .002)
+    a = abs(angle)
+    eye = math.hypot((x+.088)/.143, (a-1.20)/.253)
+    socket = math.hypot((x-.247)/.082, (a-.36)/.194)
+    edge = _ramp((x+.44)*8) * _ramp((.41-x)*10) * _ramp((2.47-a)*3)
+    edge *= _ramp((eye-1.07)*2) * _ramp((socket-.95)*2)
+    if not edge:
+        return 0.
+    # Divert the crests at both sides of a socket and let them fade
+    # into shallow patches and irregular links behind each eye.
+    u = a - .63*(a-1.20)*math.exp(-.36*eye*eye)
+    u -= .74*(a-.36)*math.exp(-.29*socket*socket)
+    phase = 67.*math.copysign(u, angle) + 2.*math.sin(9*x+4*angle)
+    phase += 1.25*math.sin(21*x-11*angle) + .34*math.sin(59*x+27*angle)
+    crest = (.5+.5*math.cos(phase))**2
+    link = (.5+.5*math.sin(84*x+4*math.sin(10*angle)+28*angle))**4
+    wear = .56 + .24*math.sin(26*x+9*angle) + .20*math.cos(44*x-29*angle)
+    return edge * (.008*wear*crest + .003*link*_ramp((.14-x)*5) - .001)
+
+
+def _cheek(x, a, red):
+    def signed(v):
+        return math.copysign(abs(v)**(2/2.45), v)
+    w,h,z = profile(x)
+    relief = _rugae(x,a) if red else 0.
+    return Vector((x, (w+relief)*signed(math.sin(a)), z+(h+relief)*signed(math.cos(a))))
 
 
 def capsule(root,m,rng,red=False):
     hull, hairs = Surface(), Surface()
-    def signed(a):
-        return math.copysign(abs(a)**(2/2.45), a)
-    def section(x):
-        w,h,z = profile(x)
-        count = 384 if red else 64
-        for i in range(count):
-            a = i*TAU/count
-            f = signed(math.cos(a))
-            lift = _rugae(x, f) if red and i < count//2 else 0.
-            yield (x, w*f, z + h*signed(math.sin(a)) + lift)
-    steps = 10 if red else 3
+    count = 448 if red else 96
+    steps = 11 if red else 4
     stations = [a[0]+(b[0]-a[0])*n/steps for a,b in zip(PROFILE,PROFILE[1:]) for n in range(steps)]
-    hull.loft(section(x) for x in stations+[PROFILE[-1][0]])
-    hull.commit(root,'Capsule',m['shell'],(-.46,0,-.059))
-    # Scattered erect hairs above an oblique, closely appressed undercoat.
-    for i in range(490):
-        x = rng.uniform(-.441,.438)
-        w, h, z = profile(x)
-        y = rng.uniform(-.93,.93)*w
-        if abs(y)>.34 and -.24<x<.05:
+    angles = [TAU*i/count-math.pi for i in range(count)]
+    hull.loft((_cheek(x,a,red) for a in angles) for x in stations+[PROFILE[-1][0]])
+    hull.commit(root,'Capsule',m.get('head',m['shell']),(-.46,0,-.059))
+
+    # Appressed hairs follow the head contour from brow to lower cheek.
+    for i in range(1080 if red else 2780):
+        x = rng.uniform(-.432,.424)
+        a = rng.uniform(-2.36,2.36)
+        if math.hypot((x+.088)/.146, (abs(a)-1.20)/.304) < 1.1:
             continue
-        up = rng.uniform(.042,.1) if i%9==0 else rng.uniform(.008,.018)
-        height = crown(x,y) + (_rugae(x,y/w) if red else 0.)
-        hairs.bristle((x,y,height),(rng.uniform(-.047,-.023),y*.066,up),rng.uniform(.0014,.0027))
+        if math.hypot((x-.247)/.082, (abs(a)-.36)/.194) < 1.1:
+            continue
+        p = _cheek(x,a,red)
+        radial = Vector((0.,math.sin(a),math.cos(a)))
+        end = _cheek(max(-.46,x-rng.uniform(.024,.056)),a+.044*math.sin(a),red)
+        height = rng.uniform(.043,.089) if i%21==0 else rng.uniform(.008,.017)
+        hairs.bristle(p-.0017*radial,end-p+height*radial,rng.uniform(.0011,.0022))
     hairs.commit(root,'Crown-setae',m['hair'])
     return hull
 
@@ -230,15 +242,18 @@ def antenna(root,m,side,tag,rng,red=False):
     # The long basal scape bends sharply into a pedicel and ten flagellomeres.
     core, hairs = Surface(), Surface()
     node=elbow
-    for i, length in enumerate((.108,.068,.071,.073,.074,.077,.080,.081,.084,.088,.131)):
+    for i, length in enumerate((.119,.074,.070,.065,.063,.066,.068,.075,.091,.097,.147)):
         t=i/10
         direction=Vector((1,side*(.18-.43*t+.078*side),.25-.59*t-.05*side)).normalized()
-        r=.027+.011*t**1.35
+        r=.021+.011*t**1.65
         if red and i >= 7:
-            r *= (1.11, 1.21, 1.30, 1.36)[i-7]
+            r *= (1.09, 1.30, 1.46, 1.54)[i-7]
         where=lambda f:node + direction*(length*f)
-        core.tube([where(f) for f in (-.045,.04,.15,.36,.78,.93,1.025)],
-                  [r*.52,r*.72,r*.9,r,r*1.01,r*.9,r*(.16 if i==10 else .55)],14)
+        # Slightly flared distal cuffs and a tapered sensory tip. Keep the
+        # intersegment seam narrow enough to read as a continuous feeler.
+        shape = (.78,.94,1.,.91,.70,.39,.08) if i==10 else (.72,.86,.95,.99,1.,.96,.76)
+        core.tube([where(f) for f in (-.045,.086,.32,.66,.87,.96,1.015)],
+                  [r*k for k in shape],16)
         for j in range(10):
             a=TAU*(j+rng.random())/10
             radial=Vector((0,math.cos(a),math.sin(a)))
@@ -258,7 +273,7 @@ def mouth(root,m,rng,hull,carry=True):
     # A broad upper shield tapers into a short labrum, above the moving jaws.
     shield.tube([(.287,0,.207),(.345,0,.177),(.402,0,.123),(.454,0,.064),(.483,0,.025)],
                 [(.10,.053),(.136,.058),(.17,.054),(.16,.038),(.135,.019)],24)
-    shield.commit(root,'Clypeus',m['shell'])
+    shield.commit(root,'Clypeus',m.get('head',m['shell']))
     lip.tube([(.442,0,-.027),(.477,0,-.045),(.509,0,-.055),(.527,0,-.067)],
              [(.109,.047),(.121,.047),(.093,.029),(.063,.014)],22)
     lip.commit(root,'Labrum',m['joint'])
@@ -280,7 +295,7 @@ def mouth(root,m,rng,hull,carry=True):
         jaw.tube([base,local(.405,.262,-.069),local(.464,.248,-.077),
                   local(.531,.215,-.089),local(.59,.176,-.100),local(.651,.139,-.098),
                   local(.683,.087,-.097),local(.684,.052,-.101)],
-                 [(.063,.058),(.091,.082),(.088,.083),(.082,.071),(.066,.061),(.047,.042),
+                 [(.063,.058),(.088,.069),(.084,.064),(.074,.058),(.057,.048),(.041,.031),
                   (.019,.024),(.004,.005)],18)
         for i in range(7):
             t=i/6

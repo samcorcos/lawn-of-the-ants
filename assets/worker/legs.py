@@ -11,6 +11,7 @@ and deliberately short, slow walking stride are art estimates. The smoked-glass
 measurements in ../references/worker describe a different gait.
 """
 import math
+from random import Random
 
 import bpy
 from mathutils import Vector as V
@@ -103,6 +104,30 @@ class _Leg:
         lines = [(start.lerp(end, u) + broad * (4 * bow * u * (1 - u)), r) for u, r in profile]
         self.sweep(name, lines, width, slot, sides, depth)
 
+    def setae(self, shaft, name, sides, count, seed, scale=1.):
+        # Root the bristles on the loft itself. Sample the same face and
+        # bilinear coordinates in every pose, including the baked keys.
+        rings = self.groups[shaft][1:-1]
+        rng = Random(seed)
+        for _ in range(count):
+            i = rng.randrange(1, len(rings) // sides - 2)
+            j = rng.randrange(sides)
+            k = i * sides
+            adj = (j + 1) % sides
+            a, b = self.points[rings[k + j]], self.points[rings[k + adj]]
+            c, d = self.points[rings[k + sides + j]], self.points[rings[k + sides + adj]]
+            u, v = rng.random(), rng.random()
+            point = a.lerp(b, u).lerp(c.lerp(d, u), v)
+            axis = ((c - a) + (d - b)).normalized()
+            normal = ((b - a) + (d - c)).cross(axis).normalized()
+            base = point - normal * (.002 * scale)
+            rake = axis * rng.uniform(.028, .057) * scale
+            rise = normal * rng.uniform(.016, .042) * scale
+            radius = rng.uniform(.0014, .0026) * scale
+            self.sweep(name, [(base, 0), (point, radius),
+                              (point + rake * .46 + rise * .65, radius * .58),
+                              (point + rake + rise, 0)], axis, 3, 5)
+
     def link(self, name, root, materials):
         mesh = bpy.data.meshes.new(name)
         mesh.from_pydata(self.points, [], self.faces)
@@ -126,35 +151,29 @@ def _limb(pair, side, phase):
     base, coxa, hip, knee, ankle = chain[:5]
     # Narrow overlaps conceal the joins while leaving the flexible sockets visible.
     leg.shaft("Coxa", base, coxa, (
-        (-.13, 0), (-.06, .062), (.04, .085), (.19, .095), (.46, .094),
-        (.72, .08), (.91, .056), (1.04, .033), (1.1, 0)), 0, 16, -.012, .96)
+        (-.13, 0), (-.06, .057), (.04, .080), (.17, .091), (.39, .097),
+        (.60, .092), (.79, .074), (.93, .055), (.96, .044), (1.09, 0)),
+        0, 16, -.018, 1.12)
     leg.shaft("Trochanter", coxa, hip, (
-        (-.12, 0), (-.02, .048), (.19, .062), (.43, .065), (.76, .052),
-        (.98, .034), (1.12, 0)), 1, 14, -.013, .94)
+        (-.15, 0), (-.02, .042), (.17, .055), (.49, .063), (.72, .054),
+        (.89, .042), (.98, .034), (1.12, 0)), 1, 14, -.018, 1.08)
     leg.shaft("Femur", hip, knee, (
-        (-.032, 0), (0, .033), (.055, .044), (.17, .054), (.36, .062),
-        (.52, .061), (.72, .052), (.91, .041), (.973, .045),
-        (1.008, .036), (1.032, 0)), 0, 16, .018, 1.22)
+        (-.029, 0), (.003, .034), (.048, .042), (.11, .048), (.20, .059),
+        (.29, .067), (.40, .071), (.51, .070), (.62, .065), (.73, .054),
+        (.82, .045), (.90, .039), (.943, .041), (.972, .049), (.994, .046),
+        (1.021, .031), (1.037, 0)), 0, 16, .051, 1.29)
     leg.shaft("Knee", knee.lerp(hip, .06), knee.lerp(ankle, .07), (
-        (-.15, 0), (.05, .029), (.45, .043), (.75, .034), (1.06, 0)), 1, 12)
+        (-.15, 0), (.05, .028), (.29, .036), (.56, .039), (.75, .030), (1.06, 0)),
+        1, 12)
     leg.shaft("Tibia", knee, ankle, (
-        (-.032, 0), (-.01, .03), (.037, .036), (.093, .029), (.25, .03),
-        (.58, .035), (.79, .039), (.927, .044), (.98, .043),
-        (1.006, .025), (1.02, 0)), 0, 14, -.012, 1.07)
-
-    # Sparse, swept tibial setae. Roots follow the curvature of the shaft.
-    axis = (ankle - knee).normalized()
-    width = UP.cross(axis).normalized()
-    broad = axis.cross(width)
-    for j in range(11):
-        u = .19 + .07 * j
-        a = j * 2.40 + pair
-        radial = width * math.cos(a) + broad * math.sin(a)
-        centre = knee.lerp(ankle, u) - broad * (.048 * u * (1 - u))
-        start = centre + radial * (.022 + u * .012)
-        end = start + axis * (.042 + .008 * math.sin(a * 2)) + radial * (.039 + .01 * math.cos(a))
-        leg.sweep("Tibial setae", [(start, 0), (start.lerp(end, .1), .0024),
-                  (start.lerp(end, .55) + radial * .003, .0014), (end, 0)], axis, 3, 5)
+        (-.028, 0), (-.01, .027), (.02, .037), (.053, .034), (.106, .027),
+        (.18, .027), (.30, .029), (.41, .034), (.52, .038), (.63, .045),
+        (.72, .049), (.80, .051), (.875, .049), (.93, .046), (.971, .050),
+        (1.00, .038), (1.02, 0)), 0, 14, -.035, 1.14)
+    # Different coats on the six limbs, stable throughout the walk.
+    seed = 30 * (1 + side) + 3 * pair
+    leg.setae("Femur", "Femoral setae", 16, 83, seed)
+    leg.setae("Tibia", "Tibial setae", 14, 83, seed + 1)
 
     # Distal spur beside the first tarsomere, more hooked on the forelegs.
     out = UP.cross(forward)
@@ -164,10 +183,12 @@ def _limb(pair, side, phase):
               (start.lerp(end, .57) - forward * .021, .009), (end, 0)], out, 2, 9)
 
     for n, (a, b) in enumerate(zip(chain[4:], chain[5:]), 1):
-        r = (.028, .022, .020, .018, .021)[n - 1]
+        r = (.031, .026, .024, .022, .024)[n - 1]
         leg.shaft(f"Tarsus {n}", a, b, (
-            (-.08, 0), (.006, r * .65), (.16, r * .73), (.57, r * .86),
-            (.83, r * 1.07), (.96, r * .86), (1.055, 0)), 0 if n == 1 else 2, 10, .003)
+            (-.08, 0), (.006, r * .62), (.16, r * .72), (.35, r * .77),
+            (.57, r * .89), (.80, r * 1.12), (.91, r), (.98, r * .71),
+            (1.055, 0)), 0 if n == 1 else 2, 10, .009 if n == 1 else .003)
+    leg.setae("Tarsus 1", "Tarsal setae", 10, 21, seed + 2, .71)
     pivot = chain[-1]
     for k in (-1, 1):
         # Twin hooked ungues touch the substrate with the point only.

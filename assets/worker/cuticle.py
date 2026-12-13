@@ -103,7 +103,7 @@ def _surface(coords, name, dark, light, rough, grain, relief, *, eye=False, ambe
             height = profile.outputs[0]
         bump = _node(tree, "Bump", 100, -365, "Relief in mm", Strength=.65, Distance=relief)
         link(height, bump.inputs["Height"])
-        if name in ('chitin', 'rubra_shell', 'rubra_gaster'):
+        if name in ('chitin', 'rubra_shell', 'rubra_head', 'rubra_gaster'):
             # Shallow waviness at a different scale from the fine punctures.
             n = _node(tree, "TexNoise", -394, -694, "Plate texture", Scale=18, Detail=4)
             link(point, n.inputs[0])
@@ -130,6 +130,12 @@ def _surface(coords, name, dark, light, rough, grain, relief, *, eye=False, ambe
         p["Sheen Weight"].default_value = .065 if name == "chitin" else .22
         p["Sheen Tint"].default_value = (.57, .47, .36, 1)
         p["Sheen Roughness"].default_value = .43
+    # Only the thin extremities admit a little backlight. Keep the
+    # pigmented trunk opaque enough to preserve its silhouette.
+    if name in ('appendage', 'joint', 'rubra_leg', 'rubra_joint'):
+        p['Transmission Weight'].default_value = .075 if name.startswith('rubra') else .04
+        p['Subsurface Scale'].default_value = .026
+        p['Subsurface Weight'].default_value = .13
     return mat
 
 
@@ -137,17 +143,17 @@ def make():
     """Return a fresh material palette, leaving scene and objects untouched."""
     coords = _coordinates()
     return {
-        "shell": _surface(coords, "chitin", (.010, .0064, .0042), (.030, .018, .011),
-                          (.28, .48), .32, .00125),
+        "shell": _surface(coords, "chitin", (.008, .0051, .0036), (.038, .024, .014),
+                          (.245, .46), .22, .00155),
         "joint": _surface(coords, "joint", (.011, .004, .002), (.033, .014, .006),
                           (.42, .52), .07, .00036),
         "eye": _surface(coords, "facets", (.002, .0015, .0012), (.008, .005, .003),
                         (.175, .248), 0, 0, eye=True),
         "hair": _surface(coords, "setae", (.063, .040, .023), (.15, .11, .07),
                          (.41, .49), .18, 0),
-        "leg": _surface(coords, "appendage", (.019, .008, .0038), (.071, .029, .010),
-                        (.296, .413), .24, .0005),
-        "band": _surface(coords, "seam", (.047, .024, .012), (.098, .060, .031),
+        "leg": _surface(coords, "appendage", (.027, .010, .0039), (.128, .051, .018),
+                        (.32, .49), .17, .0005),
+        "band": _surface(coords, "seam", (.023, .012, .006), (.055, .033, .017),
                          (.39, .49), .19, .00029),
         "amber": _surface(coords, "amber", (.48, .086, .003), (1.0, .49, .035),
                           (.158, .298), 0, .009, amber=True),
@@ -158,16 +164,17 @@ def rubra(m):
     """Warm pigmented cuticle and a darker polished gaster. Linear estimates."""
     coords = _coordinates()
     for key, dark, light, rough, relief in (
-        ('shell', (.055, .008, .002), (.244, .048, .010), (.31, .52), .0026),
+        ('shell', (.115, .034, .007), (.355, .112, .019), (.34, .56), .0018),
+        ('head', (.037, .009, .003), (.147, .031, .006), (.37, .57), .002),
         ('ridge', (.110, .023, .005), (.29, .083, .02), (.31, .46), .0016),
-        ('gaster', (.038, .005, .0018), (.136, .025, .005), (.25, .36), .0009),
-        ('band', (.132, .031, .007), (.258, .078, .025), (.32, .47), .0006),
-        ('joint', (.040, .004, .001), (.107, .019, .003), (.40, .56), .0006),
-        ('leg', (.090, .018, .005), (.315, .08, .018), (.27, .43), .0007),
+        ('gaster', (.022, .005, .002), (.099, .023, .006), (.25, .36), .0009),
+        ('band', (.054, .013, .004), (.162, .046, .012), (.32, .47), .0006),
+        ('joint', (.075, .018, .003), (.201, .058, .012), (.40, .56), .0006),
+        ('leg', (.123, .034, .006), (.39, .133, .025), (.27, .43), .0007),
         ('hair', (.147, .058, .013), (.31, .154, .061), (.37, .5), 0),
     ):
         m[key] = _surface(coords, 'rubra_' + key, dark, light, rough, .19, relief)
-        if key in ('leg', 'shell'):
+        if key == 'shell':
             p = m[key].node_tree.nodes['Principled BSDF'].inputs
             p['Subsurface Scale'].default_value = .019
             p['Subsurface Weight'].default_value = .08

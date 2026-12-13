@@ -2,7 +2,7 @@
 
 [Model and animation register](production.md) · [Black worker measurements](../references/worker/README.md)
 
-For a matched shot use Blender 5.3 from this directory. The scenes are independent offline studies. Use `preview` for a cheap still. Only use `portrait` or `motion` when a new capture is needed. Local Apple GPU rendering accepts `--metal` after the job. The motion job resumes existing frames, so move old ones aside before testing a change.
+For a matched shot use Blender 5.3 from this directory. The scenes are independent offline studies. Use `preview` for a cheap still. Only use `portrait` or `motion` when a new capture is needed. Local Apple GPU rendering accepts `--metal` after the job. The motion job resumes existing frames. Move old frames aside before testing a change to avoid mixing different walks.
 
 ```sh
 for s in niger rubra; do
@@ -24,7 +24,7 @@ ffmpeg -framerate 24 -start_number 1 -i target/pair/niger/frames/niger_%04d.png 
   -c:v libx264 -crf 15 -movflags +faststart target/pair/workers.mp4
 ```
 
-Each worker walks, stops, probes and resumes in 48 frames. Both share one stride length and a tracking camera, with estimated head and antenna motion. Compare them unloaded. The player must restart the shot to watch it again.
+Each worker walks, stops, probes and resumes in 48 frames. Both share a stride length and tracking camera. The red worker slows a little earlier, then lingers on the restart. Roll and pitch are keyed at the thorax while the legs stay anchored to the root. The motion check verifies attachment through the weight shift. Timing and joint rotations are estimates. Compare them unloaded. The player must restart the shot to watch it again.
 
 ## Original black worker study
 
