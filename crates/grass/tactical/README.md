@@ -6,7 +6,9 @@ From the repository root, run `python3 crates/grass/build.py --tactical` and ope
 
 ## What runs live
 
-The same 30 Hz Rust world controls both colonies, stock, trips, load and result. [swarm.js](swarm.js) builds a shared worker mesh. Two [instanced draws](https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext/drawElementsInstanced) project the shadows and shade the bodies. One pose table drives 3D joints, antennae, jaw cargo, worker orientation and stance. The game stride is stretched for the speed of the scout. It differs from the [measured worker study](https://github.com/samcorcos/lawn-of-the-ants/tree/eb5777e/assets/worker). Each seat has room for 32 workers here. Nurses are below ground. A browser without WebGL 2 uses Canvas workers. Append `?canvas=1` to compare.
+The same 30 Hz Rust world controls both colonies, stock, trips, load and result. [swarm.js](swarm.js) shares heads, limbs and cargo across two worker profiles. Each visible colony takes two [instanced draws](https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext/drawElementsInstanced), one for shadows and one for bodies. One pose table drives 3D joints, antennae, jaw cargo, worker orientation and stance. The game stride is stretched for the speed of the scout. It differs from the [measured worker study](https://github.com/samcorcos/lawn-of-the-ants/tree/eb5777e/assets/worker). Each seat has room for 32 workers here. Nurses are below ground. A browser without WebGL 2 uses Canvas workers. Append `?canvas=1` to compare.
+
+The [anatomy review](https://github.com/samcorcos/lawn-of-the-ants/issues/69) motivated the paired propodeal spines and two waist nodes of the red worker. Compare [Myrmica rubra 10-19](https://biomedisa.info/antscan/specimen/1098) with [Lasius niger 11-32](https://biomedisa.info/antscan/specimen/1492). The narrower, shifted abdomen is an artistic choice to make the waist legible from above. The profiles are hand-built. The preserved poses cannot establish live colors, gait or relative dimensions. Both sides still share the same head and animation. Canvas workers retain the older drawing.
 
 The overhead view fixes the camera angle. Cycles renders a 3600 × 2400 environment once and supplies three matching patches of ground where the fly, plum and caterpillar can run out. Nectar refills on the standing clover. The runtime pans and scales this surface and replaces empty areas from actual stock. The floor cannot yet occlude feet, relight a worker beneath a leaf or reveal a new side of an object. A scout resting on the dark entrance is hard to see with markings off.
 
@@ -23,14 +25,16 @@ Inspect the four JPEGs in `target/` together at both zoom levels before replacin
 
 Install Playwright and Chromium for the test runner. From `crates/grass`, run `node tactical/measure.cjs target/tactical.html --perf`. On Apple Silicon, set `CHROMIUM_PATH` to a local Chrome binary and add `--metal`. Check the renderer name in the JSON report. Camera and display parity use a controlled clock. Performance uses a separate browser session, three seconds of warm-up and twelve seconds of real time with eight camera switches.
 
+Run `node tactical/silhouette.cjs` to compare rear outlines without color or shadows. At a 1200 × 800 buffer, 33 opaque pixels differed at 1× and 162 at 2.25× on the test machine, up from zero in both views at b71911a. This checks a stationary pose. It cannot show that humans can spot the difference in motion.
+
 Run `node tactical/restore_error.cjs` to check Canvas fallback after shader and buffer failures and a subsequent return to 3D. Run `node tactical/camera.cjs` to check paused switches to each of the four routes with touch and mouse. Use `node tactical/depletion.cjs` to see the fly, caterpillar and plum run out and return in Nightfall. The test reads an isolated copy of each area to keep pixel readback from switching the live drawing backend.
 
 Six scripted runs compare 720 observation values at 77 checkpoints. The first mission ends at 37.9 seconds with 28 sugar, 4 protein and one brood. Measurements below are milliseconds between browser animation callbacks on Chrome 159 with Apple M3 Max via ANGLE Metal, device scale 1.
 
 | Window | Actual field | WebGL median | WebGL p95 | Canvas p95 |
 | --- | --- | ---: | ---: | ---: |
-| 1440 × 900 | 1075 × 717 | 16.7 | 18.0 | 18.3 |
-| 1920 × 1080 | 1368 × 912 | 16.7 | 17.8 | 18.4 |
+| 1440 × 900 | 1075 × 717 | 16.6 | 17.6 | 18.6 |
+| 1920 × 1080 | 1368 × 912 | 16.7 | 18.6 | 18.7 |
 
 The 16.7 ms target is still open. Frame intervals include browser scheduling and are insufficient to assign cost to the GPU. Require a full-size field and separate CPU and GPU timings before accepting performance.
 

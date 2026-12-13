@@ -1,4 +1,4 @@
-// Transparent Grass layer. One instanced mesh, one floating-point pose texture,
+// Transparent Grass layer. Two instanced profiles, one floating-point pose texture,
 // a projected shadow pass and a depth-tested cuticle pass. Coordinates in the
 // shared worker study are mm. World positions in the Grass ABI are screen-down.
 function createSwarm(canvas) {
@@ -12,12 +12,13 @@ function createSwarm(canvas) {
     layout(location=1) in vec3 normal;
     layout(location=2) in vec2 part;
     uniform highp sampler2D pose;
+    uniform int firstRow;
     uniform vec3 camera;
     uniform bool shadowPass;
     out vec3 N, local;
     out vec2 shadow;
     flat out vec3 info;
-    vec4 readAt(int i) { return texelFetch(pose, ivec2(i, gl_InstanceID), 0); }
+    vec4 readAt(int i) { return texelFetch(pose, ivec2(i, firstRow + gl_InstanceID), 0); }
     void main() {
       vec4 origin = readAt(0), style = readAt(1);
       mat2 rotate = mat2(origin.z, origin.w, -origin.w, origin.z);
@@ -72,9 +73,10 @@ function createSwarm(canvas) {
         float a = .078 + .235*smoothstep(.0, .74, facing);
         if (part == 8) {
           vec2 p = local.xy-.17*shadow, q = local.xy-shadow;
-          float contact = max(blob(p+vec2(1.37,0.),vec2(1.28,.85)),
+          float rear = info.y > .5 ? 1.96 : 1.51;
+          float contact = max(blob(p+vec2(rear-.14,0.),vec2(1.28,.85)),
                               blob(p-vec2(.66,0.),vec2(1.43,.68)));
-          float d = max(blob(q+vec2(1.51,0.),vec2(.93,.78)),
+          float d = max(blob(q+vec2(rear,0.),vec2(.93,.78)),
                         blob(q-vec2(1.09,0.),vec2(.69,.67)));
           d = max(d, blob(q,vec2(.79,.54)));
           a = max(.27*contact, .44*d) + .08*contact*d;
@@ -178,6 +180,7 @@ function createSwarm(canvas) {
     22,
   );
   oval(0, -0.693, 0, 0.89, 0.237, 0.146, 0.207);
+  const black = indices.splice(0);
   loft(0, 0, [
     [-0.6, 0.024, 0.048, 0.84],
     [-0.47, 0.232, 0.201, 0.834],
@@ -189,6 +192,42 @@ function createSwarm(canvas) {
     [0.48, 0.27, 0.271, 0.95],
     [0.642, 0.039, 0.072, 0.95],
   ]);
+  const trunk = indices.splice(0);
+
+  // Red worker study. Make room behind the hind coxae for a stalked
+  // petiole and a round postpetiole. These are artistic proportions.
+  loft(1, 0, [
+    [-2.68, .015, .016, .79],
+    [-2.57, .23, .22, .86],
+    [-2.34, .382, .342, .90],
+    [-2.06, .442, .416, .92],
+    [-1.81, .439, .421, .937],
+    [-1.57, .38, .35, .94],
+    [-1.38, .216, .22, .937],
+    [-1.31, .064, .074, .912],
+  ], 22);
+  loft(0, 0, [
+    [-1.4, .069, .076, .9],
+    [-1.26, .172, .154, .954],
+    [-1.15, .18, .183, .968],
+    [-1.05, .132, .123, .943],
+    [-.997, .072, .091, .89],
+    [-.938, .122, .166, .933],
+    [-.855, .133, .178, .946],
+    [-.751, .086, .108, .884],
+    [-.59, .057, .06, .829],
+    [-.47, .08, .075, .817],
+  ]);
+  for (const sign of [-1, 1]) {
+    // Paired propodeal spines angle out and back, above the rear legs.
+    loft(0, 0, [
+      [-.799, .009, .01, 1.164, sign * .334],
+      [-.595, .053, .063, 1.078, sign * .232],
+      [-.42, .083, .104, .969, sign * .157],
+      [-.33, .044, .062, .923, sign * .133],
+    ], 8);
+  }
+  const red = indices.splice(0);
   loft(
     2,
     0,
@@ -267,8 +306,9 @@ function createSwarm(canvas) {
       [1.025, 0.021],
     ]);
   }
-  const solid = indices.length,
-    quad = vertices.length / 8;
+  // Heads, trunks, rigged limbs and cargo share vertices. Each contiguous
+  // index range ends with its shadow-only quad.
+  const shared = indices.splice(0), quad = vertices.length / 8;
   for (const [x, y] of [
     [-4, -3],
     [4, -3],
@@ -276,7 +316,12 @@ function createSwarm(canvas) {
     [-4, 3],
   ])
     vertices.push(x, y, 0, 0, 0, 1, 8, 0);
-  indices.push(quad, quad + 1, quad + 2, quad, quad + 2, quad + 3);
+  const profiles = [black, red].map((body) => {
+    const offset = indices.length * Uint16Array.BYTES_PER_ELEMENT;
+    indices.push(...body, ...trunk, ...shared);
+    indices.push(quad, quad + 1, quad + 2, quad, quad + 2, quad + 3);
+    return { offset, solid: body.length + trunk.length + shared.length };
+  });
 
   // One row per visible ant, up to the ABI maximum of 32 per side.
   const width = 46,
@@ -365,6 +410,7 @@ function createSwarm(canvas) {
     program,
     texture,
     camera,
+    firstRow,
     shadowPass,
     lost = false;
   function initialize() {
@@ -385,6 +431,7 @@ function createSwarm(canvas) {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
     camera = gl.getUniformLocation(program, 'camera');
+    firstRow = gl.getUniformLocation(program, 'firstRow');
     shadowPass = gl.getUniformLocation(program, 'shadowPass');
     vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
@@ -406,9 +453,18 @@ function createSwarm(canvas) {
     const error = gl.getError();
     if (error !== gl.NO_ERROR) throw new Error('Worker setup failed with WebGL error ' + error);
   }
+  function batches(blackCount, count, extra) {
+    for (let side = 0; side < profiles.length; side++) {
+      const size = side ? count - blackCount : blackCount;
+      if (!size) continue;
+      const { solid, offset } = profiles[side];
+      gl.uniform1i(firstRow, side ? blackCount : 0);
+      gl.drawElementsInstanced(gl.TRIANGLES, solid + extra, gl.UNSIGNED_SHORT, offset, size);
+    }
+  }
   function draw(s, left = 0, top = 0, zoom = 1) {
     if (lost || gl.isContextLost()) return;
-    let count = 0;
+    let count = 0, blackCount = 0;
     for (let side = 0; side < 2; side++) {
       const base = side * 360;
       for (let i = 0; i < Math.min(32, s[base + 9]); i++) {
@@ -423,6 +479,7 @@ function createSwarm(canvas) {
           continue;
         worker(count++, side, i, s, r);
       }
+      if (!side) blackCount = count;
     }
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -436,11 +493,11 @@ function createSwarm(canvas) {
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.MAX);
     gl.uniform1i(shadowPass, 1);
-    gl.drawElementsInstanced(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0, count);
+    batches(blackCount, count, 6);
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
     gl.uniform1i(shadowPass, 0);
-    gl.drawElementsInstanced(gl.TRIANGLES, solid, gl.UNSIGNED_SHORT, 0, count);
+    batches(blackCount, count, 0);
   }
   initialize();
   canvas.addEventListener('webglcontextlost', (event) => {
