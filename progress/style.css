@@ -258,7 +258,19 @@ button:disabled {
   gap: 20px;
   padding: 19px 0 6px;
 }
-.key a {
+#recorded {
+  display: none;
+  margin-left: auto;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+@media (min-width: 1024px) {
+  #recorded {
+    display: block;
+  }
+}
+.key > a {
   margin-left: auto;
   text-transform: none;
   letter-spacing: 0;

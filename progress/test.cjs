@@ -32,6 +32,24 @@ async function check(browser, width) {
     assert(match, 'Expected a GitHub commit, got ' + url);
     return match[1];
   };
+  const recorded = async () => {
+    const ledger = JSON.parse(await page.locator('#data').textContent());
+    const sha = await revision();
+    const index = ledger.findIndex((f) => f.sha === sha);
+    assert(index >= 0, 'Missing frame');
+    for (const [id, pr] of [['masterAt', false], ['prAt', true]]) {
+      const entry = ledger.slice(0, index + 1).findLast((f) => !!f.pr === pr);
+      const link = page.locator('#' + id);
+      if (!entry) {
+        assert.equal(await link.getAttribute('href'), null);
+        assert.equal(await link.getAttribute('title'), null);
+        continue;
+      }
+      assert((await link.getAttribute('href')).endsWith('/commit/' + entry.sha));
+      const time = new Date(entry.time * 1000).toISOString().slice(11, 16);
+      assert((await link.textContent()).endsWith(time));
+    }
+  };
   const layout = async () => {
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -60,7 +78,7 @@ async function check(browser, width) {
     const last = Number(await slider.getAttribute('max'));
     assert(Number.isInteger(last) && last >= 2, 'Need at least three frames');
     await layout();
-    await revision();
+    await recorded();
     await page.locator('#phases summary').first().click();
     assert.equal(await page.locator('#phases details:first-child li').count(), 5);
     assert.match(await page.locator('#phases li a').first().getAttribute('href'), github);
@@ -89,6 +107,9 @@ async function check(browser, width) {
           const slider = document.querySelector('#scrub');
           const bars = [...document.querySelectorAll('.bar')];
           const problems = [];
+          if (innerWidth >= 1024 && !document.querySelector('#recorded').offsetWidth) {
+            problems.push('Missing activity links');
+          }
           if (bars.length !== 27) problems.push('Expected 27 progress bars');
           for (let i = 0; i <= Number(slider.max); i++) {
             slider.value = i;
@@ -130,6 +151,7 @@ async function check(browser, width) {
     await slider.press('Home');
     await frame(0);
     const first = await revision();
+    await recorded();
     assert.notEqual(await page.locator('#metrics').innerText(), latest);
     assert.equal(await page.locator('#stages .draft, #stages .solid').count(), 0);
     assert.equal(await page.locator('#art .solid').count(), 0);
@@ -162,6 +184,7 @@ async function check(browser, width) {
     assert(Number(await slider.getAttribute('max')) < last);
     assert.equal(await page.locator('#metrics').innerText(), latest);
     await filter.selectOption('visual');
+    await recorded();
     const visualLast = Number(await slider.getAttribute('max'));
     assert(visualLast >= 3 && visualLast < last);
     await page.locator('.visual').evaluate((el) => el.scrollIntoView());
@@ -177,6 +200,7 @@ async function check(browser, width) {
     assert.equal(await page.locator('#art a[href$=".jpg"]:visible').count(), 2);
     const visualLink = new URL(await page.locator('#permalink').getAttribute('href'));
     const artRevision = await revision();
+    await recorded();
     assert.equal(visualLink.searchParams.get('show'), 'visual');
     await page.goto(visualLink.href);
     assert.equal(await filter.inputValue(), 'visual');

@@ -412,6 +412,48 @@
     "files": 1
   },
   {
+    "sha": "c0891aba0d1b954952c57f01df4e3756f97d93b7",
+    "time": 1797185618,
+    "title": "A lineage experiment tests when to switch colonies.",
+    "pr": 0,
+    "files": 1
+  },
+  {
+    "sha": "857553988654dd64b35fa8913b90720f2bdc7bec",
+    "time": 1797185673,
+    "title": "The neighborhood experiment compares linking outposts with migration.",
+    "pr": 0,
+    "files": 1
+  },
+  {
+    "sha": "0968705ecdd259f99cb04d81ba371ab843fd9c0a",
+    "time": 1797186190,
+    "title": "Garden research records the costs of tending aphids for honeydew.",
+    "pr": 0,
+    "files": 1
+  },
+  {
+    "sha": "11de600b5e839e4dad302b6b657a555d7f13dd75",
+    "time": 1797186258,
+    "title": "A standalone replay tool checks how sessions are recorded and read back.",
+    "pr": 0,
+    "files": 4
+  },
+  {
+    "sha": "648b2769285e5a597f1f30457c77b7425cb68b27",
+    "time": 1797186306,
+    "title": "A comparison view shows how rivals fare on the same starting ground.",
+    "pr": 0,
+    "files": 8
+  },
+  {
+    "sha": "4866581c7f629f9ce54f42abac1eca7d42538117",
+    "time": 1797186353,
+    "title": "A camera helper tests reduced motion and stable cues.",
+    "pr": 0,
+    "files": 4
+  },
+  {
     "sha": "a86276f44ad45f9823534f40920c19e5a8f9e6d8",
     "time": 1797186832,
     "title": "Compare worker forms across ten 3D specimen scans. These are reference meshes.",
@@ -424,6 +466,27 @@
     "title": "Two fixed orders still beat the fork. Keep it out of the campaign.",
     "pr": 70,
     "files": 5
+  },
+  {
+    "sha": "5c7a2d87c6c581876ec57e8f73216e87820ada54",
+    "time": 1797187483,
+    "title": "Rival tests now include challenges for a human playtester.",
+    "pr": 0,
+    "files": 1
+  },
+  {
+    "sha": "aa3d6157648d7066164aa72a90972e409f8afdd4",
+    "time": 1797187516,
+    "title": "The house experiment tests what workers can learn from doorway traffic.",
+    "pr": 0,
+    "files": 1
+  },
+  {
+    "sha": "bc78ab32b6cd015d57b086edf6ac9c0dbf5b1755",
+    "time": 1797188254,
+    "title": "Starter victory checks reached master. The campaign itself is still in draft.",
+    "pr": 0,
+    "files": 1
   },
   {
     "sha": "b6ce1f8016b76fae66dc9ba38835a352f0d56172",
@@ -684,5 +747,34 @@
     "pr": 83,
     "files": 8,
     "games": 230400
+  },
+  {
+    "sha": "515e4b7182036c793cc7cde3f1b428a145b57e21",
+    "time": 1797199840,
+    "title": "A foot-slip test needs to distinguish a new step from a sliding foot.",
+    "pr": 88,
+    "files": 5
+  },
+  {
+    "sha": "98b63a6574be8144ee301d7f664f5c65c218a1ee",
+    "time": 1797200078,
+    "title": "The reserve planner can hold a shelter. It still overlooks faster reinforcements.",
+    "pr": 86,
+    "files": 2
+  },
+  {
+    "sha": "d8ffef4e18ebf8fe559cace3dd184769b6516813",
+    "time": 1797201016,
+    "title": "Scout and deploy six workers in Three shelters. A blind regroup still wins on the practice map.",
+    "pr": 83,
+    "files": 24,
+    "graphics": "Three shelters draws WebGL workers over fixed ground. Visible red workers face their march when sightings match. Tests cover selection at map and close zoom. Turns and foot contact still need work."
+  },
+  {
+    "sha": "86e2b291f8ccac7e8c84df4897d19a4d17b00320",
+    "time": 1797201069,
+    "title": "The checklist separates nine deployment trials from proof that scouting matters.",
+    "pr": 24,
+    "files": 1
   }
 ]

@@ -61,7 +61,11 @@
       <div id="metrics"></div>
       <div class="key">
         <span><i class="solid"></i>On master</span><span><i class="draft"></i>In a draft</span
-        ><span><i></i>Open</span><a href="#method">How estimates work ↓</a>
+        ><span><i></i>Open</span>
+        <div id="recorded" role="group" aria-label="Last recorded commits through this frame">
+          Last recorded · <a id="masterAt"></a> · <a id="prAt"></a> UTC
+        </div>
+        <a href="#method">How estimates work ↓</a>
       </div>
       <div class="columns">
         <section>
@@ -139,7 +143,9 @@
           only for updates to checks, totals or assessments. Art &amp; graphics isolates visual changes.
           Each replay starts with the initial state. Taller ticks indicate more changed files. Dense
           histories group nearby ticks by the largest change. Recent master commits without an assessment
-          use short ticks. Each frame carries prior results forward until new evidence changes them. The
+          use short ticks. Each frame carries prior results forward until new evidence changes them. Last recorded
+          links to the latest master and PR commits through that frame, including hidden steps
+          in filtered replays. Times use the selected UTC date unless another date appears. The
           live pull request list stays separate from playback. Parallel work dates a pull request
           only when its current head commit matches a revision in the tracker or recent master
           history. Unmatched heads may be newer. Ready means ready for review.

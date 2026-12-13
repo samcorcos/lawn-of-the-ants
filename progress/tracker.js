@@ -287,7 +287,9 @@ for (const [group, list] of Object.entries(rows)) {
 function compile(input) {
   const states = new Map(),
     seen = new Set();
-  let games = 0,
+  let master,
+    draft,
+    games = 0,
     missions = 0,
     art = 'Waiting for the first paired concept studies.',
     graphics =
@@ -315,7 +317,10 @@ function compile(input) {
     if (!Number.isSafeInteger(games) || !Number.isSafeInteger(missions)) throw Error('Invalid totals');
     art = frame.art || art;
     graphics = frame.graphics || graphics;
-    return { ...frame, games, missions, art, graphics, states: new Map(states) };
+    // Capture the prefix before filtering. Several commits can have the same timestamp.
+    if (frame.pr) draft = frame;
+    else master = frame;
+    return { ...frame, games, missions, art, graphics, master, draft, states: new Map(states) };
   });
 }
 const embedded = JSON.parse($('data').textContent);
@@ -367,6 +372,19 @@ function metric(name, total, denominator) {
   tile.append(value, make('span', name, 'label'));
   return tile;
 }
+function recordedAt(link, label, entry, frame) {
+  if (!entry) {
+    link.textContent = label + ' —';
+    link.removeAttribute('href');
+    link.removeAttribute('title');
+    return;
+  }
+  const day = (time) => Math.floor(time / 86400);
+  const stamp = utc(entry.time);
+  link.textContent = label + ' ' + stamp.slice(day(entry.time) === day(frame.time) ? 11 : 0, 16);
+  link.href = commit(entry.sha);
+  link.title = stamp + ' · ' + entry.sha.slice(0, 7) + ' · ' + entry.title;
+}
 function render(n, write = true) {
   cursor = Math.max(0, Math.min(frames.length - 1, n));
   const f = frames[cursor],
@@ -381,6 +399,8 @@ function render(n, write = true) {
   $('revision').title = f.files == null ? 'Unassessed commit' : f.files + ' changed files';
   $('channel').textContent = f.pr ? 'Draft #' + f.pr : 'Master';
   $('when').textContent = utc(f.time);
+  recordedAt($('masterAt'), 'Master', f.master, f);
+  recordedAt($('prAt'), f.draft ? 'PR #' + f.draft.pr : 'PR', f.draft, f);
   $('counter').textContent = pad(cursor + 1) + ' / ' + pad(frames.length);
   $('scrub').setAttribute('aria-valuetext', $('counter').textContent + ' · ' + f.title);
   [...$('ticks').children].forEach((tick) =>
