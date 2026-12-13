@@ -798,5 +798,42 @@
     "title": "The checklist distinguishes a winnable start from a fair one.",
     "pr": 24,
     "files": 1
+  },
+  {
+    "sha": "93fdb6225f4e8ecb884898f45f18163f03b4fee5",
+    "time": 1797201721,
+    "title": "The gait tool excludes skipped swings when measuring planted feet.",
+    "pr": 88,
+    "files": 4
+  },
+  {
+    "sha": "10892f38345d9da32bc194f5d4c04cc5c374d65d",
+    "time": 1797201809,
+    "title": "Reserve planning can replace a slow guard and try another shelter.",
+    "pr": 86,
+    "files": 2
+  },
+  {
+    "sha": "588f5a2c36f40fd05b7e2e24e71c9fe437ccc70a",
+    "time": 1797202229,
+    "title": "Second wave lets you redirect a party and retry the moment a brood stalled.",
+    "pr": 83,
+    "files": 20,
+    "graphics": "At wide zoom, party markers and cargo rings help distinguish deployed workers. Desktop control tests passed. Human recognition is untested."
+  },
+  {
+    "sha": "7ddbc1f89b956646dba1b2eec984dafad817195a",
+    "time": 1797202413,
+    "title": "Live WebGL traces isolate sliding feet during sharp turns.",
+    "pr": 18,
+    "files": 2,
+    "graphics": "Grass at two zooms, 303 samples per ant. Planted feet slide under 0.005 px going straight but up to 29.41 px turning. Only 2 of 10 scout turn steps kept a measurable contact."
+  },
+  {
+    "sha": "a8bd3ff7dbaa5a2a8668d94f34fa8868b68c8d03",
+    "time": 1797202507,
+    "title": "The checklist records the rescue and a way to win without scouting.",
+    "pr": 24,
+    "files": 1
   }
 ]
