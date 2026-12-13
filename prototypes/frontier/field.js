@@ -1,0 +1,195 @@
+// All marks, including radar and past food sightings, use the left seat's view.
+function makeField(canvas, mini) {
+  const g = canvas.getContext('2d', { alpha: false });
+  const actors = makeActors();
+  const world = new Float32Array(704 + 6144);
+  const tags = [],
+    bodies = [];
+  const tau = Math.PI * 2;
+  const mint = '#9df2ce',
+    amber = '#ffda89',
+    coral = '#ff9273';
+  function arc(x, y, r, color, width, amount = 1) {
+    g.beginPath();
+    g.arc(x, y, r, -1.57, -1.57 + tau * amount);
+    g.lineWidth = width;
+    g.strokeStyle = color;
+    g.stroke();
+  }
+  function line(x, y, u, v, z, color) {
+    g.save();
+    g.setLineDash([7 / z, 5 / z]);
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(u, v);
+    g.lineWidth = 4 / z;
+    g.strokeStyle = '#1e2a20a0';
+    g.stroke();
+    g.lineWidth = 2 / z;
+    g.strokeStyle = color;
+    g.stroke();
+    g.restore();
+  }
+  function badge(cam, label, x, y, color, hit, side = 0) {
+    const { z } = cam;
+    g.save();
+    g.scale(1 / z, 1 / z);
+    g.font = '600 15px system-ui';
+    const w = g.measureText(label).width + 22,
+      h = 29;
+    const x0 = x * z - w / 2 + side * (w / 2 + 24),
+      y0 = y * z - h / 2;
+    // Keep the whole hit rectangle clear of the displayed formations. Try a
+    // fixed alternate position rather than dragging the label with a worker.
+    const gap = Math.max(34, 58 * z);
+    const alternate = side ? [x0 + side * gap, y0] : [x0, y0 - gap];
+    const candidates = [[x0, y0], alternate];
+    // When an entire column approaches Center, keep the report out of
+    // the path of the march and leave the bodies exposed for selection.
+    if (hit.site === 1) candidates.push([x0 - w / 2 - Math.max(60, 85 * z), y0]);
+    const position = candidates.find(
+      ([left, top]) =>
+        left + w > cam.x * z &&
+        left < cam.x * z + 1200 &&
+        top + h > cam.y * z &&
+        top < cam.y * z + 800 &&
+        !bodies.some(([u, v, r]) => u + r > left && u - r < left + w && v + r > top && v - r < top + h) &&
+        !tags.some((t) => t.x < left + w && t.x + t.w > left && t.y < top + h && t.y + t.h > top),
+    );
+    if (!position) {
+      g.restore();
+      return;
+    }
+    const [left, top] = position;
+    tags.push({ x: left, y: top, w, h, hit });
+    g.fillStyle = '#101d19ed';
+    g.strokeStyle = color;
+    g.lineWidth = 1.4;
+    g.beginPath();
+    g.roundRect(left, top, w, h, 8);
+    g.fill();
+    g.stroke();
+    g.fillStyle = color;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(label, left + w / 2, top + h / 2);
+    g.restore();
+  }
+  function paint(s, cam, selected, pending, drag) {
+    const w = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2));
+    if (w !== canvas.width) {
+      canvas.width = w;
+      canvas.height = Math.round(w / 1.5);
+    }
+    const { x, y, z } = cam;
+    const k = w / cam.w;
+    tags.length = 0;
+    g.setTransform(k, 0, 0, k, -x * k, -y * k);
+    world.fill(0, 0, 704);
+    world.set(s.home, 27);
+    world[31] = world[32] = -1;
+    world.set(s.fog, 704);
+    s.patches.forEach((p, i) => {
+      if (!p) return;
+      const j = 40 + 16 * i;
+      world.set([p.x, p.y, p.stock, 0, 1], j);
+      world[j + 10] = p.kind;
+      world[j + 11] = live(s, p) ? 1 : 0;
+    });
+    if (field.naturalWidth) drawTerrain(g, world, 0, cam);
+    drawObjects(g, world, s.tick / 30, cam);
+    s.sites.forEach((p, i) => {
+      if (p) drawShelter(g, p.x, p.y, i);
+    });
+    drawFog(g, world, 0, cam);
+    for (const a of s.workers) {
+      const t = s.sites[a.order - 2];
+      if (t && (a.x !== t.x || a.y !== t.y)) {
+        if (a.loaded) line(a.x, a.y, ...s.home, z, '#92efbdac');
+        line(...(a.loaded ? s.home : [a.x, a.y]), t.x, t.y, z, '#92efbdac');
+      }
+    }
+    if (pending) {
+      const [type, a, b] = pending.cmd;
+      if (type === 1) {
+        line(...s.scout, a, b, z, amber);
+        arc(a, b, 13 / z, amber, 2 / z);
+      }
+      if (type === 4 || type === 5) {
+        const dest = type === 4 ? [s.sites[b].x, s.sites[b].y] : s.home;
+        s.workers.forEach((p, i) => {
+          if (!(a & (1 << i))) return;
+          const origin = p.loaded ? s.home : [p.x, p.y];
+          if (p.loaded) line(p.x, p.y, ...s.home, z, amber);
+          line(...origin, ...dest, z, amber);
+        });
+      }
+    }
+    s.sites.forEach((p, i) => {
+      if (!p) return;
+      const r = Math.max(70, 32 / z);
+      const active = p.ticks === 360 || p.residents;
+      const color = active ? mint : redNear(s, p) ? coral : amber;
+      arc(p.x, p.y, r, '#15221bba', 6 / z);
+      arc(p.x, p.y, r, color, 2 / z);
+      if (p.ticks) arc(p.x, p.y, r + 5 / z, mint, 5 / z, p.ticks / 360);
+    });
+    actors(g, s, cam);
+    bodies.length = 0;
+    for (const p of [...actors.centers(), ...actors.enemyCenters()]) {
+      if (p) bodies.push([p[0] * z, p[1] * z, Math.max(18, 25 * z)]);
+    }
+    actors.centers().forEach((a, i) => {
+      if (!a || (i && !(selected & (1 << (i - 1))))) return;
+      const active = selected ? i > 0 : i === 0;
+      const r = Math.max(23, 15 / z);
+      arc(...a, r, '#0e241cd9', (active ? 6 : 4) / z);
+      arc(...a, r, active ? mint : '#ffde91', (active ? 3 : 1.8) / z);
+    });
+    s.sites.forEach((p, i) => {
+      if (!p) return;
+      const n = redNear(s, p);
+      const title = names[i] + (n ? '  ·  ' + n + ' red' : p.ticks === 360 ? '  ✓' : '');
+      const center = i === 1;
+      badge(
+        cam,
+        title,
+        center ? p.x : p.x - 52,
+        center ? p.y - 66 - 19 / z : p.y,
+        n ? coral : p.residents ? mint : amber,
+        { site: i },
+        center ? 0 : -1,
+      );
+    });
+    badge(cam, 'Home', s.home[0] + 45, s.home[1], mint, { home: true }, 1);
+    s.patches.forEach((p, i) => {
+      if (!p || (!p.stock && !p.target)) return;
+      const color = live(s, p) ? (p.kind < 2 ? amber : '#ffb3a8') : '#c4cec3';
+      const dy = p.y < 112 ? 1 : -1;
+      badge(
+        cam,
+        foods[p.kind] + ' ' + (i + 1) + ' · ' + p.stock + (live(s, p) ? '' : ' seen'),
+        p.x,
+        p.y + dy * (59 + 16 / z),
+        color,
+        { patch: i },
+      );
+    });
+    if (drag?.box && drag.moved) {
+      g.fillStyle = '#9df2ce25';
+      g.strokeStyle = mint;
+      g.lineWidth = 1.6 / z;
+      g.beginPath();
+      g.rect(drag.x, drag.y, drag.u - drag.x, drag.v - drag.y);
+      g.fill();
+      g.stroke();
+    }
+    radar(mini, s, cam, selected);
+  }
+  paint.hit = (x, y, z) =>
+    tags.find((t) => x * z >= t.x && x * z <= t.x + t.w && y * z >= t.y && y * z <= t.y + t.h)?.hit;
+  paint.centers = actors.centers;
+  paint.mode = actors.mode;
+  paint.resetActors = actors.reset;
+  return paint;
+}

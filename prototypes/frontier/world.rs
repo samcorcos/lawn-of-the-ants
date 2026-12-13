@@ -273,6 +273,15 @@ pub struct World {
     end: Option<i8>,
 }
 impl World {
+    fn starved(&self) -> [bool; 2] {
+        self.sides.each_ref().map(|s| s.hungry >= 600)
+    }
+
+    /// The post-match report may reveal each colony's outcome only at the end.
+    pub fn final_starvation(&self) -> Option<[bool; 2]> {
+        self.end.map(|_| self.starved())
+    }
+
     pub fn new(seed: u32, d: i32, mirror: bool, blocking: bool) -> Self {
         assert!(matches!(d, 360 | 560 | 760));
         let (mut homes, mut food) = roaming::generate(seed);
@@ -428,10 +437,7 @@ impl World {
             self.blocking,
         );
         self.observe();
-        self.end = self.nursery.result(
-            self.sides.each_ref().map(|s| s.hungry >= 600),
-            self.tick >= 9000,
-        );
+        self.end = self.nursery.result(self.starved(), self.tick >= 9000);
         self.end
     }
 }

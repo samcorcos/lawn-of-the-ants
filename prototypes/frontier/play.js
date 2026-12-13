@@ -1,0 +1,666 @@
+const names = ['North', 'Center', 'South'];
+const foods = ['Clover', 'Plum', 'Fly', 'Larva'];
+const live = (s, p) => s.fog[Math.floor(p.y / 37.5) * 96 + Math.floor(p.x / 37.5)] === 2;
+const redNear = (s, p) =>
+  s.enemy.slice(1).filter((r) => r && Math.hypot(p.x - r[0], p.y - r[1]) <= 145).length;
+const count = (n) => n.toString(2).replaceAll('0', '').length;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const $ = (id) => document.getElementById(id);
+const text = (id, value) => {
+  const node = $(id);
+  if (node.textContent !== String(value)) node.textContent = value;
+};
+const clock = (seconds) => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+const board = $('board'),
+  mini = $('mini');
+const engine = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
+const decoder = new TextDecoder();
+function read() {
+  const start = engine.snapshot();
+  return JSON.parse(decoder.decode(new Uint8Array(engine.memory.buffer, start, engine.size())));
+}
+let s, cam, beforeMap, paint, pending, drag, lastSeen, notice, lastCommand, startArgs;
+let selected = 0,
+  dirty = true,
+  paused = true,
+  follow = false,
+  speed = 1;
+let acc = 0,
+  last = 0;
+const wait = [0, 0, 0];
+const sound = makeFieldAudio();
+let muted = false,
+  stepTo = 0;
+document.addEventListener('pointerdown', sound.unlock, true);
+document.addEventListener('keydown', sound.unlock, true);
+const arrows = new Set();
+const blocked = [false, false, false];
+const random = (n) => Math.floor(Math.random() * n);
+const contactPlans = [0, 1, 4, 5];
+const rollContact = () => contactPlans[random(contactPlans.length)];
+function sighting() {
+  const at = names.filter((_, i) => s.sites[i] && redNear(s, s.sites[i]));
+  return at.length ? 'Red at ' + at.join(' and ') + '.' : 'Scout for red.';
+}
+
+function center(x, y, z = cam.z) {
+  z = clamp(z, 1 / 3, 2.25);
+  const w = 1200 / z,
+    h = 800 / z;
+  cam = { x: clamp(x - w / 2, 0, 3600 - w), y: clamp(y - h / 2, 0, 2400 - h), z, w, h };
+  dirty = true;
+}
+function look(x, y, z) {
+  follow = false;
+  center(x, y, z);
+}
+function zoom(delta, u = 0.5, v = 0.5) {
+  const z = clamp(cam.z * delta, 1 / 3, 2.25);
+  look(cam.x + u * cam.w + ((0.5 - u) * 1200) / z, cam.y + v * cam.h + ((0.5 - v) * 800) / z, z);
+}
+function overview() {
+  if (cam.w < 3599) {
+    beforeMap = { cam, follow };
+    look(1800, 1200, 1 / 3);
+  } else if (beforeMap) {
+    ({ cam, follow } = beforeMap);
+    beforeMap = null;
+    dirty = true;
+  } else look(...s.scout, 1);
+}
+function locate() {
+  if (lastSeen && s.tick - lastSeen.tick <= 450) look(...lastSeen.xy, Math.max(cam.z, 1.15));
+}
+function observe() {
+  const points = s.enemy.filter(Boolean);
+  if (points.length) {
+    const focus = s.sites.find((p) => p && redNear(s, p));
+    lastSeen = { xy: focus ? [focus.x, focus.y] : points[0], tick: s.tick };
+  }
+}
+function start(args) {
+  for (const modal of document.querySelectorAll('dialog[open]')) modal.close();
+  beforeMap = null;
+  startArgs = args;
+  engine.new_game(...args);
+  s = read();
+  selected = acc = stepTo = 0;
+  paint.resetActors?.();
+  text(
+    'chapter',
+    args[3] ? 'First contact' : args[0] === 1 && args[1] === 560 ? 'Supply run' : 'Field ' + args[0],
+  );
+  last = performance.now();
+  paused = true;
+  speed = 1;
+  pending = drag = lastSeen = notice = lastCommand = null;
+  follow = false;
+  arrows.clear();
+  blocked.fill(false);
+  observe();
+  if (args[3]) center(1800, 1200, 0.83);
+  else center(...s.home, 0.73);
+  $('patches').scrollTop = 0;
+  render();
+}
+function toggle() {
+  if (s.result !== null) return;
+  stepTo = 0;
+  paused = !paused;
+  last = performance.now();
+  dirty = true;
+}
+function hint(message) {
+  notice = { message, until: s.tick + 75 };
+  dirty = true;
+}
+function select(mask) {
+  selected = mask;
+  notice = null;
+  dirty = true;
+  update();
+}
+function queue(cmd, label) {
+  if (s.result !== null) return;
+  sound.play('order');
+  const prior = pending;
+  pending = { cmd, label };
+  select(0);
+  if (prior) hint('Replaced “' + prior.label + '” with “' + label + '”.');
+}
+function move(x, y) {
+  if (s.returning) return hint('Your scout must deliver its load first.');
+  queue([1, clamp(Math.round(x), 0, 3599), clamp(Math.round(y), 0, 2399)], 'Scout the marked spot');
+}
+function deploy(i) {
+  const p = s.sites[i];
+  if (!p) return;
+  if (!selected) {
+    if (s.returning) return hint('Your scout must deliver its load first.');
+    queue([1, p.x, p.y], 'Scout ' + names[i]);
+  } else {
+    queue([4, selected, i], count(selected) + ' to ' + names[i]);
+  }
+}
+function recall() {
+  if (selected) queue([5, selected, 0], 'Recall ' + count(selected) + ' to forage');
+}
+function eligible(p) {
+  return p && !p.paid && count(p.residents) >= 2 && s.food[0] >= 8 && s.food[1] >= 6;
+}
+function check(cmd) {
+  const [k, a] = cmd;
+  if (k === 6 && !eligible(s.sites[a])) return 'Brood needs two residents, 8 sugar and 6 protein.';
+  if (k === 1 && s.returning) return 'The scout is delivering a load.';
+  return '';
+}
+function summary() {
+  const { red, starved } = s.final;
+  const score = (ticks) => ticks.filter((t) => t === 360).length;
+  const own = s.sites.map((p) => p?.ticks || 0);
+  const reason = starved.every(Boolean)
+    ? 'Both colonies ran out of sugar.'
+    : starved[0]
+      ? 'Your colony went 20 seconds without sugar.'
+      : starved[1]
+        ? 'Red went 20 seconds without sugar.'
+        : Math.max(score(red), score(own)) >= 2
+          ? 'Two shelters hatched.'
+          : score(red) === score(own)
+            ? 'Dusk. Partial progress breaks a tie.'
+            : 'Dusk. Completed broods decide the race.';
+  text('resultLine', reason + ' ' + clock(Math.floor(s.tick / 30)) + ' elapsed.');
+  const status = (t) => (t === 360 ? 'Hatched' : t === 0 ? '—' : (t / 30).toFixed(1) + ' s');
+  names.forEach((name, i) => {
+    text('mine' + i, status(own[i]));
+    text('theirs' + i, status(red[i]));
+  });
+}
+function advance() {
+  let cmd = wait;
+  if (pending && s.tick % 60 === 0) {
+    const error = check(pending.cmd);
+    if (error) hint(error);
+    else {
+      cmd = pending.cmd;
+      lastCommand = { ...pending, at: s.tick };
+    }
+    pending = null;
+  }
+  const previous = s;
+  engine.step(...cmd);
+  s = read();
+  // Surface counts include passersby. Only the actual public clock proves a block.
+  s.sites.forEach((p, i) => {
+    const held = !!p?.nurse && p.ticks < 360 && p.ticks === previous.sites[i]?.ticks;
+    if (held && !blocked[i]) sound.play('blocked', 0);
+    if (p?.ticks === 360 && previous.sites[i]?.ticks !== 360) sound.play('hatch', 0);
+    blocked[i] = held;
+  });
+  if ((!lastSeen || s.tick - lastSeen.tick > 90) && s.enemy.some(Boolean)) {
+    sound.play('sighting', s.enemy.find(Boolean)[0] / 1800 - 1);
+  }
+  observe();
+  if (s.result !== null) {
+    paused = true;
+    pending = null;
+    if (s.result) sound.play(s.result === 1 ? 'win' : 'loss');
+    text('result', ['Red wins', 'A draw', 'Your colony wins'][s.result + 1]);
+    summary();
+    $('finish').showModal();
+  }
+  dirty = true;
+}
+const earned = () => s.sites.filter((p) => p?.ticks === 360).length;
+function setup() {
+  for (let i = 0; i < 6; i++) {
+    const b = document.createElement('button');
+    b.id = 'worker' + i;
+    b.innerHTML = i + 1 + '<span id="task' + i + '"></span>';
+    b.onclick = () => select(selected ^ (1 << i));
+    $('team').append(b);
+  }
+  names.forEach((title, i) => {
+    const box = document.createElement('div');
+    box.className = 'site';
+    box.innerHTML =
+      '<button id="site' +
+      i +
+      '"><b>' +
+      title +
+      '<em id="red' +
+      i +
+      '"></em></b><span id="progress' +
+      i +
+      '"></span><i id="bar' +
+      i +
+      '"></i></button><button id="fund' +
+      i +
+      '">Raise</button>';
+    $('sites').append(box);
+    $('site' + i).onclick = () => deploy(i);
+    $('fund' + i).onclick = () => queue([6, i, 0], 'Raise brood at ' + title);
+  });
+  for (let i = 0; i < 16; i++) {
+    const row = document.createElement('div');
+    row.className = 'patch';
+    row.id = 'row' + i;
+    row.innerHTML =
+      '<button id="food' +
+      i +
+      '"><i class="dot"></i><span></span><small></small></button><button id="minus' +
+      i +
+      '">−</button><strong id="count' +
+      i +
+      '"></strong><button id="plus' +
+      i +
+      '">+</button>';
+    $('patches').append(row);
+    $('food' + i).onclick = () => look(s.patches[i].x, s.patches[i].y, 1.1);
+    for (const op of ['plus', 'minus'])
+      $(op + i).onclick = () => {
+        const p = s.patches[i];
+        queue(
+          [op === 'plus' ? 2 : 3, i, 0],
+          (op === 'plus' ? 'Add to ' : 'Remove from ') + foods[p.kind] + ' ' + (i + 1),
+        );
+      };
+  }
+}
+function update() {
+  const ended = s.result !== null;
+  text('score', earned() + ' / 2');
+  text('pause', paused ? 'Resume' : 'Pause');
+  $('pause').disabled = ended;
+  $('step').disabled = ended || !paused;
+  text('clock', clock(Math.ceil((9000 - s.tick) / 30)));
+  text('speed', speed + '×');
+  text('zoom', Math.round(cam.z * 100) + '%');
+  mini.hidden = cam.w >= 3599;
+  text('sugar', s.food[0]);
+  text('protein', s.food[1]);
+  text('upkeep', s.food[0] === 0 ? 'Starving' : '−14 sugar/min');
+  $('upkeep').style.color = s.food[0] < 5 ? 'var(--red)' : '';
+  text('selected', selected ? count(selected) + ' selected' : 'Scout selected');
+  $('scout').setAttribute('aria-pressed', String(!selected));
+  $('all').setAttribute('aria-pressed', String(selected === 63));
+  $('return').disabled = !selected || ended;
+  s.workers.forEach((p, i) => {
+    const nurse = s.sites.some((a) => a?.nurse === i + 1);
+    const job = nurse
+      ? 'Nurse'
+      : p.loaded
+        ? 'Load'
+        : p.order === 0
+          ? 'Food'
+          : p.order === 1
+            ? 'Home'
+            : names[p.order - 2];
+    const b = $('worker' + i);
+    text('task' + i, job);
+    b.setAttribute('aria-pressed', String(!!(selected & (1 << i))));
+    b.classList.toggle('carrying', p.loaded);
+    b.title =
+      'Worker ' + (i + 1) + ' · ' + job + (p.loaded && p.order >= 2 ? ' then ' + names[p.order - 2] : '');
+  });
+  s.sites.forEach((p, i) => {
+    const n = p ? count(p.residents) : 0,
+      near = p ? redNear(s, p) : 0;
+    const coming = s.workers.filter((w) => w.order === 2 + i).length - n;
+    const detail = !p
+      ? 'Uncharted'
+      : p.ticks === 360
+        ? 'Brood raised'
+        : p.paid
+          ? (n < 2 ? 'Need two' : blocked[i] ? 'Blocked' : 'Nursing') +
+            ' · ' +
+            (p.ticks / 30).toFixed(1) +
+            ' / 12s'
+          : n + ' here' + (coming ? ' · ' + coming + ' coming' : !p.visible ? ' · out of sight' : '');
+    text('red' + i, near ? near + ' red' : '');
+    text('progress' + i, detail);
+    if (selected && p && !p.paid) {
+      const group = s.workers.filter((w, j) => selected & (1 << j) && w.order !== i + 2);
+      if (group.length) {
+        const seconds = group.map((w) => {
+          const [x, y] = w.loaded ? s.home : [w.x, w.y];
+          const id = s.workers.indexOf(w) + 1;
+          const speed = 104 + 2 * (id % 5);
+          return Math.hypot(x - p.x, y - p.y) / 108 + (w.loaded ? Math.hypot(x - w.x, y - w.y) / speed : 0);
+        });
+        text(
+          'progress' + i,
+          n + ' here · +' + group.length + ' in ~' + Math.ceil(Math.max(...seconds)) + 's',
+        );
+      }
+    }
+    $('bar' + i).style.width = (p ? p.ticks / 3.6 : 0) + '%';
+    const dest = $('site' + i),
+      fund = $('fund' + i);
+    dest.classList.toggle('held', blocked[i]);
+    dest.disabled = !p || ended;
+    dest.title = p
+      ? (selected ? 'Send ' + count(selected) + ' to ' : 'Scout ') + names[i]
+      : 'Explore the middle of the field';
+    fund.disabled = !eligible(p) || ended;
+    text('fund' + i, p?.ticks === 360 ? 'Raised' : p?.paid ? 'Paid' : 'Raise');
+    fund.title = p?.paid
+      ? 'Already paid'
+      : n < 2
+        ? 'Deploy at least two workers first'
+        : 'Spend 8 sugar and 6 protein to raise brood';
+    fund.setAttribute('aria-label', 'Raise brood at ' + names[i]);
+  });
+  let total = 0;
+  s.patches.forEach((p, i) => {
+    $('row' + i).hidden = !p;
+    if (!p) return;
+    total += p.target;
+    const b = $('food' + i),
+      name = foods[p.kind] + ' ' + (i + 1);
+    b.children[0].classList.toggle('protein', p.kind >= 2);
+    b.children[1].textContent = name;
+    b.children[2].textContent = p.stock + (live(s, p) ? ' left' : ' seen');
+    b.title =
+      'Look at ' +
+      name +
+      ' · ' +
+      (p.kind < 2 ? 'Sugar' : 'Protein') +
+      (live(s, p) ? '' : ' · last seen ' + Math.ceil((s.tick - p.last) / 30) + 's ago');
+    text('count' + i, p.target);
+    $('minus' + i).disabled = !p.target || ended;
+    $('plus' + i).disabled =
+      (!p.stock && p.kind !== 0) || p.target >= s.workers.filter((w) => w.order < 2).length || ended;
+    $('plus' + i).setAttribute('aria-label', 'Add to ' + name);
+    $('minus' + i).setAttribute('aria-label', 'Remove from ' + name);
+  });
+  text('routes', total + ' assigned');
+  const age = lastSeen ? s.tick - lastSeen.tick : Infinity;
+  $('report').hidden = age > 450;
+  if (age <= 450)
+    text(
+      'report',
+      age
+        ? 'Last seen ' + Math.ceil(age / 30) + 's ago  ·  R'
+        : s.enemy.filter(Boolean).length + ' red in sight  ·  R',
+    );
+  const cooldown = (60 - (s.tick % 60)) % 60;
+  text(
+    'orderHead',
+    ended ? 'Finished' : !cooldown ? 'Order ready' : 'In ' + (cooldown / 30).toFixed(1) + 's',
+  );
+  $('pulse').style.width = 100 - cooldown / 0.6 + '%';
+  const hint = selected
+    ? 'Click a shelter to send your party or X to recall.'
+    : s.returning
+      ? 'Your scout is delivering food.'
+      : 'Click ground to scout or select workers to deploy.';
+  text(
+    'order',
+    pending
+      ? 'Queued · ' + pending.label
+      : lastCommand && s.tick - lastCommand.at < 55 && !selected
+        ? 'Sent · ' + lastCommand.label
+        : hint,
+  );
+  $('cancel').hidden = !pending;
+  text(
+    'banner',
+    ended
+      ? 'Field closed · Retry to play again'
+      : notice && notice.until > s.tick
+        ? notice.message
+        : paused
+          ? pending
+            ? 'Queued · Space to run or . to step one order'
+            : selected
+              ? 'Paused · Choose a shelter'
+              : s.tick === 720 && startArgs[3]
+                ? sighting() + ' Pick workers 1–6, then a shelter.'
+                : s.tick === 0
+                  ? 'M for the field · Click to scout · Space to begin'
+                  : 'Paused · Space to resume'
+          : s.sites.some(eligible)
+            ? 'Two workers in place · Raise brood when ready'
+            : s.food[0] === 0
+              ? 'Starving · Find sugar'
+              : '',
+  );
+}
+function render() {
+  if (follow && !drag) center(...s.scout);
+  paint(s, cam, selected, pending, drag);
+  update();
+  dirty = false;
+}
+function frame(now) {
+  const dt = clamp(now - last, 0, 500);
+  last = now;
+  if (!paused && s.result === null) {
+    acc += dt * 30 * speed;
+    while (acc >= 1000 && !paused) {
+      advance();
+      acc -= 1000;
+      if (stepTo && s.tick >= stepTo) {
+        paused = true;
+        stepTo = acc = 0;
+      }
+    }
+  }
+  if (arrows.size) {
+    const dx = arrows.has('arrowright') - arrows.has('arrowleft');
+    const dy = arrows.has('arrowdown') - arrows.has('arrowup');
+    look(cam.x + cam.w / 2 + (dx * dt) / cam.z, cam.y + cam.h / 2 + (dy * dt) / cam.z);
+  }
+  if (dirty) render();
+  requestAnimationFrame(frame);
+}
+function pos(e, el = board) {
+  const b = el.getBoundingClientRect();
+  return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height];
+}
+function point(e) {
+  const [u, v] = pos(e);
+  return [cam.x + u * cam.w, cam.y + v * cam.h];
+}
+function orderAt(x, y, shift, right) {
+  const tag = paint.hit(x, y, cam.z);
+  const near = (a, b, r) => Math.hypot(x - a, y - b) <= r;
+  if (!right && (!tag || shift)) {
+    let worker = -1,
+      distance = Math.max(18, 14 / cam.z);
+    paint.centers().forEach((p, i) => {
+      if (!p) return;
+      const d = Math.hypot(x - p[0], y - p[1]);
+      if (d < distance) {
+        worker = i;
+        distance = d;
+      }
+    });
+    if (
+      worker >= 0 &&
+      !(!shift && selected && s.sites.some((p) => p && near(p.x, p.y, Math.max(72, 34 / cam.z))))
+    ) {
+      select(worker ? (shift ? selected : 0) ^ (1 << (worker - 1)) : 0);
+      return;
+    }
+  }
+  const i = tag?.site ?? s.sites.findIndex((p) => p && near(p.x, p.y, Math.max(72, 34 / cam.z)));
+  if (i >= 0) return deploy(i);
+  if (tag?.home || near(...s.home, 56)) {
+    if (selected) return recall();
+    return move(...s.home);
+  }
+  const patch = tag?.patch ?? s.patches.findIndex((p) => p && near(p.x, p.y, 65));
+  if (patch >= 0) {
+    if (right) return $('plus' + patch).click();
+    if (selected) return hint('Select a shelter to deploy. Use + to staff a trail.');
+    return move(s.patches[patch].x, s.patches[patch].y);
+  }
+  if (selected) return hint('Click a shelter to deploy or S to control your scout.');
+  move(x, y);
+}
+board.oncontextmenu = (e) => e.preventDefault();
+board.onpointerdown = (e) => {
+  if (drag || e.button > 2) return;
+  const [x, y] = point(e);
+  board.setPointerCapture(e.pointerId);
+  drag = {
+    x,
+    y,
+    u: x,
+    v: y,
+    id: e.pointerId,
+    box: e.button === 0 && !e.altKey,
+    right: e.button === 2,
+    cx: cam.x + cam.w / 2,
+    cy: cam.y + cam.h / 2,
+    start: pos(e),
+  };
+};
+board.onpointermove = (e) => {
+  if (drag?.id !== e.pointerId) return;
+  const [u, v] = pos(e),
+    dx = u - drag.start[0],
+    dy = v - drag.start[1];
+  if (Math.hypot(dx * board.clientWidth, dy * board.clientHeight) > 5) drag.moved = true;
+  if (drag.moved && !drag.box) look(drag.cx - dx * cam.w, drag.cy - dy * cam.h);
+  drag.u = cam.x + clamp(u, 0, 1) * cam.w;
+  drag.v = cam.y + clamp(v, 0, 1) * cam.h;
+  dirty = true;
+};
+board.onpointerup = (e) => {
+  if (drag?.id !== e.pointerId) return;
+  if (drag.box) board.onpointermove(e);
+  const d = drag;
+  drag = null;
+  dirty = true;
+  if (d.moved && d.box) {
+    let mask = e.shiftKey ? selected : 0;
+    paint.centers().forEach((p, i) => {
+      if (p && i && (p[0] - d.x) * (p[0] - d.u) <= 0 && (p[1] - d.y) * (p[1] - d.v) <= 0)
+        mask |= 1 << (i - 1);
+    });
+    select(mask);
+  } else if (!d.moved && (d.box || d.right)) orderAt(...point(e), e.shiftKey, d.right);
+};
+board.onpointercancel = board.onlostpointercapture = (e) => {
+  if (drag?.id === e.pointerId) {
+    drag = null;
+    dirty = true;
+  }
+};
+board.onwheel = (e) => {
+  e.preventDefault();
+  if (!drag) zoom(e.deltaY > 0 ? 0.8 : 1.25, ...pos(e));
+};
+mini.onpointerdown = (e) => {
+  const [u, v] = pos(e, mini);
+  look(u * 3600, v * 2400, Math.max(cam.z, 0.84));
+};
+function modal(id) {
+  arrows.clear();
+  if (!paused) toggle();
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
+  $(id).showModal();
+}
+$('pause').onclick = toggle;
+$('step').onclick = () => {
+  if (!paused || s.result !== null) return;
+  toggle();
+  stepTo = s.tick + 60 - (s.tick % 60);
+};
+$('sound').onclick = () => {
+  muted = !muted;
+  sound.mute(muted);
+  if (!muted) sound.unlock();
+  text('sound', muted ? 'Unmute' : 'Mute');
+  $('sound').setAttribute('aria-pressed', String(muted));
+  $('sound').title = muted ? 'Enable game cues' : 'Mute game cues';
+};
+$('speed').onclick = () => {
+  speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1;
+  dirty = true;
+};
+$('retry').onclick = $('again').onclick = () => start(startArgs);
+$('new').onclick = $('another').onclick = () => modal('chooser');
+$('help').onclick = () => modal('guide');
+$('meadow').onclick = () => start([1, 560, 2, 0]);
+$('fresh').onclick = () => start([random(32), [360, 560, 760][random(3)], 2, 0]);
+$('rush').onclick = () => start([5, 360, rollContact(), 1]);
+$('scout').onclick = () => select(0);
+$('all').onclick = () => select(63);
+$('return').onclick = recall;
+$('cancel').onclick = () => {
+  pending = null;
+  dirty = true;
+};
+$('report').onclick = locate;
+$('zoom').onclick = overview;
+$('in').onclick = () => zoom(1.25);
+$('out').onclick = () => zoom(0.8);
+for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
+window.onkeydown = (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
+  const k = e.key.toLowerCase();
+  if (k.startsWith('arrow')) {
+    e.preventDefault();
+    arrows.add(k);
+    return;
+  }
+  if (k === ' ') e.preventDefault();
+  if (e.repeat) return;
+  if (k === ' ') toggle();
+  else if (k === '.') $('step').click();
+  else if (k === 'a') select(63);
+  else if (k === 's') select(0);
+  else if (k === 'x') recall();
+  else if (/^[1-6]$/.test(k)) select(selected ^ (1 << (Number(k) - 1)));
+  else if (k === 'escape') {
+    drag = null;
+    pending = null;
+    select(0);
+  } else if (k === 'm') overview();
+  else if (k === 'r') locate();
+  else if (k === 'h') look(...s.home, 1);
+  else if (['n', 'c', 'd'].includes(k)) {
+    const site = s.sites[['n', 'c', 'd'].indexOf(k)];
+    if (site) look(site.x, site.y, 1.45);
+    else hint('Scout the middle of the field to find shelters.');
+  } else if (k === 'f') {
+    follow = !follow;
+    dirty = true;
+    if (follow) center(...s.scout, Math.max(1, cam.z));
+  } else if (k === '?') modal('guide');
+};
+window.onkeyup = (e) => arrows.delete(e.key.toLowerCase());
+window.onblur = () => arrows.clear();
+window.onresize = () => {
+  dirty = true;
+};
+document.onvisibilitychange = () => {
+  if (document.hidden && !paused) toggle();
+};
+function boot() {
+  setup();
+  paint = makeField(board, mini);
+  const query = new URLSearchParams(location.search);
+  const rival = query.get('rival');
+  if (document.documentElement.hasAttribute('data-supply')) start([1, 560, 2, 0]);
+  else if (query.get('start') === 'home') {
+    const map = Number(query.get('map')),
+      gap = Number(query.get('gap'));
+    start([
+      Number.isInteger(map) && map >= 0 && map < 32 ? map : 0,
+      [360, 560, 760].includes(gap) ? gap : 560,
+      2,
+      0,
+    ]);
+  } else start([5, 360, contactPlans.find((id) => String(id) === rival) ?? rollContact(), 1]);
+  window.state = () => s;
+  window.camera = () => ({ ...cam });
+  window.renderMode = paint.mode;
+  requestAnimationFrame(frame);
+}
+if (field.naturalWidth) boot();
+else field.onload = boot;
