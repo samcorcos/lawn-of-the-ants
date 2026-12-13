@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Three shelters · Lawn of the Ants</title>
+<style>/*STYLE*/</style>
+<header>
+  <div class="brand"><span aria-hidden="true">✳</span> Lawn of the Ants</div>
+  <div class="chapter" id="chapter">Three shelters</div>
+  <div class="spacer"></div>
+  <time id="clock">4:36</time>
+  <button id="speed" aria-label="Change game speed">1×</button>
+  <button id="pause" class="gold" aria-keyshortcuts="Space">Resume</button>
+  <button id="step" title="Run to next order window (.)" aria-keyshortcuts=".">Step</button>
+  <button id="sound" aria-pressed="false" title="Mute game cues">Mute</button>
+  <button id="retry">Retry</button><button id="new">New field</button><button id="files">Save / load</button><button id="help">Guide</button>
+</header>
+<main>
+  <section class="playfield">
+    <div id="viewport">
+      <canvas id="board" tabindex="0" aria-label="Field. Click to scout, drag to select workers, middle-drag to pan."></canvas>
+      <div class="lens"><button id="base" title="Inspect the discovered red nest (B)" aria-keyshortcuts="B" hidden></button><button id="out" aria-label="Zoom out">−</button><button id="zoom" title="Toggle whole field (M)">80%</button><button id="in" aria-label="Zoom in">+</button></div>
+      <button id="report" title="Center the latest sighting (R)" hidden></button>
+      <canvas id="mini" width="360" height="240" aria-label="Field overview. Click to pan."></canvas>
+      <div id="banner" role="status"></div>
+    </div>
+    <section class="orders">
+      <div class="command"><strong id="orderHead"></strong><span id="order" aria-live="polite"></span><button id="cancel" hidden>Cancel</button></div>
+      <div class="meter"><div id="pulse"></div></div>
+      <div class="keys"><span><kbd>Space</kbd> Pause</span><span><kbd>M</kbd> Field</span><span><kbd>F</kbd> Follow</span><span><kbd>R</kbd> Red</span><span><kbd>Drag</kbd> Select</span><span><kbd>↑↓←→</kbd> Pan</span></div>
+    </section>
+  </section>
+  <aside>
+    <section class="mission">
+      <div class="line"><h1>Hatch at two sites</h1><strong id="score">0 / 2</strong></div>
+      <div class="food"><span><i></i><b id="sugar"></b> Sugar</span><span><i></i><b id="protein"></b> Protein</span><span id="upkeep">−14 sugar/min</span></div>
+    </section>
+    <section class="roster">
+      <div class="line"><h2>Colony</h2><span id="selected"></span></div>
+      <div id="team"></div>
+      <div class="buttons"><button id="scout">Scout <small>S</small></button><button id="all">All six <small>A</small></button><button id="return">Recall <small>X</small></button></div>
+    </section>
+    <section class="shelters">
+      <div class="line"><h2>Shelters</h2><span>Brood costs 8 sugar · 6 protein</span></div>
+      <div id="sites"></div>
+    </section>
+    <section class="harvest">
+      <div class="line"><h2>Foraging</h2><span id="routes"></span></div>
+      <div id="patches"></div>
+    </section>
+  </aside>
+</main>
+<dialog id="guide">
+  <h2>Field experiment</h2><h1>Hold two shelters</h1>
+  <p id="brief">You have one scout and six workers. A rival colony is trying to raise brood on the same ground. Finish at two different sites first.</p>
+  <p><b>Scout.</b> Click ground to explore and food to carry a load home. Press M for the whole field. Scout the middle of the clearing to look for shelters. Your scout sees farther than your workers. Follow a scout’s approach back to look for workers. Find the red nest to mark it on the map. B returns your camera there. Ants disappear when they leave sight. Press R to inspect a red sighting. A dashed red ring marks a past shelter report for up to 15 seconds.</p>
+  <p><b>Commit a party.</b> Pick workers with 1–6 or drag a box. Click a discovered shelter to deploy them. Workers carrying orange loads deliver before deploying. Select a worker and press X to recall it. N, C and D inspect North, Center and South. Hold Shift with these keys or click Party to select everyone assigned there, including workers still walking. The travel estimate starts at departure.</p>
+  <p><b>Raise brood.</b> Once two workers arrive, pay 8 sugar and 6 protein. One becomes a nurse. For 12 seconds of progress, your remaining helpers must outnumber red guards on the site. A tie stops the clock. Earned time stays. A near-site count includes passing workers. The progress bar tells you if any are actually blocking the entrance.</p>
+  <p><b>Keep food coming.</b> Use + and − to staff trails. Adding a worker can pull one off another trail. Twenty seconds without sugar can cost the colony. At dusk, completed broods win, then partial progress. After a loss you can retry from a prolonged block. The match starts paused at the first order window after two seconds of stalled progress.</p>
+  <p>One order takes effect every two seconds. A new order replaces the pending one. Use Space to plan. While paused, Step (.) runs to the next order window. Middle-drag to pan and scroll to zoom.</p>
+  <button class="gold" data-close>Back to the field</button>
+</dialog>
+<dialog id="archive" aria-labelledby="filetitle">
+  <h2>Three shelters</h2><h1 id="filetitle">Save or load a field</h1>
+  <p id="fileSummary"></p>
+  <button class="option" id="download"><b>Save this field</b><span>Download a small file with your orders. Keep this copy of the game to reopen it.</span></button>
+  <button class="option" id="upload"><b>Load a saved field</b><span>Choosing a valid file replaces the current field. Save it first to keep your progress.</span></button>
+  <input id="filePicker" type="file" accept=".json,application/json" hidden>
+  <p role="status" id="fileStatus">Files stay on this computer.</p>
+  <button data-close>Back to the field</button>
+</dialog>
+<dialog id="chooser">
+  <h2>Three shelters</h2><h1>Choose a start</h1>
+  <button class="option" id="rush"><b>First contact</b><span>24 seconds in. Check where red workers have gathered. Decide which two shelters to contest.</span></button>
+  <button class="option" id="meadow"><b>Supply run</b><span>Start at home. Scout the clearing, supply two shelters and race a moving red colony. Retry on the same ground.</span></button>
+  <button class="option" id="ridge"><b>Second wave</b><span>Start at the nest. Race a roaming rival. Finished broods stay yours when their workers move.</span></button>
+  <button class="option" id="fresh"><b>From the nest</b><span>Explore a new field from the first second. Find protein, assign workers and race a roaming rival.</span></button>
+  <button data-close>Keep playing</button>
+</dialog>
+<dialog id="finish">
+  <h2>Three shelters</h2><h1 id="result"></h1><p id="resultLine"></p>
+  <table aria-label="Final brood progress"><thead><tr><th>Shelter</th><th>Your colony</th><th>Red colony</th></tr></thead>
+    <tbody>
+      <tr><th>North</th><td id="mine0"></td><td id="theirs0"></td></tr>
+      <tr><th>Center</th><td id="mine1"></td><td id="theirs1"></td></tr>
+      <tr><th>South</th><td id="mine2"></td><td id="theirs2"></td></tr>
+    </tbody>
+  </table>
+  <button class="gold" id="reconsider" hidden></button>
+  <button id="again">Retry field</button> <button id="another">New field</button> <button data-close>Inspect</button>
+</dialog>
+<script>
+'use strict';
+const bytes = Uint8Array.from(atob('WASM_BYTES'), c => c.charCodeAt(0));
+const field = new Image();
+field.src = 'data:image/png;base64,TERRAIN_BYTES';
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const yardMotion = {ambientLightTime: t => reduced.matches ? 0 : t};
+/*SCRIPTS*/
+</script>
+</html>
