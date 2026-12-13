@@ -25,7 +25,7 @@
     [
       'Into the backyard',
       'The backyard',
-      'Your colony has outgrown the grass. Only the clover is mapped. Walk into the dark with WASD or click to scout. Shift-click food to send a worker without leaving your search.',
+      'Only clover is mapped. Shift-click it to send a worker, then scout with WASD. Press R to check a red sighting. Follow a carrier to find its nest, or press Q and click food to redirect a trail.',
       'Find enough food for three broods, 40 sugar and 8 protein before the reds. Press F to follow your scout.',
       7,
     ],
@@ -288,7 +288,11 @@
         ? 'Play again →'
         : 'Start mission →';
     $('aside').textContent = save
-      ? 'Paused at ' + time(save.tape.tick / 30) + ' · Space to resume'
+      ? save.tape.tick || save.details.order || save.details.move || save.details.orders?.length
+        ? 'Paused at ' + time(save.tape.tick / 30) + ' · Space to resume'
+        : save.details.paused
+          ? 'Choose an opening move, then press Space.'
+          : 'Your first move starts the clock.'
       : level === 5
         ? 'Each mission starts with a fresh nest.'
         : level === 4

@@ -76,6 +76,8 @@ async function run(browser, viewport, restore) {
           selected: Array.from({ length: 4 }, (_, i) => el('lead' + i).style.color),
           stores: ['a3', 'a4', 'b3', 'b4'].map((id) => el(id).textContent),
           paused: el('pause').textContent,
+          audio: el('audio').textContent,
+          waiting: w.colonyLens.read().waiting,
         },
       };
     }, ms);
@@ -144,8 +146,27 @@ async function run(browser, viewport, restore) {
     const start = await launch();
     assert.equal(start.s[0], 0, 'Race advanced before first order');
     assert.deepEqual(start.s.slice(20, 23), [1, 0, 4]);
-    await click('lead0');
-    const first = await capture(5000);
+    assert.equal(start.ui.waiting, true);
+    // Even before tick one, a player can pause, frame a shot and issue an order.
+    if (restore) await reload(start);
+    await page.keyboard.press('Space');
+    await page.keyboard.press('1');
+    await click('audio');
+    await click('zoom');
+    const opening = await capture(500);
+    assert.deepEqual(opening.s, start.s);
+    assert.equal(opening.ui.paused, 'Resume');
+    assert.equal(opening.ui.waiting, false);
+    assert.notEqual(opening.ui.audio, start.ui.audio);
+    assert.notDeepEqual(opening.ui.camera, start.ui.camera);
+    if (restore) await reload(opening);
+    await page.keyboard.press('Space');
+    const moving = await capture(500);
+    assert.equal(moving.s[0], 0.5, 'Space did not start the planned opening');
+    assert.equal(moving.s[108], 0, 'Opening clover order lost');
+    await click('audio');
+    await click('zoom');
+    const first = await capture(4500);
     assert.equal(first.s[44], 1, 'Clover trail did not open');
     await click('lead2');
     await capture(1000);
@@ -192,7 +213,7 @@ async function run(browser, viewport, restore) {
     assert.equal(hatch.s[7], 1, 'Brood failed to hatch');
     assert.equal(hatch.s[9], 9, 'Wrong adult count');
     assert.deepEqual(errors, []);
-    return { checkpoint, active, scout, food, nursery, hatch };
+    return { moving, checkpoint, active, scout, food, nursery, hatch };
   } catch (err) {
     console.error(test, err.message, errors);
     try {
@@ -220,7 +241,7 @@ async function run(browser, viewport, restore) {
     const resumed = await run(browser, viewport, true);
     for (const stage of Object.keys(control))
       compare(resumed[stage], control[stage], stage + ' vs uninterrupted play');
-    console.log('PASS', viewport, 'two reloads, identical 720-float snapshots and UI through hatch');
+    console.log('PASS', viewport, 'four reloads, identical 720-float snapshots and UI through hatch');
   } finally {
     await browser.close();
   }

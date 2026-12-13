@@ -14,6 +14,12 @@ Open **lawn.html** in a desktop browser. The entire [five-mission playtest](http
 
 **Each mission starts a fresh world.** The journal connects the races. Workers, trails, food and terrain reset between missions. Both nests live in the same world during the fifth mission. Founding time and daughter deliveries stay in the journal. Continuing that world into the garden and winning a species campaign remain future work.
 
+## First contact in the backyard
+
+In missions four and five, hold **WASD** to walk past known food without committing your scout to a delivery. Click food to collect it. **R** locates a visible rival caravan, a contested working trail or the latest report. Follow a loaded red ant to find its entrance. Once the ant leaves sight the report stays put and expires after 15 game seconds. **F** returns to the scout.
+
+Click a working ant or press **Q** to choose a crew, then click another patch to redirect it. **X** recalls the crew. **Esc** cancels the remaining changes. A worker carrying food finishes the trip. **V** hides the field markings. The campaign retains its own opponent, empty-trail fallback and replays. These orders compete for deliveries. They do not command territorial defense.
+
 ## Check the live colony
 
 Press **M** during a mission. The clock keeps running until you pause. Select a worker to see its job, then choose **Follow** to go back to the field with the camera on that worker. **F** returns to the scout. Following changes the camera only. You still steer the scout.
@@ -28,7 +34,7 @@ Use Tab to reach the replay controls. Within the journal recordings or turning p
 
 ## Trail camera
 
-With the optional tactical build, order your scout to a food patch in the first three missions. Press **R** to see the trail from the nest to that patch, **V** to hide or show markings and **Z** to follow the scout or return to the meadow. Change trails with **1–4** even while paused. Resuming a saved race restores the trail and markings. The backyard, atlas and replays keep their map views. Both builds use the same Rust rules.
+With the optional tactical build, order your scout to a food patch in the first three missions. Press **R** to see the trail from the nest to that patch, **V** to hide or show markings and **Z** to follow the scout or return to the meadow. Change trails with **1–4** even while paused. Resuming a saved race restores the trail and markings. The backyard uses the scout camera described above. The atlas and replays keep their map views. Both builds use the same Rust rules.
 
 ## Review a race
 
@@ -53,7 +59,7 @@ rustup target add wasm32-unknown-unknown
 python3 campaign/build.py
 ```
 
-The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `b71911a` for grass and `64240da` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
+The builder expects campaign-compatible clients from [grass #18](https://github.com/samcorcos/lawn-of-the-ants/pull/18) in `crates/grass` and [backyard #20](https://github.com/samcorcos/lawn-of-the-ants/pull/20) in `prototypes/yard`. The tested revisions are `4ffb180` for grass and `619a7a7` for the backyard. While these changes are separate, point it to trusted local source directories containing the `window.expedition` integration.
 
 ```sh
 python3 campaign/build.py --grass /path/to/crates/grass --yard /path/to/prototypes/yard
@@ -78,6 +84,7 @@ node campaign/atlas.test-browser.cjs  # includes journey.cjs
 node campaign/focus.test-browser.cjs
 node campaign/live.test-browser.cjs
 node campaign/live-yard.test-browser.cjs
+node campaign/scout.test-browser.cjs
 
 # Repeat the browser checks with the tactical build and check the camera.
 python3 campaign/build.py --tactical
