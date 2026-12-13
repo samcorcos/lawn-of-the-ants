@@ -676,5 +676,13 @@
     "title": "The checklist now separates the cost of scouting from the value of a discovery.",
     "pr": 24,
     "files": 1
+  },
+  {
+    "sha": "ea4cb665dd7bfdfea3c7b83100161bba3b0162dc",
+    "time": 1797199761,
+    "title": "Across ten rival openings, the scout still missed the moment to redirect in all 16 forced-loss cases.",
+    "pr": 83,
+    "files": 8,
+    "games": 230400
   }
 ]
