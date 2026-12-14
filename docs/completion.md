@@ -19,7 +19,13 @@ The December 13 Three Shelters session ended at 1:02. Movement felt poor, the co
 | Regroup after a failed raid | In the [recovery check](https://github.com/samcorcos/lawn-of-the-ants/blob/479c216/prototypes/long_trail/recovery.cjs), five attackers fell on approach. Replacements stayed out of the lost group even when they reused a worker slot. The scout and a new group accepted orders afterward. | The [#99 probe](https://github.com/samcorcos/lawn-of-the-ants/issues/99) closed with evidence of a failed approach. Repeated interruptions inside siege range remain unconfirmed. |
 
 - [ ] A player can explain the win condition, distinguish stock from living ants and see how food becomes workers.
-- [ ] After the first trail, the player can decide who keeps gathering and who stays home, see the cost, and still lead an ant. Standing labor priorities and deliberate brood investment are proposals.
+- [ ] After the first trail, the player can decide who keeps gathering and who stays home, see the cost, and still lead an ant. Compare the [local trials](research/first-encounter.md#local-colony-trials) with the public draft. Independent review and human play remain open.
+
+- [ ] A player can explain what home will lose by sending the founding party, find both nests again and change staffing after an interception.
+
+**Local implementation.** First Colony tested the scout handing a route to workers, paid nursing and excavation. Two Nests carries the same yard into a second pantry and nursery. These experiments are separate from [draft #98](https://github.com/samcorcos/lawn-of-the-ants/pull/98). Neither advances a tracker check.
+
+**Scripted validation.** The Two Nests south route reached a local hatch and returned to play from saves during the crossing and after landing. It could finish after a single settlement order. A working replay leaves the value of further decisions unresolved. [Staffing review](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7687794784) and [founding review](https://github.com/samcorcos/lawn-of-the-ants/issues/104) are pending.
 
 **Next observation.** Watch an uncoached Wild match. What sighting changes the player's plan? Can they recover in the same yard, or does waiting for one large raid win too easily? Keep campaign integration and balance sweeps on hold. The [separate pot experiment](research/first-encounter.md#tests-for-the-opening) found that a stationary lookout could handle the second wave. It leaves the value of active scouting open.
 

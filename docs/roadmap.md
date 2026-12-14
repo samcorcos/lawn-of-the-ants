@@ -13,7 +13,7 @@ The player who found the popsicle should still recognize that first route hours 
 
 ## When colony management begins
 
-**Planned for Stage 1, A patch of grass, as soon as the first trail runs on its own.** This belongs in development phase 1, the first interactive route. The standalone Long Trail currently auto-hatches workers and allows direct orders. It has no colony policy or caste controls. No amount of food unlocks them in this build.
+**Stage 1, A patch of grass, includes colony management.** The first scout finds food and leads a trip. Once workers can repeat it, the player decides what those deliveries build and where to spend attention. Keep the scout available throughout. This belongs in development phase 1. The [public skirmish draft](https://github.com/samcorcos/lawn-of-the-ants/pull/98) lets players assign gatherers and guards. It still hatches workers automatically. The [isolated colony trials](research/first-encounter.md#local-colony-trials) explore the next decisions.
 
 **Who does the work today?** Try a standing order at the home nest. With a safe trail and food piling up, move two of eight workers from hauling to tending brood. Show the change in return trips and time to the next worker before committing. A red scout appears where the trail narrows. Pull those same two workers away to guard the bend, or leave them caring for brood and reroute the carriers? A change costs walking time. The player can take any one ant back under direct control, then release it to the colony. Preserve manual orders. Show the assigned and actual crews if a worker is still on the way.
 

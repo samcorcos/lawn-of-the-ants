@@ -60,3 +60,16 @@ Keep a selection ring, destination feedback and one current intention. Put actio
 | 4. Human play | Give an unfamiliar player the same build without a guide. Watch for discovery, voluntary changes of plan, understanding why a loss occurred and a self-directed second attempt. Ask what they wanted to do when red appeared. | A player manages the sidebar, waits for the result or cannot recover. Report confusion and abandonment. A script cannot validate enjoyment. |
 
 One integrator owns the playable scene. Movement, input, camera and independent evaluation can proceed in parallel against the same recorded inputs. Compare changes in that scene before batch simulations. Keep the old field for regression evidence. Resume campaign, colony automation, broader species production and multiplayer expansion once the opening works. The seven-stage vision is unchanged.
+
+
+## Local colony trials
+
+These are offline working builds outside [#98](https://github.com/samcorcos/lawn-of-the-ants/pull/98). Public code and campaign progress are unchanged. The loss of agency in earlier playtests prompted two experiments.
+
+**First Colony, rules 4.** The scout makes one trip. Two workers can repeat it. A worker tending brood or digging a chamber gives up foraging and defense. Recall pauses the job. The three nearby sources provide 37 food. A lossless daughter costs at least 46 including workers and chambers. Finding both smaller flank caches brings the total to 54. Compare that quieter route with holding a contested crossing. A [single scripted Wild run](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7687794784) reached maturity at 4:45. That leaves the fixed opening and mass attack objections open.
+
+**Two Nests, rules 5.** The same yard continues at maturity. Three workers leave with provisions. A shorter trip to local food can justify losing nurses at home. A direct order to return a worker counts toward home defense only after arrival. Raising three workers locally with three stationed at home finishes this scenario. The rival can contest the trail and destroy home but cannot found its own daughter. Sharing labor between nests is an abstraction awaiting [biology review](https://github.com/samcorcos/lawn-of-the-ants/issues/104).
+
+On Wild 2026 the first clash checkpoint showed three rivals at tick 3060. The player could send three nurses south at tick 9370, leaving zero workers stationed at the entrance. With no further orders the scenario finished at tick 11559 (6:25 at 30 Hz). Existing carriers eventually came home. Saves restored the same player view en route and after arrival. These are local scripted observations from the engine with SHA-256 `3c395a7dbcb0819b73fdacc76d85a1f108776acd85be01654eec561bbee537f2`. A local hash identifies the experiment but does not make it publicly reproducible.
+
+**What would change the decision?** Compare an empty crossing with an observed patrol at the same site. Can the player explain why to send nurses now, keep raising workers or scout the other rim? Check whether the shorter route still matters if the new nest only stores food. Compare with the [founding conditions](https://github.com/samcorcos/lawn-of-the-ants/issues/22) before any campaign integration. Do not add busywork solely to interrupt a well defended, automated route.
