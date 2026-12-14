@@ -2,18 +2,20 @@
 
 **Let the player see a surprising result, use it to win a second encounter and learn its name if they want.** No quiz, required reading, XP for opening a note or permanent tier score. A useful trait should make us change a route, choose a different nest or reconsider a founder.
 
-Prioritize the [first real-time encounter](player-agency.md). The following are proposals, subject to independent design review, species evidence and playtesting. They describe how to teach through [the same world at different scales](../scales.md).
+Prioritize the [first real-time encounter](first-encounter.md). The following are proposals, subject to independent design review, species evidence and playtesting. They describe how to teach through [the same world at different scales](../scales.md).
 
-## First minute · a delivery worth more than a fight
+## First minute · what did that red ant tell you?
 
-In the proposed [first contact experiment](https://github.com/samcorcos/lawn-of-the-ants/issues/71), a single red ant crosses a trail. Follow it to see where the others are. In one version the scout discovers a group approaching a worker carrying the last protein needed for brood. In another the rival workers keep gathering elsewhere. Pulling help off clover can cost the next delivery. Watch how many workers can actually arrive in time.
+The [crossing in #71](https://github.com/samcorcos/lawn-of-the-ants/issues/71#issuecomment-7678782398) was rejected because a fixed defense beat scouting. The [earlier fork](https://github.com/samcorcos/lawn-of-the-ants/pull/70) also failed its two-order test. Retain both as comparisons.
 
-1. Let the player read the scene before offering advice. The camera follows the ant. Highlight a selected worker and its destination without hiding the load. Never show a red order beyond local sight.
-2. Let the player choose. Start with the simplest order that can change the outcome. [The fork study](https://github.com/samcorcos/lawn-of-the-ants/blob/19bea69/prototypes/fork/results.md) tried staffing, a waypoint and an escort for outbound workers. It failed because a fixed split kept winning. Do not require an escort on the return trip. Test whether intervention adds anything to a detour or delegated response.
-3. Show the result at the nest. A carried item enters the pantry once. Workers start tending brood. Follow the same crew back to the fork or leave it working and scout elsewhere. If a delay matters, make the late carrier findable.
-4. Offer a short explanation anchored to actual events. Example copy if the trace supports it — *Two workers took the rim. The brood got its protein. Nobody came back with clover.* Tap a delivery to find the carrier. Tap a missing delivery to reveal the uncovered route. Never invent what another route would have earned.
+Use [The Long Trail](first-encounter.md) for the next observation. [Review #96](https://github.com/samcorcos/lawn-of-the-ants/issues/96) still calls for revision. Before writing field notes, watch what an unfamiliar player does with one sighting.
 
-For the next encounter keep the layout fixed and change only the visible red turn. Then repeat from the opposite seat. A new player who changes plans and can point to the clue has learned something useful. If both encounters reward one opening script, fix the encounter first. Ask whether they wanted to stay with the worker and whether they trusted the colony enough to leave. Track voluntary retries without prompting. Run the same test without field notes to separate a fun decision from a good explanation.
+1. **Notice a clue.** A red worker carrying food shows that it found something. Its direction may suggest a route home. An empty scout gives different information. Neither reveals the size of the opposing colony.
+2. **Make a prediction.** Will following that carrier reveal a second food source or lead to guards? The player can steer the scout while a crew keeps hauling. Calling that crew away gives up time on the food trail.
+3. **Check what happened.** Follow the visible ant around the planter. When it disappears, the last sighting stays put. Let the player return to the same bend and see whether the trail is still busy. Count only deliveries that actually arrived.
+4. **Offer an explanation later.** If a player sees several carriers taking the same path, a future optional note could ask how ants recruit nestmates. Separate the observed trips from hypotheses about scent. The current simulation sends workers along assigned routes and does not demonstrate chemical recruitment.
+
+Watch for a player returning to investigate or changing orders without a prompt. If waiting for a large army works every time, an explanation cannot make that choice interesting. Keep the encounter and the teaching proposal separate until the decision works.
 
 ## Three clocks for choosing an ant build
 
