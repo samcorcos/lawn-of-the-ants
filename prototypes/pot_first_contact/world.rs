@@ -32,7 +32,6 @@ pub const NORTH_PATCH_STOCK: u32 = 10;
 pub const BACKUP_STOCK: u32 = 24;
 
 pub const BLUE_WATCH_POS: (i32, i32) = (-200, -365);
-pub const BLUE_PROBE_POS: (i32, i32) = (175, -355);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Seat {
@@ -59,9 +58,9 @@ pub enum Field {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScoutMode {
-    /// 6 haulers + 1 non-hauling scout (matches #98 Long Trail).
+    /// 6 haulers + 1 non-hauling scout stationed at the pot-bend watch post.
     DedicatedScout,
-    /// 6 workers total; probing past the bend pulls Worker 0 off food hauling.
+    /// 6 haulers total; no dedicated scout at the watch post.
     HaulerScout,
 }
 
@@ -272,7 +271,6 @@ pub enum AntRole {
 pub enum AntJob {
     Gather(PatchId),
     ReturnHome,
-    MoveTo(SubPos),
     Hold(SubPos),
 }
 
@@ -299,7 +297,6 @@ pub struct Patch {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Order {
     SetHaulerPatch { worker_id: usize, patch: PatchId },
-    MoveScout(SubPos),
     HoldScout(SubPos),
 }
 
@@ -342,11 +339,11 @@ pub struct VisibleEnemyView {
 #[derive(Clone, Debug)]
 pub struct World {
     pub tick: u32,
-    pub scout_mode: ScoutMode,
     pub player_seat: Seat,
     pub stored: [u32; 2],
     pub patches: [Patch; 4],
     pub ants: Vec<Ant>,
+    pub rival_empty_known: [bool; 4],
     pub winner: Option<Seat>,
 }
 
@@ -417,7 +414,7 @@ impl World {
                 id: next_id,
                 seat: player_seat,
                 role: AntRole::DedicatedScout,
-                pos: maybe_mirror((-450, -250), mirrored),
+                pos: player_nest,
                 carrying: false,
                 job: AntJob::Hold(maybe_mirror(BLUE_WATCH_POS, mirrored)),
                 assigned_patch: None,
@@ -478,11 +475,11 @@ impl World {
 
         Self {
             tick: 0,
-            scout_mode,
             player_seat,
             stored: [0, 0],
             patches,
             ants,
+            rival_empty_known: [false; 4],
             winner: None,
         }
     }
@@ -566,16 +563,6 @@ impl World {
                         }
                     }
                 }
-                Order::MoveScout(dest) => {
-                    if let Some(ant) = self.ants.iter_mut().find(|a| a.seat == seat && a.id == 6) {
-                        ant.job = AntJob::Hold(dest);
-                    } else if self.scout_mode == ScoutMode::HaulerScout
-                        && let Some(ant) =
-                            self.ants.iter_mut().find(|a| a.seat == seat && a.id == 0)
-                    {
-                        ant.job = AntJob::MoveTo(dest);
-                    }
-                }
                 Order::HoldScout(dest) => {
                     if let Some(ant) = self
                         .ants
@@ -594,6 +581,18 @@ impl World {
             return;
         }
         self.tick += 1;
+
+        let rival_seat = self.player_seat.other();
+        for patch in &self.patches {
+            if patch.stock == 0
+                && self
+                    .ants
+                    .iter()
+                    .any(|a| a.seat == rival_seat && dist_sq_sub(a.pos, patch.pos) <= SIGHT_SQ_SUB)
+            {
+                self.rival_empty_known[patch.id.index()] = true;
+            }
+        }
 
         let blue_nest = self.nest_pos(Seat::Blue);
         let red_nest = self.nest_pos(Seat::Red);
@@ -615,7 +614,7 @@ impl World {
             let goal = match job {
                 AntJob::Gather(pid) => self.patches[pid.index()].pos,
                 AntJob::ReturnHome => nest,
-                AntJob::MoveTo(p) | AntJob::Hold(p) => p,
+                AntJob::Hold(p) => p,
             };
 
             let pos = self.ants[idx].pos;
@@ -664,18 +663,20 @@ impl World {
                             // Patch stripped! Non-adaptive haulers walk home empty, recording a wasted trip.
                             self.ants[idx].wasted_empty_trips += 1;
                             if self.ants[idx].seat != self.player_seat {
-                                // Rival adapts locally upon discovering the empty patch on site.
+                                // Rival adapts using only locally observed patch-depletion memory.
+                                self.rival_empty_known[pid.index()] = true;
                                 let fallback = if self.ants[idx].seat == Seat::Blue {
                                     PatchId::BlueBackup
                                 } else {
                                     PatchId::RedBackup
                                 };
-                                let next_patch =
-                                    if self.patches[PatchId::NorthPatch.index()].stock > 0 {
-                                        PatchId::NorthPatch
-                                    } else {
-                                        fallback
-                                    };
+                                let next_patch = if pid != PatchId::NorthPatch
+                                    && !self.rival_empty_known[PatchId::NorthPatch.index()]
+                                {
+                                    PatchId::NorthPatch
+                                } else {
+                                    fallback
+                                };
                                 self.ants[idx].assigned_patch = Some(next_patch);
                                 self.ants[idx].job = AntJob::Gather(next_patch);
                             } else {
@@ -688,11 +689,6 @@ impl World {
                             self.ants[idx].carrying = false;
                             self.stored[seat_idx(seat)] += 1;
                         }
-                        if let Some(pid) = self.ants[idx].assigned_patch {
-                            self.ants[idx].job = AntJob::Gather(pid);
-                        }
-                    }
-                    AntJob::MoveTo(_) => {
                         if let Some(pid) = self.ants[idx].assigned_patch {
                             self.ants[idx].job = AntJob::Gather(pid);
                         }

@@ -8,8 +8,8 @@
 mod world;
 
 use world::{
-    AntRole, BLUE_BACKUP_POS, BLUE_PROBE_POS, Field, Order, POT_RADIUS_PX, PatchId, PlayerView,
-    RED_BACKUP_POS, SCALE, ScoutMode, Seat, SubPos, TICKS_PER_SEC, World, dist_sq_sub,
+    AntRole, Field, Order, POT_RADIUS_PX, PatchId, PlayerView, SIGHT_PX, ScoutMode, Seat,
+    TARGET_FOOD, TICKS_PER_SEC, World,
 };
 
 pub const MIN_REACTION_TICKS: u32 = TICKS_PER_SEC; // 1.0 s human-paced reaction delay at 30 Hz
@@ -42,18 +42,14 @@ impl PolicyKind {
             PolicyKind::AutoLocalReaction => "AutoLocalReaction".to_string(),
             PolicyKind::BlindRush => "BlindRush".to_string(),
             PolicyKind::TimedSwitch(t) => format!("TimedSwitch({t})"),
-            PolicyKind::ScoutThenAct => "ScoutThenAct(1s)".to_string(),
+            PolicyKind::ScoutThenAct => "ScoutThenAct".to_string(),
         }
     }
 }
 
 pub trait Controller {
     fn decide(&mut self, view: &PlayerView) -> Vec<Order>;
-}
-
-fn mirror_if_red(seat: Seat, px: (i32, i32)) -> SubPos {
-    let p = SubPos::from_px(px);
-    if seat == Seat::Red { p.mirror_x() } else { p }
+    fn cue_tick(&self) -> Option<u32>;
 }
 
 fn own_backup_patch(seat: Seat) -> PatchId {
@@ -124,6 +120,10 @@ impl Controller for AlwaysHoldController {
             self.switched_to_backup = true;
         }
         orders
+    }
+
+    fn cue_tick(&self) -> Option<u32> {
+        None
     }
 }
 
@@ -206,6 +206,10 @@ impl Controller for FixedEscortController {
         }
         orders
     }
+
+    fn cue_tick(&self) -> Option<u32> {
+        self.t0
+    }
 }
 
 /// 3. PermanentBlob: permanently assigns 3 haulers away from the rich line at T_0 + delay.
@@ -267,6 +271,10 @@ impl Controller for PermanentBlobController {
         }
         orders
     }
+
+    fn cue_tick(&self) -> Option<u32> {
+        self.t0
+    }
 }
 
 /// 4. BlindSplit (3+3): splits 3 haulers to SouthRich and 3 to Backup from t = 0.
@@ -316,6 +324,10 @@ impl Controller for BlindSplitController {
             }
         }
         orders
+    }
+
+    fn cue_tick(&self) -> Option<u32> {
+        Some(0)
     }
 }
 
@@ -376,11 +388,16 @@ impl Controller for ImmediateDivertController {
         }
         orders
     }
+
+    fn cue_tick(&self) -> Option<u32> {
+        self.t0
+    }
 }
 
 /// 7. TimedSwitch(switch_tick): blind fixed-clock diversion without scouting.
 struct TimedSwitchController {
     switch_tick: u32,
+    cue_tick: Option<u32>,
     switched: bool,
     empty_known: [bool; 4],
     target_mode: BackupTarget,
@@ -390,6 +407,7 @@ impl TimedSwitchController {
     fn new(switch_tick: u32, target_mode: BackupTarget) -> Self {
         Self {
             switch_tick,
+            cue_tick: None,
             switched: false,
             empty_known: [false; 4],
             target_mode,
@@ -401,6 +419,12 @@ impl Controller for TimedSwitchController {
     fn decide(&mut self, view: &PlayerView) -> Vec<Order> {
         update_empty_memory(view, &mut self.empty_known);
         let mut orders = Vec::new();
+        if !self.switched
+            && !self.empty_known[PatchId::SouthRich.index()]
+            && view.tick >= self.switch_tick
+        {
+            self.cue_tick = Some(view.tick);
+        }
         if view.tick >= self.switch_tick || self.empty_known[PatchId::SouthRich.index()] {
             let fallback = best_fallback_patch(view.seat, self.target_mode, &self.empty_known);
             for ant in &view.own_ants {
@@ -415,15 +439,17 @@ impl Controller for TimedSwitchController {
         }
         orders
     }
+
+    fn cue_tick(&self) -> Option<u32> {
+        self.cue_tick
+    }
 }
 
-/// ScoutThenAct: on first sighting T_0, waits >= 30 ticks (1.0 s), sends scout past the bend
-/// under strict PlayerView fog, waits >= 30 ticks after observation, and diverts ONLY if >= 2
-/// approaching enemy ants are confirmed behind the bend.
+/// ScoutThenAct: retains the watch post at (-200, -365) (covering SouthRich within sight 235),
+/// waits for the two-rival cue (visible_enemies.len() >= 2), waits reaction_delay ticks, and
+/// diverts haulers to best_fallback_patch (laden workers finish their trip and change their next trip).
 struct ScoutThenActController {
     reaction_delay: u32,
-    t0: Option<u32>,
-    probe_dispatched: bool,
     reinforcements_seen_tick: Option<u32>,
     diverted: bool,
     empty_known: [bool; 4],
@@ -434,8 +460,6 @@ impl ScoutThenActController {
     fn new(reaction_delay: u32, target_mode: BackupTarget) -> Self {
         Self {
             reaction_delay,
-            t0: None,
-            probe_dispatched: false,
             reinforcements_seen_tick: None,
             diverted: false,
             empty_known: [false; 4],
@@ -447,29 +471,11 @@ impl ScoutThenActController {
 impl Controller for ScoutThenActController {
     fn decide(&mut self, view: &PlayerView) -> Vec<Order> {
         update_empty_memory(view, &mut self.empty_known);
-        if self.t0.is_none() && !view.visible_enemies.is_empty() {
-            self.t0 = Some(view.tick);
-        }
-
-        let mut orders = Vec::new();
-        let probe_pos = mirror_if_red(view.seat, BLUE_PROBE_POS);
-
-        if let Some(t0) = self.t0
-            && !self.probe_dispatched
-            && view.tick >= t0 + self.reaction_delay
-        {
-            orders.push(Order::MoveScout(probe_pos));
-            self.probe_dispatched = true;
-        }
-
-        // Only count enemies visible after probe was dispatched (>= 2 enemies confirms Field B).
-        if self.probe_dispatched
-            && self.reinforcements_seen_tick.is_none()
-            && view.visible_enemies.len() >= 2
-        {
+        if self.reinforcements_seen_tick.is_none() && view.visible_enemies.len() >= 2 {
             self.reinforcements_seen_tick = Some(view.tick);
         }
 
+        let mut orders = Vec::new();
         if let Some(seen_tick) = self.reinforcements_seen_tick
             && !self.diverted
             && view.tick >= seen_tick + self.reaction_delay
@@ -496,6 +502,10 @@ impl Controller for ScoutThenActController {
             }
         }
         orders
+    }
+
+    fn cue_tick(&self) -> Option<u32> {
+        self.reinforcements_seen_tick
     }
 }
 
@@ -532,6 +542,8 @@ pub struct MatchOutcome {
     pub player_stored: u32,
     pub rival_stored: u32,
     pub first_sight_tick: Option<u32>,
+    pub cue_tick: Option<u32>,
+    pub order_tick: Option<u32>,
     pub wasted_trips: u32,
     pub switched_to_backup: bool,
 }
@@ -547,6 +559,7 @@ pub fn run_match(
     let mut world = World::new(field, scout_mode, player_seat);
     let mut ctrl = make_controller(kind, reaction_delay, target_mode);
     let mut first_sight_tick = None;
+    let mut order_tick = None;
     let mut switched_to_backup = false;
 
     while !world.is_finished() {
@@ -555,6 +568,9 @@ pub fn run_match(
             first_sight_tick = Some(view.tick);
         }
         let orders = ctrl.decide(&view);
+        if order_tick.is_none() && !orders.is_empty() {
+            order_tick = Some(view.tick);
+        }
         for o in &orders {
             if let Order::SetHaulerPatch { patch, .. } = o
                 && *patch != PatchId::SouthRich
@@ -582,6 +598,8 @@ pub fn run_match(
         player_stored: world.stored[p_idx],
         rival_stored: world.stored[r_idx],
         first_sight_tick,
+        cue_tick: ctrl.cue_tick(),
+        order_tick,
         wasted_trips,
         switched_to_backup,
     }
@@ -603,6 +621,25 @@ fn all_policies() -> Vec<PolicyKind> {
     list
 }
 
+fn outcomes_mirror_match(blue: &MatchOutcome, red: &MatchOutcome) -> bool {
+    blue.player_won == red.player_won
+        && blue.finish_tick == red.finish_tick
+        && blue.player_stored == red.player_stored
+        && blue.rival_stored == red.rival_stored
+        && blue.first_sight_tick == red.first_sight_tick
+        && blue.cue_tick == red.cue_tick
+        && blue.order_tick == red.order_tick
+        && blue.wasted_trips == red.wasted_trips
+        && blue.switched_to_backup == red.switched_to_backup
+}
+
+fn fmt_opt_tick(t: Option<u32>) -> String {
+    match t {
+        Some(v) => format!("{v:>4}"),
+        None => "   -".to_string(),
+    }
+}
+
 fn print_table(scout_mode: ScoutMode, target_mode: BackupTarget, reaction_delay: u32) {
     println!(
         "\n=== {:?} | {:?} | delay={} ticks ({:.2}s) ===",
@@ -612,12 +649,12 @@ fn print_table(scout_mode: ScoutMode, target_mode: BackupTarget, reaction_delay:
         reaction_delay as f64 / 30.0
     );
     println!(
-        "{:<20} | {:<18} | {:<18} | {:<6}",
+        "{:<18} | {:<32} | {:<32} | {:<4} | Seats",
         "Policy", "Field A (Exposed)", "Field B (Reinf)", "Pair"
     );
-    println!("{}", "-".repeat(72));
+    println!("{}", "-".repeat(102));
     for kind in all_policies() {
-        let a = run_match(
+        let a_blue = run_match(
             Field::ExposedForager,
             scout_mode,
             Seat::Blue,
@@ -625,13 +662,37 @@ fn print_table(scout_mode: ScoutMode, target_mode: BackupTarget, reaction_delay:
             reaction_delay,
             target_mode,
         );
-        let b = run_match(
+        let a_red = run_match(
+            Field::ExposedForager,
+            scout_mode,
+            Seat::Red,
+            kind,
+            reaction_delay,
+            target_mode,
+        );
+        let b_blue = run_match(
             Field::ReinforcementsNearby,
             scout_mode,
             Seat::Blue,
             kind,
             reaction_delay,
             target_mode,
+        );
+        let b_red = run_match(
+            Field::ReinforcementsNearby,
+            scout_mode,
+            Seat::Red,
+            kind,
+            reaction_delay,
+            target_mode,
+        );
+        assert!(
+            outcomes_mirror_match(&a_blue, &a_red) && outcomes_mirror_match(&b_blue, &b_red),
+            "Seat asymmetry detected for {:?} / {:?} / {:?} / delay={}",
+            scout_mode,
+            target_mode,
+            kind,
+            reaction_delay
         );
         let fmt_res = |o: &MatchOutcome| -> String {
             let tag = if o.player_won {
@@ -641,103 +702,131 @@ fn print_table(scout_mode: ScoutMode, target_mode: BackupTarget, reaction_delay:
             } else {
                 "LOSS"
             };
-            format!("{tag} t={:4} w={}", o.finish_tick, o.wasted_trips)
+            format!(
+                "{tag} t={:4} c={} o={} w={}",
+                o.finish_tick,
+                fmt_opt_tick(o.cue_tick),
+                fmt_opt_tick(o.order_tick),
+                o.wasted_trips
+            )
         };
-        let pair = if a.player_won && b.player_won {
+        let pair = if a_blue.player_won && b_blue.player_won {
             "PASS"
         } else {
             "FAIL"
         };
         println!(
-            "{:<20} | {:<18} | {:<18} | {}",
+            "{:<18} | {:<32} | {:<32} | {:<4} | B=R",
             kind.label(),
-            fmt_res(&a),
-            fmt_res(&b),
+            fmt_res(&a_blue),
+            fmt_res(&b_blue),
             pair
         );
     }
-    let _ = (
-        BLUE_BACKUP_POS,
-        RED_BACKUP_POS,
-        POT_RADIUS_PX,
-        SCALE,
-        dist_sq_sub,
-    );
 }
 
 fn main() {
+    println!(
+        "# Pot-Bend First-Contact Control (POT_RADIUS_PX={POT_RADIUS_PX}, SIGHT_PX={SIGHT_PX}, TARGET_FOOD={TARGET_FOOD})"
+    );
     for mode in [ScoutMode::DedicatedScout, ScoutMode::HaulerScout] {
         for target_mode in [
             BackupTarget::NorthThenOwnBackup,
             BackupTarget::OwnBackupOnly,
         ] {
-            print_table(mode, target_mode, MIN_REACTION_TICKS);
+            for delay in [30, 45, 60] {
+                print_table(mode, target_mode, delay);
+            }
         }
-    }
-    for delay in [45, 60] {
-        print_table(
-            ScoutMode::DedicatedScout,
-            BackupTarget::OwnBackupOnly,
-            delay,
-        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use world::{POT_CLEAR_PX, next_waypoint, segment_clears_pot};
+    use world::{
+        AntJob, POT_CLEAR_PX, SCALE, SubPos, dist_sq_sub, next_waypoint, segment_clears_pot,
+    };
 
     #[test]
     fn dedicated_scout_own_backup_separates_scout_from_all_fixed_controls() {
-        for delay in [30, 45, 60] {
-            for kind in all_policies() {
-                let a = run_match(
-                    Field::ExposedForager,
-                    ScoutMode::DedicatedScout,
-                    Seat::Blue,
-                    kind,
-                    delay,
-                    BackupTarget::OwnBackupOnly,
-                );
-                let b = run_match(
-                    Field::ReinforcementsNearby,
-                    ScoutMode::DedicatedScout,
-                    Seat::Blue,
-                    kind,
-                    delay,
-                    BackupTarget::OwnBackupOnly,
-                );
-                if kind == PolicyKind::ScoutThenAct {
-                    assert!(
-                        a.player_won && b.player_won,
-                        "ScoutThenAct failed at delay={delay}"
+        for seat in [Seat::Blue, Seat::Red] {
+            for delay in [30, 45, 60] {
+                for kind in all_policies() {
+                    let a = run_match(
+                        Field::ExposedForager,
+                        ScoutMode::DedicatedScout,
+                        seat,
+                        kind,
+                        delay,
+                        BackupTarget::OwnBackupOnly,
                     );
-                } else {
-                    assert!(
-                        !(a.player_won && b.player_won),
-                        "Fixed control {:?} unexpectedly beat pair at delay={delay}",
-                        kind
+                    let b = run_match(
+                        Field::ReinforcementsNearby,
+                        ScoutMode::DedicatedScout,
+                        seat,
+                        kind,
+                        delay,
+                        BackupTarget::OwnBackupOnly,
                     );
+                    if kind == PolicyKind::ScoutThenAct {
+                        assert!(
+                            a.player_won && b.player_won,
+                            "ScoutThenAct failed at seat={:?} delay={delay}",
+                            seat
+                        );
+                        assert_eq!(a.cue_tick, None);
+                        assert!(b.cue_tick.is_some());
+                        assert_eq!(b.order_tick, b.cue_tick.map(|c| c + delay));
+                    } else {
+                        assert!(
+                            !(a.player_won && b.player_won),
+                            "Fixed control {:?} unexpectedly beat pair at seat={:?} delay={delay}",
+                            kind,
+                            seat
+                        );
+                    }
                 }
             }
         }
     }
 
     #[test]
-    fn hauler_scout_loses_field_b_when_probing_costs_wave1_pickup() {
-        let b = run_match(
-            Field::ReinforcementsNearby,
-            ScoutMode::HaulerScout,
-            Seat::Blue,
-            PolicyKind::ScoutThenAct,
-            MIN_REACTION_TICKS,
-            BackupTarget::OwnBackupOnly,
-        );
-        assert!(
-            !b.player_won,
-            "Expected HaulerScout to lose Field B under OwnBackupOnly when Worker 0 loses Wave-1 pickup"
-        );
+    fn hauler_scout_without_watch_post_misses_cue_and_ties_always_hold() {
+        for seat in [Seat::Blue, Seat::Red] {
+            for delay in [30, 45, 60] {
+                for target_mode in [
+                    BackupTarget::NorthThenOwnBackup,
+                    BackupTarget::OwnBackupOnly,
+                ] {
+                    for field in [Field::ExposedForager, Field::ReinforcementsNearby] {
+                        let scout = run_match(
+                            field,
+                            ScoutMode::HaulerScout,
+                            seat,
+                            PolicyKind::ScoutThenAct,
+                            delay,
+                            target_mode,
+                        );
+                        let hold = run_match(
+                            field,
+                            ScoutMode::HaulerScout,
+                            seat,
+                            PolicyKind::AlwaysHold,
+                            delay,
+                            target_mode,
+                        );
+                        assert_eq!(scout.cue_tick, None);
+                        assert_eq!(scout, hold);
+                        if field == Field::ReinforcementsNearby
+                            && target_mode == BackupTarget::OwnBackupOnly
+                        {
+                            assert!(!scout.player_won);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -800,25 +889,60 @@ mod tests {
     #[test]
     fn pre_contact_observations_are_bit_identical_between_fields() {
         for mode in [ScoutMode::DedicatedScout, ScoutMode::HaulerScout] {
-            let mut w_a = World::new(Field::ExposedForager, mode, Seat::Blue);
-            let mut w_b = World::new(Field::ReinforcementsNearby, mode, Seat::Blue);
-            let mut saw_contact = false;
-            for _ in 0..500 {
-                let va = w_a.observe(Seat::Blue);
-                let vb = w_b.observe(Seat::Blue);
-                assert_eq!(
-                    va, vb,
-                    "views diverged at tick {} before handling",
-                    w_a.tick
-                );
-                if !va.visible_enemies.is_empty() {
-                    saw_contact = true;
-                    break;
+            let mut seat_t0 = Vec::new();
+            let mut seat_first_enemy_px = Vec::new();
+            for seat in [Seat::Blue, Seat::Red] {
+                let mut w_a = World::new(Field::ExposedForager, mode, seat);
+                let mut w_b = World::new(Field::ReinforcementsNearby, mode, seat);
+                let mut hist_a = Vec::new();
+                let mut hist_b = Vec::new();
+                let mut saw_contact = false;
+                for _ in 0..500 {
+                    let va = w_a.observe(seat);
+                    let vb = w_b.observe(seat);
+                    let contact = !va.visible_enemies.is_empty();
+                    hist_a.push(va);
+                    hist_b.push(vb);
+                    if contact {
+                        saw_contact = true;
+                        break;
+                    }
+                    w_a.step();
+                    w_b.step();
                 }
-                w_a.step();
-                w_b.step();
+                assert!(
+                    saw_contact,
+                    "expected first contact T_0 in {:?} for {:?}",
+                    mode, seat
+                );
+                assert_eq!(
+                    hist_a, hist_b,
+                    "public histories diverged through T_0 in {:?} for {:?}",
+                    mode, seat
+                );
+                let last = hist_a.last().unwrap();
+                assert_eq!(
+                    last.visible_enemies.len(),
+                    1,
+                    "expected singleton first contact at T_0={} in {:?} ({:?}): {:?}",
+                    last.tick,
+                    mode,
+                    seat,
+                    last.visible_enemies
+                );
+                assert!(
+                    last.visible_enemies[0].carrying,
+                    "expected loaded rival worker at T_0={} in {:?} ({:?}), saw {:?}",
+                    last.tick, mode, seat, last.visible_enemies[0]
+                );
+                seat_t0.push(last.tick);
+                seat_first_enemy_px.push(last.visible_enemies[0].pos_px);
             }
-            assert!(saw_contact, "expected first contact T_0 in {:?}", mode);
+            assert_eq!(seat_t0[0], seat_t0[1]);
+            assert_eq!(
+                seat_first_enemy_px[1],
+                (-seat_first_enemy_px[0].0, seat_first_enemy_px[0].1)
+            );
         }
     }
 
@@ -831,36 +955,21 @@ mod tests {
                         BackupTarget::NorthThenOwnBackup,
                         BackupTarget::OwnBackupOnly,
                     ] {
-                        let blue = run_match(
-                            field,
-                            mode,
-                            Seat::Blue,
-                            kind,
-                            MIN_REACTION_TICKS,
-                            target_mode,
-                        );
-                        let red = run_match(
-                            field,
-                            mode,
-                            Seat::Red,
-                            kind,
-                            MIN_REACTION_TICKS,
-                            target_mode,
-                        );
-                        assert_eq!(
-                            blue.player_won, red.player_won,
-                            "mirror win mismatch for {:?}",
-                            kind
-                        );
-                        assert_eq!(
-                            blue.finish_tick, red.finish_tick,
-                            "mirror tick mismatch for {:?}",
-                            kind
-                        );
-                        assert_eq!(blue.player_stored, red.player_stored);
-                        assert_eq!(blue.rival_stored, red.rival_stored);
-                        assert_eq!(blue.first_sight_tick, red.first_sight_tick);
-                        assert_eq!(blue.wasted_trips, red.wasted_trips);
+                        for delay in [30, 45, 60] {
+                            let blue = run_match(field, mode, Seat::Blue, kind, delay, target_mode);
+                            let red = run_match(field, mode, Seat::Red, kind, delay, target_mode);
+                            assert!(
+                                outcomes_mirror_match(&blue, &red),
+                                "mirror mismatch for {:?} {:?} {:?} {:?} delay={}: blue={:?} red={:?}",
+                                field,
+                                mode,
+                                kind,
+                                target_mode,
+                                delay,
+                                blue,
+                                red
+                            );
+                        }
                     }
                 }
             }
@@ -869,33 +978,112 @@ mod tests {
 
     #[test]
     fn scout_then_act_respects_reaction_delay() {
-        let mut world = World::new(
-            Field::ReinforcementsNearby,
-            ScoutMode::DedicatedScout,
-            Seat::Blue,
-        );
-        let mut ctrl =
-            ScoutThenActController::new(MIN_REACTION_TICKS, BackupTarget::NorthThenOwnBackup);
-        let mut t0 = None;
-        while !world.is_finished() {
-            let view = world.observe(Seat::Blue);
-            if t0.is_none() && !view.visible_enemies.is_empty() {
-                t0 = Some(view.tick);
+        for seat in [Seat::Blue, Seat::Red] {
+            for delay in [30, 45, 60] {
+                let mut world =
+                    World::new(Field::ReinforcementsNearby, ScoutMode::DedicatedScout, seat);
+                let mut ctrl = ScoutThenActController::new(delay, BackupTarget::NorthThenOwnBackup);
+                let mut cue_tick = None;
+                let mut first_order_tick = None;
+                while !world.is_finished() {
+                    let view = world.observe(seat);
+                    if cue_tick.is_none() && view.visible_enemies.len() >= 2 {
+                        cue_tick = Some(view.tick);
+                    }
+                    let orders = ctrl.decide(&view);
+                    if let Some(c) = cue_tick
+                        && view.tick < c + delay
+                    {
+                        assert!(
+                            orders.is_empty(),
+                            "reacted earlier than {} delay at tick {} (cue={})",
+                            delay,
+                            view.tick,
+                            c
+                        );
+                    } else if cue_tick.is_none() {
+                        assert!(
+                            orders.is_empty(),
+                            "issued order before two-rival cue at tick {}",
+                            view.tick
+                        );
+                    }
+                    if first_order_tick.is_none() && !orders.is_empty() {
+                        first_order_tick = Some(view.tick);
+                    }
+                    world.apply_orders(seat, &orders);
+                    world.step();
+                }
+                let c = cue_tick.expect("expected two-rival cue in Field B");
+                assert_eq!(ctrl.cue_tick(), Some(c));
+                assert_eq!(first_order_tick, Some(c + delay));
             }
-            let orders = ctrl.decide(&view);
-            if let Some(t) = t0
-                && view.tick < t + MIN_REACTION_TICKS
-            {
-                assert!(
-                    orders.is_empty(),
-                    "reacted earlier than 1s delay at tick {}",
-                    view.tick
-                );
-            }
-            world.apply_orders(Seat::Blue, &orders);
-            world.step();
         }
-        assert!(t0.is_some());
+    }
+
+    #[test]
+    fn rival_fallback_is_independent_of_unseen_north_patch_stock() {
+        let make_world = |north_stock: u32| {
+            let mut w = World::new(
+                Field::ReinforcementsNearby,
+                ScoutMode::DedicatedScout,
+                Seat::Blue,
+            );
+            // Keep NorthPatch strictly outside Red sight.
+            w.ants.retain(|a| {
+                !(a.seat == Seat::Red && a.assigned_patch == Some(PatchId::NorthPatch))
+            });
+            w.patches[PatchId::SouthRich.index()].stock = 0;
+            w.patches[PatchId::NorthPatch.index()].stock = north_stock;
+            if let Some(red_worker) = w.ants.iter_mut().find(|a| a.seat == Seat::Red) {
+                red_worker.pos = SubPos::from_px(world::SOUTH_RICH_POS);
+                red_worker.carrying = false;
+                red_worker.job = AntJob::Gather(PatchId::SouthRich);
+                red_worker.assigned_patch = Some(PatchId::SouthRich);
+                red_worker.delay_ticks = 0;
+            }
+            w
+        };
+
+        let mut w_full = make_world(10);
+        let mut w_empty = make_world(0);
+        assert!(
+            w_full
+                .observe(Seat::Red)
+                .visible_patches
+                .iter()
+                .all(|p| p.id != PatchId::NorthPatch)
+        );
+        w_full.step();
+        w_empty.step();
+
+        let red_snapshot = |w: &World| -> Vec<_> {
+            w.ants
+                .iter()
+                .filter(|a| a.seat == Seat::Red)
+                .map(|a| (a.id, a.assigned_patch, a.job, a.pos, a.wasted_empty_trips))
+                .collect()
+        };
+        assert_eq!(red_snapshot(&w_full), red_snapshot(&w_empty));
+
+        // Once a Red worker locally observes NorthPatch at stock == 0, future discovery falls back to RedBackup.
+        if let Some(red_worker) = w_empty.ants.iter_mut().find(|a| a.seat == Seat::Red) {
+            red_worker.pos = SubPos::from_px(world::NORTH_PATCH_POS);
+            red_worker.carrying = false;
+            red_worker.job = AntJob::Gather(PatchId::NorthPatch);
+            red_worker.assigned_patch = Some(PatchId::NorthPatch);
+        }
+        w_empty.step();
+        assert!(w_empty.rival_empty_known[PatchId::NorthPatch.index()]);
+        if let Some(red_worker) = w_empty.ants.iter_mut().find(|a| a.seat == Seat::Red) {
+            red_worker.pos = SubPos::from_px(world::SOUTH_RICH_POS);
+            red_worker.carrying = false;
+            red_worker.job = AntJob::Gather(PatchId::SouthRich);
+            red_worker.assigned_patch = Some(PatchId::SouthRich);
+        }
+        w_empty.step();
+        let adapted = w_empty.ants.iter().find(|a| a.seat == Seat::Red).unwrap();
+        assert_eq!(adapted.assigned_patch, Some(PatchId::RedBackup));
     }
 
     #[test]
