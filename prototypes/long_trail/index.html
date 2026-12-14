@@ -46,7 +46,7 @@ h1,h2{font:normal 29px/1.15 Georgia,serif;letter-spacing:-.6px}
 #alert.hot{background:#49221df5;color:#ffd5af;border-color:#ef9572}
 #tips{bottom:var(--edge);right:calc(18vw + 42px);color:white;text-shadow:0 1px 4px #000;font-size:13px;padding:6px 12px;background:#15211bba;border-radius:7px}
 #tips kbd{font-size:11px}
-#bubble{background:#18201bea;border:1px solid #ffe4ac45;font-weight:550;color:#fff1c8;box-shadow:0 2px 5px #19150d4a;max-width:230px;padding:7px 12px;border-radius:6px;font-size:13px}
+#bubble{background:#18201bea;border:1px solid #ffe4ac45;font-weight:550;color:#fff1c8;box-shadow:0 2px 5px #19150d4a;max-width:260px;padding:7px 12px;border-radius:6px;font-size:13px}
 dialog{width:min(510px,94vw);max-height:94vh;overflow:auto;color:inherit;padding:30px;border:none}
 dialog::backdrop{background:#070d08a1;backdrop-filter:blur(5px)}
 dialog h1{font-size:39px;margin:6px 0 10px}
@@ -67,14 +67,14 @@ hr{border:0;border-top:1px solid #e2e7bf2e;margin:20px 0}
 <canvas id="yard" aria-label="Your lawn. Drag to select ants. Right-click to give an order."></canvas>
 <div id="veil"></div>
 <div id="hud">
-<div class="glass" id="mission"><div class="label" id="part">THE LONG TRAIL</div><h2 id="objective">Bring food home</h2><div id="hint">Click the clover to open your first trail.</div></div>
+<div class="glass" id="mission"><div class="label" id="part">THE LONG TRAIL</div><h2 id="objective">Raise a patrol</h2><div id="hint">Start a food trail, then lead a patrol.</div></div>
 <div class="glass" id="toolbar"><div id="stats"><span><b id="count">9</b> ants</span><span><b id="food">0</b> food</span><span id="growth"></span><span><b id="health">100%</b> nest</span></div>
 <button id="rate" title="Game speed">1×</button><button id="sound">Sound on</button><button id="menu">Menu <kbd>Esc</kbd></button></div>
 <div id="alert" class="glass" hidden></div>
 <div id="unit" class="glass"><i id="badge"></i><h2 id="title">Scout</h2><div id="actionText"></div><div id="actions">
-<button id="call">Rally nearby <kbd>E</kbd></button><button id="release">Release <kbd>Q</kbd></button><button id="home">Return <kbd>R</kbd></button><button id="stop">Hold <kbd>X</kbd></button><button id="focus">Follow <kbd>F</kbd></button>
+<button id="call">Call escort <kbd>E</kbd></button><button hidden id="escort">Command escort <kbd>G</kbd></button><button id="release">Send to food <kbd>Q</kbd></button><button id="home">Retreat <kbd>R</kbd></button><button id="reserve">Select idle <kbd>2</kbd></button><button id="stop">Hold <kbd>X</kbd></button><button id="focus">Follow <kbd>F</kbd></button>
 </div></div>
-<div id="tips"><kbd>WASD</kbd> Steer scout　 <kbd>Drag</kbd> Select　 <kbd>Right-click</kbd> Order　 <kbd>M</kbd> Map</div>
+<div id="tips"><kbd>WASD</kbd> Steer scout　 <kbd>Drag</kbd> Select　 <kbd>Right-click</kbd> Guard / attack　 <kbd>M</kbd> Map</div>
 <div id="mapBox" class="glass"><canvas width="450" height="300" id="mini" aria-label="Jump to part of the field"></canvas><small><span id="time">0:00</span><span><kbd>H</kbd> Home　<kbd>M</kbd> Map</span></small></div>
 <div id="bubble" hidden></div>
 </div>
@@ -87,7 +87,8 @@ hr{border:0;border-top:1px solid #e2e7bf2e;margin:20px 0}
 <hr>
 <p><strong>Lead.</strong> WASD steers your scout while your workers stay selected. Press 1 to follow the scout. Scroll to zoom, use arrows or middle drag to pan. Double-click an ant to select nearby workers. F follows your selection.</p>
 <p><strong>Grow.</strong> With the scout selected, click food to send up to three idle workers. Select more workers and right-click food to expand a trail. Rich patches provide two food per trip. Three food feeds a new worker. Up to 28 ants can live here.</p>
-<p><strong>Rally.</strong> E calls nearby workers to your scout. Q sends followers back to food. Drag a box to select, Shift to add. 1 scout, 2 idle workers, 3 everyone except the scout. Ctrl + 4–9 saves a group. Press its number to recall it.</p>
+<p><strong>Rally.</strong> E calls nearby workers to your scout. G selects that escort for orders. Q sends followers back to food. Drag a box to select, Shift to add. 1 scout, 2 idle workers, 3 everyone except the scout. Ctrl + 4–9 saves a group. Press its number to recall it.</p>
+<p><strong>Fight.</strong> Combat starts automatically. Escorts, guards and attackers close on nearby red ants. Foragers fight only at close range. Press 2 to select idle workers at any distance. Guard beside a trail to keep your haulers moving.</p>
 <p><strong>Defend.</strong> T jumps to the latest contact. H looks home. Hover to preview worker paths. Right-click land to advance and guard. Hold Shift while issuing a ground order to pass enemies. Right-click a rival or its entrance to attack. Left-click food to forage even under threat. R retreats to heal. Space pauses for orders.</p>
 <p><strong>Win.</strong> Find the red nest and hold its entrance until the colony falls. Stay close together. Leave defenders or risk losing your own nest. No time limit.</p>
 </div>

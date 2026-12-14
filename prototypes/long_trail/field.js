@@ -99,7 +99,7 @@ function intent(p,right,shift){
  if(mask===1){
  const crew=workers().filter(a=>a.job===0).sort((a,b)=>D(a,food)-D(b,food)).slice(0,3);
  if(!crew.length)return {message:'No idle workers. Select workers to reassign them.'};
- mask=bits(crew);message=crew.length+(crew.length===1?' worker':' workers')+' on '+kinds[food.kind].toLowerCase()+' • Your scout is free to explore.';
+ mask=bits(crew);message=crew.length+(crew.length===1?' worker':' workers')+' on '+kinds[food.kind].toLowerCase()+'  ·  They’ll keep hauling.';
  }
  return {order:[mask,2,Math.round(food.x),Math.round(food.y),s.food.indexOf(food)],message};
  }
@@ -111,7 +111,12 @@ function pathClick(p,right,shift){
  const action=intent(p,right,shift);
  if(action.select!==undefined)select(action.select);
  if(action.message)tell(action.message);
- if(action.order)give(...action.order);
+ if(action.order){
+ give(...action.order);
+ const job=action.order[1];
+ if(job===5)tell('Guard here  ·  Workers attack nearby red ants automatically.',false,2.5);
+ if(job===6)tell('Attack  ·  Close on red and fight automatically.',true,2.5);
+ }
 }
 let hoverPlan=null;
 function plannedRoutes(){
@@ -128,8 +133,8 @@ function plannedRoutes(){
 function rally(){
  const lead=scout();if(!lead)return tell('A new scout is emerging at home.');
  const nearby=workers().filter(a=>a.job!==4&&a.job!==7&&!a.load&&D(lead,a)<430).sort((a,b)=>(a.job===2)-(b.job===2)||D(a,lead)-D(b,lead)).slice(0,6);
- if(!nearby.length)return tell('Move within sight of free workers. Carriers deliver first.');
- give(bits(nearby),4,lead.x,lead.y);select(1);tell(nearby.length+' following • Move your scout. Q returns followers to food.');
+ if(!nearby.length)return tell(workers().some(a=>a.job===0)?'Too far to call  ·  Press 2 and right-click where you need guards.':'No free workers nearby  ·  Drag a group and right-click to guard.',true);
+ give(bits(nearby),4,lead.x,lead.y);select(1);tell(nearby.length+' escorts  ·  They attack nearby red ants automatically.');
 }
 function release(){
  const party=workers().filter(a=>a.job===4);
@@ -179,6 +184,10 @@ function advance(){
  }
  const home=s.nests[0],before=prev.nests[0];
  const red=s.ants.filter(a=>a.side),near=closest(red,home,510);
+ // Supersede a lone sighting when reinforcements emerge, even far from home.
+ if(red.length>=2&&prev.ants.filter(a=>a.side).length<2&&s.tick-stamp>30){
+ stamp=s.tick;tone('threat',s.contact);tell(red.length+' red ants in sight  ·  Space to pause and give orders',true,3);
+ }
  if(red.length)contactPin=null;
  if(!prev.met&&s.met&&red.length){stamp=s.tick;
  tone('contact',s.contact);tell(contactName(red[0])+' sighted   ·   T to look',true,6)
@@ -187,8 +196,9 @@ function advance(){
  stamp=s.tick;tone('threat',near);tell('Red near home   ·   H to defend',true,5)
  }
  if(home.hp<before.hp&&(home.hp===99||home.hp%20===0)){tone('threat',home);tell('Your nest is under attack   ·   H to return',true,5)}
- if(s.delivered>prev.delivered){tone('deliver',home);if(!prev.delivered)tell('First delivery   ·   Every 3 food raises another worker.')}
- if(home.count>before.count){tone('grow',home);if(!s.respawn&&prev.respawn){if(!my().length)select(1);tell('A new scout is ready at home.')}else if(home.count===10)tell('New worker   ·   Your nest is growing')}
+ const quiet=!red.length&&!(notice?.hot&&notice.until>performance.now());
+ if(s.delivered>prev.delivered){tone('deliver',home);if(!prev.delivered&&quiet)tell('First delivery   ·   Every 3 food raises another worker.')}
+ if(home.count>before.count){tone('grow',home);if(!s.respawn&&prev.respawn){if(!my().length)select(1);tell('A new scout is ready at home.')}else if(home.count===10&&quiet)tell('New worker   ·   Your nest is growing')}
  if(s.fallen){
  tone('loss');
  if(s.fallen&1)tell('Scout lost   ·   A new scout will emerge in 7 seconds',true);
@@ -205,21 +215,59 @@ function hud(){
  const nest=s.nests[0],party=my(),joined=workers().filter(a=>a.job===4).length;
  const text=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v};
  text('count',nest.count);text('health',nest.hp+'%');text('food',nest.stock);text('time',clock(s.tick));
- const watch=s.nests[1],attacked=s.ants.some(a=>a.side&&D(a,nest)<320);
- const stage=attacked?[3,'Protect your nest','H to look home. Select workers and right-click the intruders.']:
- watch?[4,'Break the red nest','Lead a group to the red entrance. Hold it until the nest falls.']:
- s.met?[3,'Track the red colony','Follow a returning ant or scout beyond the pot. E calls nearby workers.']:
- !s.delivered?[1,'Bring food home',workers().some(a=>a.patch>=0)?'Follow your carriers home. Steer the scout with WASD.':'Click the clover to send workers. Every 3 food raises another ant.']:
- [2,'Explore the yard','Steer with WASD. Find richer food around the terracotta pot.'];
- text('part','THE LONG TRAIL   /   0'+stage[0]);text('objective',stage[1]);text('hint',stage[2]);
+ const red=s.ants.filter(a=>a.side),lead=scout(),crew=workers();
+ const watch=s.nests[1],attacked=red.some(a=>D(a,nest)<320);
+ const idle=crew.filter(a=>a.job===0),escorts=crew.filter(a=>a.job===4);
+ const engaged=escorts.filter(a=>a.duel).length;
+ const close=lead?escorts.filter(a=>D(a,lead)<167).length:0;
+ const lone=lead&&joined&&!close&&!engaged;
+ const hauling=crew.some(a=>a.patch>=0);
+ const plum=s.food[4]?.stock?s.food[4]:null;
+ const danger=crew.find(a=>a.patch>=0&&red.some(b=>D(a,b)<285));
+ const fighting=party.filter(a=>a.duel).length;
+ const mass=selection!==1&&party.length;
+ const deploy=mass?'Right-click':joined?'Press G, then right-click':idle.length?'Press 2, then right-click':'Drag a group and right-click';
+ // The mission is always visible. What to do next follows the observed field.
+ let objective='Raise a patrol',hint='Click clover to feed your nest. Workers keep hauling while you lead the others into red territory.';
+ if(attacked){
+ objective='Defend your nest';hint=deploy+' the intruders. Guards attack automatically. H looks home.';
+ }else if(fighting||engaged){
+ objective='Fighting automatically';
+ hint=engaged&&selection===1?'G selects your escort. Right-click a rival to attack or press R to bring the escort home.':'Your ants fight on contact. Right-click to press forward or R to retreat and heal.';
+ }else if(danger){
+ objective='Red near your haulers';hint=deploy+' beside the trail to guard it. Or move the haulers to safer food.';
+ }else if(red.length&&lone){
+ objective='Your escort is behind';hint='Fall back so your escort can catch up. G selects them. Right-click red to attack.';
+ }else if(red.length&&!watch){
+ objective=red.length===1?contactName(red[0])+' spotted':red.length+' red ants in sight';
+ hint=mass?'Right-click red to attack. Right-click beside your trail to guard it. Combat is automatic.':joined?'Escorts fight automatically. Press G and right-click red to attack, or shadow a carrier to its nest.':deploy+' red to attack. Or follow a carrier to its nest. T shows the sighting.';
+ }else if(watch){
+ objective='Break the red nest';hint=deploy+' the entrance with a group. Keep ants there to wear it down. Leave guards at home.';
+ }else if(s.met){
+ objective='Track the red colony';hint='T shows the last sighting. Follow a returning red ant to its nest or guard your food trail.';
+ }else if(joined){
+ objective='Lead your patrol';hint=lone?'Slow down. Let your escort catch up before you meet red.':'Steer southeast with WASD. Your escort attacks nearby red ants automatically.';
+ }else if(plum){
+ objective='Secure the plum trail';hint=crew.some(a=>a.patch===4)?deploy+' beside the plum to guard your carriers. Guards attack automatically.':'Plum feeds twice as much as clover. Send workers or scout past it for red.';
+ }else if(hauling||s.delivered){
+ objective='Scout the south bend';hint='E calls an escort near home. Steer southeast with WASD, then east below the rock. Watch for red.';
+ }
+ text('part','THE LONG TRAIL   /   TAKE THE RED NEST');
+ text('objective',objective);text('hint',hint);
  const names=['Ready','Moving','Gathering','Bringing food home','Following','Guarding','Attacking','Returning'];
  const a=party[0];
  text('title',!a?(s.respawn?'Scout recovering':'Select a group'):party.length>1?party.length+' ants':a.id?'Worker '+a.id:'Scout');
  const status=a?(a.duel?'In contact':names[a.job])+(party.length===1?'  ·  '+a.hp+'% health':''):'Drag around workers to select them.';
  // A split party can meet a rival on either flank, including away from its lead ant.
- const fighting=party.filter(a=>a.duel).length;
  const returning=party.filter(a=>a.job===7).length;
- let summary=joined&&selection===1&&!a?.duel?joined+' following your scout':status;
+ let summary=status;
+ if(selection===1&&joined){
+ summary=engaged?engaged+' of '+joined+' escorts fighting':lone?joined+' escorts catching up':close+' of '+joined+' escorts close  ·  Auto-attack';
+ if(a?.duel)summary='In contact  ·  '+a.hp+'%  ·  '+summary;
+ }else if(a&&!fighting&&party.every(b=>b.job===a.job)){
+ const detail={0:selection===1?'WASD to scout':'Right-click ground to guard',1:'Pass nearby rivals',2:'Auto-haul until empty',4:'Auto-attack nearby red',5:'Auto-attack nearby red',6:'Engage nearby red',7:'Heal at home'};
+ if(detail[a.job])summary+='  ·  '+detail[a.job];
+ }
  if(party.length>1){
  if(fighting)summary='In contact  ·  '+fighting+' of '+party.length+'  ·  R to retreat';
  else if(returning)summary=returning+' of '+party.length+' returning home';
@@ -229,19 +277,25 @@ function hud(){
  }
  }
  text('actionText',summary);
- $('unit').classList.toggle('contact',fighting>0);
+ $('unit').classList.toggle('contact',fighting>0||selection===1&&engaged>0);
+ $('reserve').hidden=!idle.length||selection!==1||!!joined;
+ $('reserve').title='Select '+idle.length+' idle workers anywhere in the yard';
+ $('escort').hidden=!joined||selection!==1;
+ $('call').hidden=selection!==1||!a||!!joined;
  text('growth',nest.count>=28?'Nest full':s.brood?'New ant in '+Math.ceil(s.brood/30)+'s':Math.max(0,3-nest.stock)+' food to grow');
- $('call').hidden=selection!==1||!a;$('release').hidden=!joined;$('home').hidden=!a;$('stop').hidden=!a||selection===1;$('focus').hidden=!a;
+ $('release').hidden=!joined;$('home').hidden=!a;$('stop').hidden=!a||selection===1;$('focus').hidden=!a;
  text('focus',tracking?'Following  F':'Follow  F');
  if(!s.end&&!$('pause').open){
  const message=notice?.until>performance.now()?notice:null;
  const alert=$('alert');
- alert.hidden=!frozen&&!message&&!contactPin;
+ const combat=red.length&&(fighting||engaged)?red.length+' red in sight  ·  Space to pause and give orders':'';
+ alert.hidden=!frozen&&!message&&!contactPin&&!combat;
  if(!alert.hidden){
  const pause=frozen?'Paused   ·   ':'';
  const label=contactPin?'Last sighting   ·   Red is out of view':frozen?'Give orders or press Space to resume':'';
- text('alert',pause+(message?.text||label));
- alert.classList.toggle('hot',!!message?.hot);
+ const prompt=message?.text||(!frozen&&combat)||label;
+ text('alert',pause+prompt);
+ alert.classList.toggle('hot',!!message?.hot||prompt===combat&&!!combat);
  }
  }
 }
@@ -279,7 +333,10 @@ function render(alpha){
  if(has(a)){
  const r=Math.max(8/z,a.id?(my().length>2?16:25):33);
  g.shadowColor=mint;g.shadowBlur=3*k;ring(a,r,'#1c3529aa',4);ring(a,r,mint,1.8);g.shadowBlur=0;
- }else if(a.side&&z>=.68){ring(a,Math.max(8/z,24),'#ff824995',1.35)}
+ }else if(a.side&&z>=.68){
+ const r=Math.max(8/z,24);
+ ring(a,r,'#381309ab',3.4);ring(a,r,a.duel?'#ffad7f':'#ff8459',1.8);
+ }else if(a.duel&&z>=.68)ring(a,22,'#a6ffdbcc',1.6);
  if(a.load){disc(g,a.x+Math.cos(a.a)*20,a.y+Math.sin(a.a)*20,6,amber)}
  }
  drawAnts(g,pic,cam,t);
@@ -288,8 +345,9 @@ function render(alpha){
  const col=a.side?scarlet:mint;
  if(!a.id){const y=a.y-Math.max(38,19/z);g.beginPath();g.moveTo(a.x-6/z,y-6/z);g.lineTo(a.x,y);g.lineTo(a.x+6/z,y-6/z);g.strokeStyle='#0b1e12';g.lineWidth=4/z;g.stroke();g.strokeStyle=col;g.lineWidth=2/z;g.stroke()}
  if(a.hit>0)ring(a,24+7-a.hit,'#ffdc8f',a.hit*.35);
- if(a.hp<99&&(a.hit||a.duel||has(a))){
- const x=a.x-14/z,y=a.y+Math.max(30,14/z);
+ if(a.duel||a.hp<99&&(a.hit||has(a))){
+ // Opposite edges keep both health bars readable at the instant of contact.
+ const x=a.x-14/z,y=a.y+(a.side?-1:1)*Math.max(30,(!a.id&&a.side?31:14)/z);
  g.fillStyle='#1c211b';g.fillRect(x-1/z,y-1/z,30/z,5/z);g.fillStyle=col;g.fillRect(x,y,.28*a.hp/z,3/z)
  }
  }
@@ -332,6 +390,7 @@ function render(alpha){
  }
  if(rivals.length===1&&onScreen(rivals[0]))tag(rivals[0],27/z,contactName(rivals[0])+'  ·  T',scarlet);
  }
+ if(!s.met&&s.food[4]?.stock&&!workers().some(a=>a.patch===4)&&onScreen(s.food[4]))tag(s.food[4],54,'Plum  ·  2 food per trip',amber);
  if(drag?.box){g.fillStyle='#97ffd424';g.strokeStyle=mint;g.lineWidth=1;g.fillRect(drag.x,drag.y,drag.u-drag.x,drag.v-drag.y);g.strokeRect(drag.x,drag.y,drag.u-drag.x,drag.v-drag.y)}
  m.setTransform(.125,0,0,.125,0,0);m.fillStyle='#8b8054';m.fillRect(0,0,3600,2400);
  for(const r of s.rocks)disc(m,r.x,r.y,r.r,'#59472f');
@@ -350,9 +409,15 @@ function render(alpha){
  if(hover&&!drag){
  const q=point(hover.x,hover.y),f=closest(s.food,q,Math.max(61,16/z)),a=closest(s.ants,q,Math.max(22,10/z));
  const contested=f?.stock&&a?.side&&intent(q,true,keys.shift).order?.[1]===6&&intent(q,false,keys.shift).order?.[1]===2;
- const label=contested?'Left-click forage  ·  Right-click attack':a?(a.side?contactName(a):a.id?'Worker':'Scout')+' · '+a.hp+'%':f?kinds[f.kind]+' · '+f.stock+(f.last===s.tick?' left':' last seen')+(f.stock&&f.kind%2?' · Rich':''):null;
+ const action=hoverPlan?.job;
+ const label=contested?'Left-click forage  ·  Right-click attack':
+ a?.side?contactName(a)+'  ·  '+a.hp+'%  ·  Right-click attack':
+ a?(a.id?'Worker':'Scout')+'  ·  '+a.hp+'%':
+ action===6?'Right-click to attack the nest':
+ f?.stock?kinds[f.kind]+'  ·  '+f.stock+(f.last===s.tick?' left':' last seen')+'  ·  Forage':
+ action===5?'Right-click to guard here':action===1&&selection!==1?'Move past red':null;
  $('bubble').hidden=!label;
- if(label){$('bubble').textContent=label;$('bubble').style.left=Math.min(innerWidth-235,hover.x+15)+'px';$('bubble').style.top=Math.max(8,hover.y-45)+'px'}
+ if(label){$('bubble').textContent=label;$('bubble').style.left=Math.min(innerWidth-270,hover.x+15)+'px';$('bubble').style.top=Math.max(8,hover.y-45)+'px'}
  }else $('bubble').hidden=true;
 }
 function saveObject(){return {version:ruleVersion,groups:{...groups},wasSteering:!!steering,seed,level,tick:s.tick,orders,selection,cam:[cam.x+cam.w/2,cam.y+cam.h/2,cam.z]}}
@@ -413,6 +478,14 @@ $('call').onclick=rally;$('release').onclick=release;
 $('home').onclick=()=>give(selection,7,455,1200);
 $('stop').onclick=()=>{if(my()[0])give(selection,0,my()[0].x,my()[0].y)};
 $('focus').onclick=track;
+$('reserve').onclick=()=>select(bits(workers().filter(a=>a.job===0)));
+function commandEscort(){
+ const escort=workers().filter(a=>a.job===4);
+ if(!escort.length)return tell('No escort. Press E near workers to call them.');
+ select(bits(escort));
+ tell('Escort selected  ·  Right-click red to attack or ground to guard.');
+}
+$('escort').onclick=commandEscort;
 board.oncontextmenu=e=>e.preventDefault();
 board.onpointerdown=e=>{
  if(drag||s.end)return;
@@ -468,6 +541,7 @@ window.onkeydown=e=>{
  if('wasd'.includes(k))begin();
  if(k==='escape'){e.preventDefault();menu();return}
  if(k===' '){finishSteering();frozen=!frozen;notice=null;begin();hud()}
+ if(k==='g'){drag=null;commandEscort()}
  if(k==='e'){drag=null;rally()}if(k==='q')release();
  if(k==='m'){drag=null;overview()}if(k==='f'){drag=null;track()}
  if(k==='x')$('stop').click();if(k==='r')$('home').click();
@@ -482,7 +556,7 @@ window.onkeydown=e=>{
  if(p){drag=null;tracking=false;oldCamera=null;aim(p.x,p.y,Math.max(cam.z,1.06));}
  }
  if(k==='1'&&scout()){select(1);track()}
- if(k==='2')select(bits(workers().filter(a=>a.job===0)));
+ if(k==='2'){const mask=bits(workers().filter(a=>a.job===0));if(mask)select(mask);else tell('No idle workers. Drag a group to move it.');}
  if(k==='3')select(bits(workers()));
  if(/^[4-9]$/.test(k)){if(e.ctrlKey){groups[k]=selection;tell('Group '+k+' saved')}else if(groups[k])select(groups[k]&bits(workers().concat(scout()||[])));else if(groups[k]===0)tell('Group '+k+' is empty. Select a new group first.')}
 };

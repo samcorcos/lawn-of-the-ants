@@ -8,7 +8,7 @@ Open the built HTML in desktop Chrome. Click clover and steer away with WASD. St
 
 - Click or drag to select. Shift adds to the selection. Right-click to move and guard or to attack a rival. Shift with a ground order moves past enemies. Left-click a food patch to forage, including during a fight.
 - Hover over a destination to see the initial paths of selected workers before right-clicking. If the party would split at the pot, send it to one rim first. Pause or open the map to preview a solo scout route.
-- E calls nearby workers. Q releases followers to forage. R sends the selection home to heal. F follows the selection.
+- E calls nearby workers to escort the scout. They fight automatically, but can fall behind. G selects the escort so you can order an attack, guard a trail or retreat without sending the scout. Q releases followers to forage. R sends the selection home to heal. F follows the selection.
 - 1 selects the scout, 2 idle workers and 3 all workers. Ctrl + 4–9 assigns a group. Press its number to recall it. An empty group stays empty when new ants hatch. After a loss, press H to look home and select reinforcements. Press 1 or steer with WASD to take the scout again.
 - M opens the map. Steer the scout there and press M again to return to the scout. Following a selected party keeps the camera with that party instead. T jumps to a live contact or marks the last sighting and its age in fog, even while paused. H looks home. Use the wheel to zoom and arrows or middle drag to pan.
 - Space pauses for orders. Esc opens the guide, save, load, difficulty and restart options. Choose the same yard to retry or a new yard to vary food and the rival entrance.
@@ -26,6 +26,8 @@ python3 build.py
 node match.cjs
 # Optional with Playwright and Chromium available
 node test.cjs
+node fight.cjs
+node escort.cjs
 node preview.cjs
 node overview.cjs
 node contact.cjs
