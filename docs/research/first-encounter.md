@@ -4,7 +4,7 @@
 
 ## Current desktop playtest · The Long Trail
 
-[Draft #98 at `e6213e8`](https://github.com/samcorcos/lawn-of-the-ants/blob/e6213e8/prototypes/long_trail/README.md) is a standalone match. Start at home, explore while workers haul food and try to take the rival entrance without losing yours. Keep the same yard through a retreat. The earlier [crossing failed review](https://github.com/samcorcos/lawn-of-the-ants/issues/71#issuecomment-7678782398) because a player could defend it blind.
+[Draft #98 at `6beb3f9`](https://github.com/samcorcos/lawn-of-the-ants/blob/6beb3f9/prototypes/long_trail/README.md) is a standalone match. Start at home, explore while workers haul food and try to take the rival entrance without losing yours. Keep the same yard through a retreat. The earlier [crossing failed review](https://github.com/samcorcos/lawn-of-the-ants/issues/71#issuecomment-7678782398) because a player could defend it blind.
 
 [Independent review #96](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7683536341) returned **REVISE**. The five home patches can supply 156 food. Growing from nine ants to 28 without losses costs only 57. That leaves little incentive to contest the center. Near an entrance, a free emergency worker can repeatedly interrupt a small attacking group. Food exhaustion alone may leave both nests standing. These are risks from [reading the rules](https://github.com/samcorcos/lawn-of-the-ants/blob/1c98092/prototypes/long_trail/game.rs), not measured frequencies.
 
@@ -38,7 +38,9 @@ Reproduce in that build by selecting each rival on map 5, gap 360, opening 1. St
 
 ## Tests for the opening
 
-The paired comparison around a pot remains a separate, unverified proposal from [the first review of #96](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7683288773). Keep a version without combat as a control. A full match in The Long Trail cannot establish what the player would do if only the rival reinforcements changed.
+**A stationary lookout defeats the active scouting hypothesis in this setup.** The [paired pot experiment](../../prototypes/pot_first_contact/README.md) in [#102](https://github.com/samcorcos/lawn-of-the-ants/pull/102) compares two fields with the same public history up to one loaded rival at tick 203. In one field, more rivals arrive. A scout already posted at the bend sees two by tick 330. With the fallback limited to the home patch, redirecting the next haul after a delay of one to two seconds wins both scenarios. Moving to investigate adds no necessary information. Let workers use the northern food and simply staying on the original route until depletion wins both as well.
+
+All nine checks passed on master at `31faee3`. The study uses different sight, terrain and worker counts from The Long Trail and has no combat. Its `ScoutThenAct` policy waits at a fixed post. The next playtest needs to establish whether following a rival reveals anything useful that working ants would miss.
 
 Start with a selected ant at the entrance. Let the player find food around a chipped pot, lead workers back and see the procession repeat without further orders. A lone red crosses the trail. The player can follow it around the pot to find out what else is coming, bring help to the bend, or keep hauling. Pulling a worker away costs its next trip. If the player misreads the threat, leave enough colony and information to regroup and try again in the same yard.
 

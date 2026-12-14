@@ -882,5 +882,48 @@
     "title": "Of 719 blind wins, 456 reached two hatches. The rest came at the deadline.",
     "pr": 24,
     "files": 1
+  },
+  {
+    "sha": "1c98092c08d7114cfc2137abdb1647d93641473c",
+    "time": 1797207577,
+    "title": "The Long Trail opens one continuous yard with a rival nest and no shelter timer.",
+    "pr": 98,
+    "files": 15
+  },
+  {
+    "sha": "e6213e870588f9bdce1ac2248082a87b9f75e8e1",
+    "time": 1797210160,
+    "title": "Steering the scout preserves the worker selection and shows split paths around the pot.",
+    "pr": 98,
+    "files": 6
+  },
+  {
+    "sha": "0b8c3f41018832f0bcbbd2e64759861f0c5290ea",
+    "time": 1797213634,
+    "title": "After losing five attackers, the scout and eight workers still accepted orders.",
+    "pr": 98,
+    "files": 4
+  },
+  {
+    "sha": "ec5ab3435ae5b0c07377340e66086ae2a8999db2",
+    "time": 1797214268,
+    "title": "Three Shelters failed its desktop playtest. The first RTS milestone stays open.",
+    "pr": 0,
+    "files": 9
+  },
+  {
+    "sha": "6beb3f9a0d1dcbcbd03c2b53891deea293531c98",
+    "time": 1797217436,
+    "title": "Preview a split or send the party to one rim first.",
+    "pr": 98,
+    "files": 5,
+    "graphics": "In desktop Chrome the map preview showed both flanks. All eight workers crossed north after a manual order to the rim. Contact can still change their paths."
+  },
+  {
+    "sha": "31faee3532f242b0c6389cca29ffbf46916070f9",
+    "time": 1797219810,
+    "title": "A stationary lookout sufficed in the pot study. Opening the north route let fixed responses win too.",
+    "pr": 0,
+    "files": 3
   }
 ]
