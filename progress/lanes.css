@@ -1,0 +1,117 @@
+#revisions {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 1fr;
+  border-bottom: 1px solid var(--gray);
+  font: 12px/1.55 var(--mono);
+}
+#revisions > div {
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+#revisions > div + div {
+  border-left: 1px solid var(--gray);
+  padding-left: 14px;
+}
+#revisions time {
+  display: inline-block;
+}
+#revisions a {
+  color: var(--blue);
+}
+@media (max-width: 790px) {
+  #revisions {
+    grid-template-columns: 1fr;
+  }
+  #revisions > div + div {
+    padding-left: 0;
+    border-left: 0;
+    border-top: 1px solid var(--gray);
+  }
+}
+#laneState {
+  font: 12px/1.5 var(--mono);
+  padding: 8px 0;
+  color: #575751;
+}
+#lanes summary {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+#lanes summary::after {
+  display: block;
+  margin-left: auto;
+}
+#lanes summary span,
+#lanes .issue span {
+  font: 12px/1.5 var(--mono);
+  letter-spacing: normal;
+}
+#lanes .issue {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  align-items: baseline;
+  gap: 4px 16px;
+  border-top: 1px solid var(--gray);
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+#lanes .issue a {
+  color: var(--blue);
+}
+#lanes .issue span a {
+  display: inline-block;
+  margin-left: 10px;
+}
+@media (max-width: 790px) {
+  #lanes summary {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px;
+  }
+  #lanes summary span {
+    grid-column: 1;
+  }
+  #lanes summary::after {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+  #lanes .issue {
+    grid-template-columns: 1fr;
+  }
+}
+
+#geminiQueue {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  align-items: baseline;
+  padding: 4px 0 8px;
+  border-bottom: 1px solid;
+  font: 12px/1.6 var(--mono);
+}
+#geminiQueue a {
+  color: var(--blue);
+}
+#geminiQueue a:first-child {
+  font-weight: 700;
+}
+#geminiQueue span {
+  margin-left: auto;
+}
+@media (max-width: 790px) {
+  #geminiQueue {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+    gap: 2px 4px;
+  }
+  #geminiQueue a:first-child,
+  #geminiQueue span {
+    grid-column: 1 / -1;
+    margin-left: 0;
+  }
+}

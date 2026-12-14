@@ -1,0 +1,886 @@
+[
+  {
+    "sha": "c3beff6e15dbe90acabd7a27dfd5ff45e1258964",
+    "time": 1797171502,
+    "title": "Deterministic Rust trail experiment and campaign design",
+    "pr": 0,
+    "files": 16,
+    "add": [
+      "route1",
+      "deterministic1",
+      "deterministic2"
+    ]
+  },
+  {
+    "sha": "485bff3fa13fe139868e0a35b62c7387713494c3",
+    "time": 1797171502,
+    "title": "Independent review and rendering test criteria",
+    "pr": 0,
+    "files": 13,
+    "add": [
+      "deterministic3"
+    ]
+  },
+  {
+    "sha": "723c946265aeb603eae58843d0e7d0642cbe692a",
+    "time": 1797172625,
+    "title": "Replay checks now catch errors that food totals miss",
+    "pr": 0,
+    "files": 1,
+    "add": [
+      "route2",
+      "deterministic4"
+    ]
+  },
+  {
+    "sha": "4b2b233d21f71e2551cadc98cae8536f83cf8d37",
+    "time": 1797172628,
+    "title": "Public source release and master checks",
+    "pr": 0,
+    "files": 20
+  },
+  {
+    "sha": "233c2712fc90413a2e058ea6768ca2aca2ec9d8d",
+    "time": 1797173675,
+    "title": "644 paired trials test when a detour is worth the delay",
+    "pr": 0,
+    "files": 3,
+    "add": [
+      "route3"
+    ]
+  },
+  {
+    "sha": "30b8e39fe95bfec36e99671d1b7a859f83333e3b",
+    "time": 1797173678,
+    "title": "Flowerpot art direction at worker and tactical scales",
+    "pr": 0,
+    "files": 3,
+    "add": [
+      "scale1",
+      "concept1",
+      "concept2"
+    ],
+    "art": "Flowerpot · Check worker scale and contrast against dark soil."
+  },
+  {
+    "sha": "3205519b51ea0ad3ecdf992adb189fe4a9144959",
+    "time": 1797173684,
+    "title": "Signed review checks on public changes",
+    "pr": 0,
+    "files": 5
+  },
+  {
+    "sha": "a27976e355e9f99fca1e7b32e1fd485fa122cab3",
+    "time": 1797174491,
+    "title": "First playable patio trail with a worker camera and two routes",
+    "pr": 0,
+    "files": 11,
+    "add": [
+      "route4",
+      "scale2",
+      "controls1",
+      "controls2",
+      "audio1"
+    ]
+  },
+  {
+    "sha": "fbd5690095ba25e8d9e9eb8c01cf0ddab128974f",
+    "time": 1797175008,
+    "title": "Three grass races against a rival for the same food",
+    "pr": 18,
+    "files": 31,
+    "add": [
+      "rival1",
+      "grass1",
+      "grass2",
+      "grass3",
+      "ai1",
+      "automation1",
+      "audio2"
+    ],
+    "games": 7128,
+    "missions": 3
+  },
+  {
+    "sha": "3356ca4b12ce722e4555208fc89ce31e6fb2cec8",
+    "time": 1797175799,
+    "title": "Backyard scouting with separate maps and remembered supplies",
+    "pr": 20,
+    "files": 25,
+    "add": [
+      "rival2",
+      "yard1",
+      "yard2",
+      "yard3",
+      "ai2",
+      "automation2",
+      "controls3"
+    ],
+    "games": 3584,
+    "missions": 1
+  },
+  {
+    "sha": "8dce89c95a38f27522d867274473eaba8e0e0f36",
+    "time": 1797176663,
+    "title": "Grass clearing art direction at worker and tactical scales",
+    "pr": 0,
+    "files": 3,
+    "add": [
+      "concept3",
+      "concept4"
+    ],
+    "art": "Grass · Dark shadows hide the reds under the plum. Amber loads can disappear against sunlit sand."
+  },
+  {
+    "sha": "08c0f807bc354844cc926136a9cf7dcc34f3dae1",
+    "time": 1797177100,
+    "title": "Acceptance criteria for seven stages and twelve game systems",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "fb559f3c104acb3a605cd5d329fbcfded820dda7",
+    "time": 1797177516,
+    "title": "Slower orders cost 126 wins in 256 games. Fallback recovered eight.",
+    "pr": 20,
+    "files": 9,
+    "add": [
+      "rival3",
+      "ai3",
+      "net1",
+      "net2",
+      "net3",
+      "save1",
+      "automation3"
+    ],
+    "games": 2048
+  },
+  {
+    "sha": "b2440383d4726c206f3963abe7f26548b5f5e6b0",
+    "time": 1797177530,
+    "title": "Grass missions can restore their queued orders",
+    "pr": 18,
+    "files": 3,
+    "add": [
+      "save2"
+    ]
+  },
+  {
+    "sha": "4dbd7d1f5098e8448fb0faa76201aba6d2be5fd2",
+    "time": 1797177657,
+    "title": "One offline campaign with four missions and a resumable journal",
+    "pr": 26,
+    "files": 10,
+    "add": [
+      "invest1",
+      "campaign1",
+      "save3",
+      "save4"
+    ]
+  },
+  {
+    "sha": "41ba7e1432e0c1e071361390f7db83f281ac54cf",
+    "time": 1797177684,
+    "title": "Four missions tested. Order timing still favors fast play.",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "538068b8b35ab86e9b4022fcb0698e825097f985",
+    "time": 1797178696,
+    "title": "Crew targets helped the slower central route. Some earlier wins became losses.",
+    "pr": 20,
+    "files": 3,
+    "add": [
+      "automation4"
+    ],
+    "games": 4096
+  },
+  {
+    "sha": "78b59f23a2a957ef25d321ff730bd363d398c885",
+    "time": 1797178778,
+    "title": "A daughter nest pays off near rich food. Moving food to the edges favors home.",
+    "pr": 20,
+    "files": 21,
+    "add": [
+      "invest2",
+      "invest3",
+      "yard4"
+    ],
+    "games": 8448,
+    "missions": 1
+  },
+  {
+    "sha": "48d92db9206be29bf030a415ee9c066d63f55e38",
+    "time": 1797178811,
+    "title": "Changing the rival opening changed all winning replies in just 3 of 440 new starts.",
+    "pr": 18,
+    "files": 4,
+    "games": 11880
+  },
+  {
+    "sha": "ed5043129126b7f986094489d811b8b0c600569a",
+    "time": 1797178847,
+    "title": "Five linked missions. A saved expedition resumed with its next worker order intact.",
+    "pr": 26,
+    "files": 8
+  },
+  {
+    "sha": "d0f15516810bc44ae6303ce285af3910ed730cf5",
+    "time": 1797178881,
+    "title": "Both planter strategies won in browser tests. The rival still expands too often.",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "0f1d905847c35459edf4d3e013bd4b76dbf8a655",
+    "time": 1797179335,
+    "title": "Standing orders saved clicks but could delay an expedition.",
+    "pr": 20,
+    "files": 10,
+    "games": 768,
+    "graphics": "2D crew test · Keyboard focus and warnings stayed visible at 1280 × 720. The trail list still requires scrolling. Live 3D and the 16.7 ms frame target remain untested."
+  },
+  {
+    "sha": "692301c69ee0ee2dd1432c6496b6ec80bf1e4ce1",
+    "time": 1797179361,
+    "title": "At two-second intervals, one-time and standing orders each won 6 of 96 races.",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "0424de590611ca1335a42ea6d916b515a96e7d25",
+    "time": 1797179561,
+    "title": "A cautious rival earned more points overall but missed a rich sugar route.",
+    "pr": 20,
+    "files": 3,
+    "games": 4864
+  },
+  {
+    "sha": "b9e737b7ea82a8b9c47629184d467d3aaeb960d4",
+    "time": 1797179587,
+    "title": "Measured the worker from three views of one specimen.",
+    "pr": 30,
+    "files": 2,
+    "add": [
+      "worker1"
+    ],
+    "art": "Worker · 13 measurements from one specimen. The folded legs hide joint positions. Anatomy review and live motion are open."
+  },
+  {
+    "sha": "b09198c2d9b0a58f652d5f01d02c519c9081c721",
+    "time": 1797179624,
+    "title": "Next tests cover rival decisions, human play and worker anatomy.",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "44fba3bc18ee50232fada1709a9ac20be82193a2",
+    "time": 1797180213,
+    "title": "Counting protein in transit saved a sugar route. Slower orders reversed the advantage.",
+    "pr": 20,
+    "files": 3,
+    "games": 9600
+  },
+  {
+    "sha": "8d69948c54b37356d91ad2e0aa17206927b9d81f",
+    "time": 1797180354,
+    "title": "Replay a race and change your orders. One rescue turned starvation into victory.",
+    "pr": 26,
+    "files": 15,
+    "graphics": "2D replay · Trail and nest locations match each recorded view. At 1280 × 720 the field map, turning points and controls fit together. Live 3D and frame timing remain open."
+  },
+  {
+    "sha": "1360ed885aab68f8ec4f22078fa727c378444242",
+    "time": 1797180376,
+    "title": "Next tests cover a continuous backyard and worker posture.",
+    "pr": 24,
+    "files": 1,
+    "art": "Worker · An independent check confirmed the scale bars. The preserved posture obscures leg pivots. Compare a neutral model against the live poses."
+  },
+  {
+    "sha": "ed3280fb8a69f0dd7896c6c6ff1a9c837f7d5f6b",
+    "time": 1797181211,
+    "title": "The camera kept the scout clear of controls in 187 edge samples.",
+    "pr": 20,
+    "files": 3,
+    "graphics": "Backyard · No clipped markers at 1440 × 900 or 1920 × 1080. All 179 checkpoints matched a static camera run."
+  },
+  {
+    "sha": "b036620da2868ed147d5e3df5b3d6a9652726042",
+    "time": 1797181211,
+    "title": "Compare a saved yard result against another rival offline.",
+    "pr": 20,
+    "files": 3
+  },
+  {
+    "sha": "82b46c420dc04d73ec9a00bdf21358b51a16b74a",
+    "time": 1797181211,
+    "title": "Local players can check an individual order after reconnecting.",
+    "pr": 20,
+    "files": 4
+  },
+  {
+    "sha": "a7ece4f1669a2f1df88df1e3a31483053bf8a6b8",
+    "time": 1797181247,
+    "title": "Return to your first wins through the colony atlas. Maps are still separate.",
+    "pr": 26,
+    "files": 11
+  },
+  {
+    "sha": "07cd62e2cdfd300b78f45b45b6b689068d2ba7e8",
+    "time": 1797181266,
+    "title": "Separate worker recognition, mating and inherited changes.",
+    "pr": 46,
+    "files": 1
+  },
+  {
+    "sha": "5ceb61f10e6db6ccb81cbfedec7f854f1afee344",
+    "time": 1797181322,
+    "title": "Check the walking worker in 201 poses on level ground.",
+    "pr": 30,
+    "files": 11,
+    "art": "Blender · A measured offline worker has animated legs and antennae. Joint locations and load response need review."
+  },
+  {
+    "sha": "c2d400f75e1386e35510891886c73bc2b78a4f10",
+    "time": 1797181351,
+    "title": "Changing the grass layout failed to produce consistent counters.",
+    "pr": 18,
+    "files": 5,
+    "games": 11440
+  },
+  {
+    "sha": "9df502d5d9cdf3482e39d19d19677ddf43f09a3c",
+    "time": 1797181386,
+    "title": "Reject a second objective that can lock out both colonies.",
+    "pr": 20,
+    "files": 3,
+    "games": 5120
+  },
+  {
+    "sha": "13937fcc7a0e2990d979161586ef0f05a7e3285b",
+    "time": 1797181563,
+    "title": "Keep delivery cues audible while turning off wind and birds in the yard.",
+    "pr": 20,
+    "files": 5,
+    "add": [
+      "audio3"
+    ]
+  },
+  {
+    "sha": "eb5777e72af0dd2c092839678ec320febdda4cec",
+    "time": 1797181606,
+    "title": "Raise the camera so the front foot clears the load in all 32 frames.",
+    "pr": 30,
+    "files": 1,
+    "art": "Offline motion · The amber clears the foreleg by at least 9 pixels at 896 × 504. Contact on uneven soil is open."
+  },
+  {
+    "sha": "c8ca138a9f6716447cfbfd8fa66359f93afae54d",
+    "time": 1797181882,
+    "title": "Use the chipped planter, original nest and rival approach as tactical references.",
+    "pr": 0,
+    "files": 3,
+    "add": [
+      "concept5",
+      "concept6"
+    ],
+    "art": "Planter · Compare the loaded worker at both scales. The second amber load is difficult to spot against pale sand."
+  },
+  {
+    "sha": "ad270efecb4396732f3ed1a99d5fa9f6bfa5ba3f",
+    "time": 1797182440,
+    "title": "Play the grass races with live 3D workers over baked terrain.",
+    "pr": 18,
+    "files": 22,
+    "graphics": "Grass · 3D workers over fixed ground. Chrome on M3 Max, 1368 × 912 field, p95 17.8 ms between frames. The full 1080p test remains open."
+  },
+  {
+    "sha": "9bcfaee7edf2658e60749d9e7bcf463600ebe2e6",
+    "time": 1797182465,
+    "title": "A second exit helped on the flanks. Crowding alone did not justify a new rule.",
+    "pr": 52,
+    "files": 7,
+    "games": 840
+  },
+  {
+    "sha": "41151c34fcae524983374fc07415ef21a6f4462f",
+    "time": 1797182480,
+    "title": "Update the campaign checklist and next player tests.",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "c0891aba0d1b954952c57f01df4e3756f97d93b7",
+    "time": 1797185618,
+    "title": "A lineage experiment tests when to switch colonies.",
+    "pr": 0,
+    "files": 1
+  },
+  {
+    "sha": "857553988654dd64b35fa8913b90720f2bdc7bec",
+    "time": 1797185673,
+    "title": "The neighborhood experiment compares linking outposts with migration.",
+    "pr": 0,
+    "files": 1
+  },
+  {
+    "sha": "0968705ecdd259f99cb04d81ba371ab843fd9c0a",
+    "time": 1797186190,
+    "title": "Garden research records the costs of tending aphids for honeydew.",
+    "pr": 0,
+    "files": 1
+  },
+  {
+    "sha": "11de600b5e839e4dad302b6b657a555d7f13dd75",
+    "time": 1797186258,
+    "title": "A standalone replay tool checks how sessions are recorded and read back.",
+    "pr": 0,
+    "files": 4
+  },
+  {
+    "sha": "648b2769285e5a597f1f30457c77b7425cb68b27",
+    "time": 1797186306,
+    "title": "A comparison view shows how rivals fare on the same starting ground.",
+    "pr": 0,
+    "files": 8
+  },
+  {
+    "sha": "4866581c7f629f9ce54f42abac1eca7d42538117",
+    "time": 1797186353,
+    "title": "A camera helper tests reduced motion and stable cues.",
+    "pr": 0,
+    "files": 4
+  },
+  {
+    "sha": "a86276f44ad45f9823534f40920c19e5a8f9e6d8",
+    "time": 1797186832,
+    "title": "Compare worker forms across ten 3D specimen scans. These are reference meshes.",
+    "pr": 67,
+    "files": 14
+  },
+  {
+    "sha": "19bea69817b4ce1b78042f57211073aaa295421b",
+    "time": 1797187023,
+    "title": "Two fixed orders still beat the fork. Keep it out of the campaign.",
+    "pr": 70,
+    "files": 5
+  },
+  {
+    "sha": "5c7a2d87c6c581876ec57e8f73216e87820ada54",
+    "time": 1797187483,
+    "title": "Rival tests now include challenges for a human playtester.",
+    "pr": 0,
+    "files": 1
+  },
+  {
+    "sha": "aa3d6157648d7066164aa72a90972e409f8afdd4",
+    "time": 1797187516,
+    "title": "The house experiment tests what workers can learn from doorway traffic.",
+    "pr": 0,
+    "files": 1
+  },
+  {
+    "sha": "bc78ab32b6cd015d57b086edf6ac9c0dbf5b1755",
+    "time": 1797188254,
+    "title": "Starter victory checks reached master. The campaign itself is still in draft.",
+    "pr": 0,
+    "files": 1
+  },
+  {
+    "sha": "b6ce1f8016b76fae66dc9ba38835a352f0d56172",
+    "time": 1797190675,
+    "title": "Both tactical workers gain shaped leg joints.",
+    "pr": 18,
+    "files": 2,
+    "graphics": "Grass · Tapered legs help up close. The 1368 × 912 field reached 17.7 ms p95 in Chrome on M3 Max. Full 1080p is open."
+  },
+  {
+    "sha": "1dafe2527e0af2a535de39a0fdf65721e863b62e",
+    "time": 1797191406,
+    "title": "Vary both entrances. A central sighting still gives away the rival’s flank.",
+    "pr": 20,
+    "files": 15,
+    "games": 2560
+  },
+  {
+    "sha": "7e702f5068c97e244502269737133a19b8dafd10",
+    "time": 1797191447,
+    "title": "Retry a numbered yard without touching mission progress.",
+    "pr": 26,
+    "files": 4
+  },
+  {
+    "sha": "2f65e284243cf515b3ccda63846a723c5dc01219",
+    "time": 1797192011,
+    "title": "Revise both worker rigs and test the feet through a weight shift.",
+    "pr": 30,
+    "files": 9,
+    "add": [
+      "worker4"
+    ],
+    "art": "Blender · Both workers passed 48 flat-ground frames. The leg sockets still look like beads. Uneven ground and loaded turns are untested."
+  },
+  {
+    "sha": "81d3f307f27ba9782a77d3206e64e665dc71fec7",
+    "time": 1797192186,
+    "title": "Queue a search. The rival can now check the edge before the middle.",
+    "pr": 20,
+    "files": 14,
+    "games": 26240
+  },
+  {
+    "sha": "02e0894d7375e4c62be9c34ea49f35138d2407c9",
+    "time": 1797192258,
+    "title": "Keep a paused scout route when inspecting the live colony map.",
+    "pr": 26,
+    "files": 2
+  },
+  {
+    "sha": "425450a699182e024685f5331fafd541e5855408",
+    "time": 1797192314,
+    "title": "Track the scouting evidence and the failed food queue proposal.",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "857a3031d6723e10a7c205b86fd0292bc10e4d2d",
+    "time": 1797192603,
+    "title": "Gemini connected the binary replay format to an isolated two-seat yard session.",
+    "pr": 74,
+    "files": 2
+  },
+  {
+    "sha": "fd4c6727af176f39785fd946da2382929a662752",
+    "time": 1797192734,
+    "title": "Take over before settlement on two yards with opposite outcomes.",
+    "pr": 20,
+    "files": 12,
+    "games": 16128
+  },
+  {
+    "sha": "7b431f31c2c09f6a51a3ed9d942dfcd46a325bcd",
+    "time": 1797193684,
+    "title": "Track red carriers and redirect several food trails at once.",
+    "pr": 20,
+    "files": 22,
+    "games": 6245,
+    "graphics": "A Yard camera pan skipped seven of ten worker clears and copies on empty ground. The return view matched. Crowded areas still need frame timing."
+  },
+  {
+    "sha": "2b9f0c95ece6f1c92b2d89f1a8ae100ad67856d9",
+    "time": 1797193808,
+    "title": "Open four paused decisions from the title and return to the saved mission.",
+    "pr": 26,
+    "files": 5
+  },
+  {
+    "sha": "5fbe0640497e7fa4b6bf90480060458f5941cf01",
+    "time": 1797193901,
+    "title": "Check the two worker studies against scanned heads.",
+    "pr": 30,
+    "files": 4,
+    "art": "Across the eyes both models widen by about 7% compared with the cheeks. The two scanned workers measure about 0% and 12%. Check more specimens before revising the eyes and hips."
+  },
+  {
+    "sha": "b3193baac6ce5ef4cef5d4727a66c2cbab3a027e",
+    "time": 1797193953,
+    "title": "Record the cost of scouting, group controls and missing defense.",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "92a26ddda8de31936ba94e93ecce03efce3c8f70",
+    "time": 1797195051,
+    "title": "Track carriers, queue scouting and redirect groups in both backyard missions.",
+    "pr": 20,
+    "files": 13
+  },
+  {
+    "sha": "9d67443ce28194c5456c9cba0e43a14f0a77855d",
+    "time": 1797195201,
+    "title": "Shape worker eyes and waists from scan measurements and animate sensing.",
+    "pr": 18,
+    "files": 7,
+    "art": "Live workers use different eye and waist profiles. Compare more specimens. Both offline workers still look assembled at the leg joints.",
+    "graphics": "Antennae probe around visible neighbors. Six runs matched 77 checkpoints. Metal p95 was 18.6 ms at both desktop sizes. Test identification in shade with people."
+  },
+  {
+    "sha": "d943bf63d7f7fa07950d8c844adee2fa9b60799a",
+    "time": 1797195302,
+    "title": "Restore a skirmish separately from the campaign, even during a transfer.",
+    "pr": 26,
+    "files": 10
+  },
+  {
+    "sha": "0ba8b8e92429063e3c8ab9ffafeab173bd434b08",
+    "time": 1797195379,
+    "title": "Verify mission recovery and record two rejected defense proposals.",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "882647b8983c5f19cc85fd0f6e44426faa5b3e64",
+    "time": 1797196111,
+    "title": "Gemini tested whether a fixed opening can exploit the yard rival. Timing and visibility still need review.",
+    "pr": 79,
+    "files": 2
+  },
+  {
+    "sha": "5412046f5d9c137173448da51900196f9ee06ef0",
+    "time": 1797196193,
+    "title": "Let grass shade the workers and smooth their departures from home.",
+    "pr": 18,
+    "files": 11,
+    "art": "The red worker has a darker head and abdomen. The pointed feet and smooth shell still look artificial beside live macro photos.",
+    "graphics": "The largest one-tick jump in the clover test fell from 40.26 to 5.40 pixels. WebGL p95 was 18.2 and 18.1 ms on M3 Max. Check recognition in shade with players."
+  },
+  {
+    "sha": "b7ea746632fbb88b6d4ae54951cb4bc76042631d",
+    "time": 1797196225,
+    "title": "Verify five mission wins and three reloads with the revised workers.",
+    "pr": 26,
+    "files": 1
+  },
+  {
+    "sha": "a5d13fd949217a724b72e768dee1f6371e9f4cce",
+    "time": 1797196257,
+    "title": "Record where the two workers still fall short of macro photographs.",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "0f24b48475e00d868178382755e62b8b0555c0d7",
+    "time": 1797197418,
+    "title": "Split a crew and preview both resulting trail counts. Tested 84 timings and allocations.",
+    "pr": 20,
+    "files": 13,
+    "games": 84
+  },
+  {
+    "sha": "a96c53a7a6487e333620f71c3a931e2286a96a31",
+    "time": 1797197449,
+    "title": "Resume partial orders in the campaign and try a fifth practice decision.",
+    "pr": 26,
+    "files": 5
+  },
+  {
+    "sha": "640422859b80d9b55cb2ba758ce5ffbd05b99c37",
+    "time": 1797197661,
+    "title": "Compare worker joints under matched light and test shell maps in WebGL.",
+    "pr": 30,
+    "files": 9,
+    "art": "Two L4 portraits show narrower hip joints and less regular ridges. The waist and shell still look artificial.",
+    "graphics": "Across 12 matched WebGL views, fine shell detail left silhouettes unchanged. Contrast moved less than 2 levels out of 255 at playing distance. Keep the current shader."
+  },
+  {
+    "sha": "fd8500a623650eb93489f168e574a3d0d08b4d74",
+    "time": 1797198170,
+    "title": "On 32 tuning maps, fixed openings beat the responsive reserve. Keep shelters out of play.",
+    "pr": 83,
+    "files": 11,
+    "games": 49920
+  },
+  {
+    "sha": "3c8cb8b07224838bbde63de5e2ceca21abaf7bd4",
+    "time": 1797198248,
+    "title": "Separate playable trail orders from the two experiments still on hold.",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "e20ac53667bc11803a4940d96a437466bf44c5f0",
+    "time": 1797198852,
+    "title": "Split a grass crew and preview both trails. Planted feet now cast small shadows.",
+    "pr": 18,
+    "files": 9,
+    "graphics": "At normal zoom, contact shadows changed 248 of 252 planted foot samples and none at peak lift. The surface is flat and the workers still turn abruptly."
+  },
+  {
+    "sha": "e27bae841e6de94b6c57f4cf71a7279e3610253e",
+    "time": 1797199085,
+    "title": "Following a specific carrier can reveal the nest at the cost of a plum delivery.",
+    "pr": 20,
+    "files": 10
+  },
+  {
+    "sha": "a86dbba94fb58f568cc046a2ddd940eb3801f6a6",
+    "time": 1797199091,
+    "title": "Gemini proposed a reserve arrival estimate. Check loaded travel and the last possible hatch.",
+    "pr": 86,
+    "files": 2
+  },
+  {
+    "sha": "46ebbb2a6198dd2936dac93424e0368fbae5cc63",
+    "time": 1797199252,
+    "title": "Choose from six practice starts. Saved skirmishes keep the selected carrier in sight until contact breaks.",
+    "pr": 26,
+    "files": 6
+  },
+  {
+    "sha": "c0d84ff87a579b08a28522ef92d8ec0e400138a3",
+    "time": 1797199304,
+    "title": "The focused opening scored 93.75% with and without rival reports. Scouting still needs a stronger test.",
+    "pr": 83,
+    "files": 4,
+    "games": 2304
+  },
+  {
+    "sha": "d84ed731c6c7cb548ce6bd97f634a498670b8c82",
+    "time": 1797199342,
+    "title": "The analysis now requires a declared rival set, 32 tuning maps and 128 test maps.",
+    "pr": 84,
+    "files": 3
+  },
+  {
+    "sha": "4fc4dd4e1f39e67d3ec07a19e93d95e117e4f1b7",
+    "time": 1797199345,
+    "title": "The checklist now separates the cost of scouting from the value of a discovery.",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "ea4cb665dd7bfdfea3c7b83100161bba3b0162dc",
+    "time": 1797199761,
+    "title": "Across ten rival openings, the scout still missed the moment to redirect in all 16 forced-loss cases.",
+    "pr": 83,
+    "files": 8,
+    "games": 230400
+  },
+  {
+    "sha": "515e4b7182036c793cc7cde3f1b428a145b57e21",
+    "time": 1797199840,
+    "title": "A foot-slip test needs to distinguish a new step from a sliding foot.",
+    "pr": 88,
+    "files": 5
+  },
+  {
+    "sha": "98b63a6574be8144ee301d7f664f5c65c218a1ee",
+    "time": 1797200078,
+    "title": "The reserve planner can hold a shelter. It still overlooks faster reinforcements.",
+    "pr": 86,
+    "files": 2
+  },
+  {
+    "sha": "d8ffef4e18ebf8fe559cace3dd184769b6516813",
+    "time": 1797201016,
+    "title": "Scout and deploy six workers in Three shelters. A blind regroup still wins on the practice map.",
+    "pr": 83,
+    "files": 24,
+    "graphics": "Three shelters draws WebGL workers over fixed ground. Visible red workers face their march when sightings match. Tests cover selection at map and close zoom. Turns and foot contact still need work."
+  },
+  {
+    "sha": "86e2b291f8ccac7e8c84df4897d19a4d17b00320",
+    "time": 1797201069,
+    "title": "The checklist separates nine deployment trials from proof that scouting matters.",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "277e27427481aa1c87804f453a628fdee7f55ac4",
+    "time": 1797201322,
+    "title": "The paired analysis tool reached master. It checks evidence for a scouting advantage.",
+    "pr": 0,
+    "files": 5
+  },
+  {
+    "sha": "072df922aa97de810db0251c6ee8b337e18488ea",
+    "time": 1797201463,
+    "title": "Six rival formations and offscreen reports are playable. All 96 nest starts have a scripted win.",
+    "pr": 83,
+    "files": 14,
+    "graphics": "Three shelters shows a dashed ring for a past report. Red sightings, camera-relative audio and selection passed desktop tests. Turns and ground contact still need work."
+  },
+  {
+    "sha": "2082ee63c6a7144a9807a1dfe8727d24b49dcb10",
+    "time": 1797201520,
+    "title": "The checklist distinguishes a winnable start from a fair one.",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "93fdb6225f4e8ecb884898f45f18163f03b4fee5",
+    "time": 1797201721,
+    "title": "The gait tool excludes skipped swings when measuring planted feet.",
+    "pr": 88,
+    "files": 4
+  },
+  {
+    "sha": "10892f38345d9da32bc194f5d4c04cc5c374d65d",
+    "time": 1797201809,
+    "title": "Reserve planning can replace a slow guard and try another shelter.",
+    "pr": 86,
+    "files": 2
+  },
+  {
+    "sha": "588f5a2c36f40fd05b7e2e24e71c9fe437ccc70a",
+    "time": 1797202229,
+    "title": "Second wave lets you redirect a party and retry the moment a brood stalled.",
+    "pr": 83,
+    "files": 20,
+    "graphics": "At wide zoom, party markers and cargo rings help distinguish deployed workers. Desktop control tests passed. Human recognition is untested."
+  },
+  {
+    "sha": "7ddbc1f89b956646dba1b2eec984dafad817195a",
+    "time": 1797202413,
+    "title": "Live WebGL traces isolate sliding feet during sharp turns.",
+    "pr": 18,
+    "files": 2,
+    "graphics": "Grass at two zooms, 303 samples per ant. Planted feet slide under 0.005 px going straight but up to 29.41 px turning. Only 2 of 10 scout turn steps kept a measurable contact."
+  },
+  {
+    "sha": "a8bd3ff7dbaa5a2a8668d94f34fa8868b68c8d03",
+    "time": 1797202507,
+    "title": "The checklist records the rescue and a way to win without scouting.",
+    "pr": 24,
+    "files": 1
+  },
+  {
+    "sha": "34fa058a80be587eaabdb6a23745cd6117630d86",
+    "time": 1797202642,
+    "title": "Two plum fragments give neighboring food sources different silhouettes.",
+    "pr": 90,
+    "files": 4,
+    "art": "A violet crescent and a gold wedge replace two identical fruit shapes in the optional trial. Both share a food type and yield. Human recognition is untested."
+  },
+  {
+    "sha": "5dd8b59ec6bd9f7edb358842bb149b261b4f6426",
+    "time": 1797202985,
+    "title": "The field distinguishes passing ants from arrivals and keeps both plums clickable.",
+    "pr": 83,
+    "files": 12,
+    "graphics": "At three zooms, both plums accepted scout and staffing orders. Shelter deployment passed its overlap test. Grass turns still slide by up to 29.41 world pixels."
+  },
+  {
+    "sha": "032357faa02425a742ddccda8d445605ef1b89bd",
+    "time": 1797203257,
+    "title": "Moving workers stay selected from the first press.",
+    "pr": 83,
+    "files": 6,
+    "graphics": "Normal movement showed 216 positions instead of 108 in 3.6 seconds. Drawing can lag one tick. The same 650 frames preserved the field and orders."
+  },
+  {
+    "sha": "e77a96229005e4292d99ba2135884956109e6d35",
+    "time": 1797203535,
+    "title": "A scout can weigh watching against fetching food. The fixtures need a timing correction.",
+    "pr": 92,
+    "files": 2
+  },
+  {
+    "sha": "d861b558257b5c52b9220d5d51111a24d7259a6c",
+    "time": 1797204297,
+    "title": "Follow a red scout, remember its nest and resume a saved order.",
+    "pr": 83,
+    "files": 29,
+    "games": 51456,
+    "graphics": "The scout shows direction only after visible movement. Overlapping North and Plum 5 now accept separate orders even in fog."
+  },
+  {
+    "sha": "14f976aed7eed8dd83117fb5f1e615bb87462c09",
+    "time": 1797204349,
+    "title": "Of 719 blind wins, 456 reached two hatches. The rest came at the deadline.",
+    "pr": 24,
+    "files": 1
+  }
+]
