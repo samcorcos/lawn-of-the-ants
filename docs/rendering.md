@@ -1,10 +1,12 @@
 # The flowerpot test
 
-**Decision.** Use a real rendering engine. Start with Bevy as a thin Rust client, Blender for art and a separate deterministic Rust simulation. Reserve Unreal for a controlled comparison if visual quality or production speed misses the bar. No general rigid-body physics engine in the authoritative simulation at this stage. A rendering engine, solver, art pipeline and game rules solve different problems.
+**Next experiment.** Keep the deterministic Rust world and author portable art in Blender. Try Three.js in the existing desktop browser game before committing to a production renderer. Bevy remains the native Rust candidate. Compare Unreal on the same assets if live lighting, dense geometry or artist iteration falls short. Use the engine for graphics. Keep colony movement, visibility and combat in Rust.
 
 ## The world and the overlay
 
 The visual target is **a nature documentary you can control**. Judge the same stretch of live play twice, with the tactical overlay hidden and visible. The camera, simulation and fog of war must agree in both views.
+
+**Visual benchmark.** Aim for the ant-scale realism of [Tower Five’s Empire of the Ants](https://www.microids.com/empire-of-the-ants-how-tower-five-studio-created-photorealistic-graphics/) during ordinary play. Study how photographed terrain, scanned debris and articulated insects share a scale and a light source. Use original workers, habitats and interface art. Keep the world convincing when every order cue disappears. Restore a restrained augmented-reality layer that makes the next decision easier to see.
 
 **The world.** Make the soil, food and insects convincing in motion. Start with a hybrid scene. Use photographic or pre-rendered detail for stable ground and distant clutter. Give the pot lip, arching leaves and other surfaces real depth where a worker climbs, passes beneath them or casts a moving shadow. Use articulated 3D ants and carried loads up close. Match grain size, light direction, focus and contact shadows. If the camera tilt exposes a flat cutout, give that object depth. A fixed overhead prototype can test the look before the full camera transition works.
 
@@ -13,6 +15,12 @@ The visual target is **a nature documentary you can control**. Judge the same st
 **The atlas.** Simplify toward a 2D map as the camera rises. A real place could use licensed aerial imagery for context. Its geography must never reveal a hidden enemy or food source. Preserve the flowerpot, the bend, the selected worker and the route back to Home. Follow the [camera contract](../ARCHITECTURE.md#camera-contract) for controls and visibility.
 
 **The test.** Follow a loaded worker through a busy crossing. Hide the overlay mid-stride. Look for floating feet, a load that slips through the head or mismatched shadows. Restore it without losing the selection or issuing a command. Can an unfamiliar player point out the selected worker, the remaining food and the last place Red was actually seen, then turn a crew around in time? Repeat at tactical scale and after returning from the atlas. Record visual defects and mistaken orders separately. A cinematic can establish the target. Only the playable scene can pass.
+
+## What the renderer needs to prove
+
+A local December 2026 trial compared the same provisional worker at 1, 32 and 512 visible ants in Three.js, Babylon.js and PlayCanvas. All three drew the crowd in an isolated WebGL 2 scene. The same angular legs and glossy shell were apparent across the close-ups. Only Three.js was also exercised inside the live backyard, including switching back to the original view with the game paused. That experiment still uses flat food and landmark imagery. It establishes neither final quality nor a production frame budget.
+
+Invest next in one loaded black worker and one red rival. Use the [Antscan collection](https://www.nature.com/articles/s41592-026-03005-0) for proportions after checking specimen rights and attribution. Use live observations for gait and color. Bake the rig’s motion for [glTF](https://docs.blender.org/manual/en/5.2/addons/scene_gltf2.html) and verify foot contact again after export. Set the soil’s physical scale before judging texture resolution. A 4 mm ant covers only 26 texture pixels on [a 66.1 px/cm scan](https://polyhaven.com/a/gravelly_sand). A 4096 px patch spanning 8 cm gives it about 205. Mix local grain with larger-scale variation.
 
 ## Why a polished still can fail
 
