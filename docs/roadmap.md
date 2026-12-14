@@ -1,16 +1,37 @@
-# From one trip to an empire
+# Development roadmap · from one trip to an empire
+
+**First prove the desktop RTS.** Give the player a rival from the first trip. Let them turn a group around a real obstacle, follow a sighting and recover from a wrong call in the same yard. Test this before the 3D scale demonstration, colony automation and the wider 4X campaign. Use mouse and keyboard. Defer mobile work.
+
+[The Long Trail](https://github.com/samcorcos/lawn-of-the-ants/pull/98) is the isolated desktop playtest. [Review #96](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7683536341) returned **REVISE** at `1c98092`. Test whether safe food rewards waiting for one mass raid and whether small raids stall. The [first encounter assessment](research/first-encounter.md) explains why Three Shelters failed and what to observe next. The [completion checklist](completion.md) tracks the evidence. The first milestone remains open.
+
+<details>
+<summary>Earlier prototype brief for comparison only</summary>
 
 The player who found the popsicle should still recognize that first route hours later. The colony can grow beyond direct control while the player retains the ability to step into a procession and change its course. The current build is a headless two-route simulation. The following milestones are proposals, not shipping features.
 
+</details>
+
+## Milestones
+
+The first trail includes a rival. The later rivalry milestone asks whether both seats have credible counters. The player should still recognize the original route hours later.
+
 | Milestone | Playable decision | What earns the next milestone |
 | --- | --- | --- |
-| The first trail | Lead a worker to food or redirect traffic after an empty return | A new player can explain recruitment and a delay, replay the same event and intentionally reverse a choice |
+| The first trail | Keep hauling or redirect a group after spotting red | A new player can find food, read the danger, reverse an order and recover in the same yard |
 | The flowerpot | Follow one worker, coordinate a crowd and survey the lawn | Real-time captures preserve the worker and landmark through macro 3D, tactical 3D and the 2D atlas. Test the [rendering targets](rendering.md) before scaling art production |
 | The rival | Concentrate, disperse or intercept | Two seats obey the same visibility rules. A giant rush can win, but leaves an opportunity an informed opponent can exploit |
 | The backyard | Choose between protecting home and provisioning a daughter | The planter advances the campaign. A player can find the original nest, read the rival's next objective and explain what they risk losing |
-| The lineage | Choose a founder, then stay with home or follow a diverging branch | Both choices succeed under different pressures. Players can distinguish recognition, drift and selection. No automatic speciation from hostility |
+| The lineage | Choose a founder. Test taking over a diverging branch only if a lasting sacrifice across seasons defeats automatic selection | Both choices succeed under different pressures. Players can distinguish recognition, drift and selection. No automatic speciation from hostility |
 | The region | Complete one of several paths to a species-specific ecological achievement | Each starter has a credible comeback, a visible late-game objective and a viable route against expansion species |
 | Multiplayer | Race for different objectives in the same world | Replays, reconnects, hidden information and simultaneous finishes agree. No entitlement changes simulation rules |
+
+## Later possibilities beyond ants
+
+Use the [insect viewing notes](research/learning-through-play.md) to test ecological interactions before investing in new campaigns. Tending aphids belongs in the Garden or later. Termites are a candidate for a future campaign if reshaping the map changes how a player plans a transport network. Keep these experiments out of the first worker encounter.
+
+## Later option · from your backyard to a shared world
+
+After the RTS, 4X and small multiplayer games work, consider a [real-world map and persistent MMO](shared-world.md). Choose a personal backyard or roll a random one. Master it against AI in a private sanctuary. Then optionally send a founder to a shared region, competing for resources and outposts against humans and AI. Test limited raids, delegation and recovery in one district before expanding coverage. Protect the starting location and the offline campaign at all times. No MMO infrastructure belongs on the current critical path.
 
 ## The hardest test is a human opponent
 
