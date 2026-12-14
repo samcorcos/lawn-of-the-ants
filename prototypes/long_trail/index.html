@@ -20,16 +20,22 @@ kbd{padding:2px 4px;color:#ffdc89;letter-spacing:0;font-size:12px}
 h1,h2,p{margin:0}
 h1,h2{font:normal 29px/1.15 Georgia,serif;letter-spacing:-.6px}
 .glass{background:linear-gradient(135deg,#16241eea,#101a16ea);box-shadow:0 4px 18px #100e063d;border:1px solid #e6deb432;border-radius:13px;backdrop-filter:blur(12px)}
-#mission{top:var(--edge);left:var(--edge);padding:15px 20px 17px;max-width:356px}
-#mission h2{margin:6px 0}
-#hint{font-size:14px;color:#f5f0dc;max-width:30ch}
-#toolbar{right:var(--edge);top:var(--edge);display:flex;gap:5px;align-items:center;padding:6px}
-#stats{padding:0 11px;display:flex;gap:18px;font-size:13px;align-items:baseline}
+#mission{top:var(--edge);left:var(--edge);padding:14px 17px;width:320px}
+#mission h2{margin:0 0 4px;font-size:26px}
+#win,#hint{font-size:14px;color:#f5f0dc}
+#objective{color:#ffda89;font-weight:650;margin:9px 0 3px}
+#target{display:flex;gap:9px;align-items:center;margin-top:9px;font:600 12px system-ui;color:#ffb69f}
+#targetBar{flex:1;height:5px;background:#482e24;border-radius:2px;overflow:hidden}
+#targetFill{background:#fe936b;height:100%}
+#toolbar{right:var(--edge);top:var(--edge);display:flex;gap:5px;align-items:center;padding:7px;flex-wrap:wrap;justify-content:flex-end}
+#stats{padding:0 10px;display:grid;grid-template-columns:repeat(3,auto);gap:3px 15px;font-size:13px;align-items:baseline}
 #stats b{font-size:17px;font-variant-numeric:tabular-nums}
 #stats span{white-space:nowrap;color:#e0e8dd}
 #stats b{color:#fff6e3}
 #stats #food{color:#ffda79}
-#stats #growth{min-width:105px;color:#f9dfab;font-variant-numeric:tabular-nums}
+#nursery{display:flex;grid-column:1/-1;align-items:center;gap:9px;color:#f9dfab;font-variant-numeric:tabular-nums}
+#growthMeter{height:6px;flex:1;background:#596258;border-radius:2px;overflow:hidden}
+#growthFill{height:100%;background:#f8ce75}
 #stats #health{color:#acf0c1}
 #mapBox{bottom:var(--edge);right:var(--edge);padding:6px;overflow:hidden}
 #mini{display:block;width:clamp(156px,15vw,248px);aspect-ratio:1.5;border-radius:8px;cursor:pointer}
@@ -42,7 +48,7 @@ h1,h2{font:normal 29px/1.15 Georgia,serif;letter-spacing:-.6px}
 #badge{display:inline-block;width:9px;height:9px;background:#a0f2bb;box-shadow:0 0 10px #68f694a6;border-radius:50%;margin:0 10px 3px 3px}
 #unit.contact #badge{background:#ff9565;box-shadow:0 0 10px #ff825589}
 #unit.contact #actionText{color:#ffbd99}
-#alert{left:50%;transform:translateX(-50%);top:calc(var(--edge) + 70px);padding:10px 16px;max-width:44vw;transition:opacity .15s;text-align:center;background:#151d17e6;color:#ffdfa3}
+#alert{left:50%;transform:translateX(-50%);top:calc(var(--edge) + 84px);padding:10px 16px;max-width:min(44vw,calc(100vw - 745px));transition:opacity .15s;text-align:center;background:#151d17e6;color:#ffdfa3}
 #alert.hot{background:#49221df5;color:#ffd5af;border-color:#ef9572}
 #tips{bottom:var(--edge);right:calc(18vw + 42px);color:white;text-shadow:0 1px 4px #000;font-size:13px;padding:6px 12px;background:#15211bba;border-radius:7px}
 #tips kbd{font-size:11px}
@@ -62,13 +68,46 @@ hr{border:0;border-top:1px solid #e2e7bf2e;margin:20px 0}
 #saveNote{font-size:13px;color:#acd7ba}
 [hidden]{display:none!important}
 @media(max-width:1200px){#tips{display:none} #mission{max-width:295px} #stats{gap:10px} #hud{--edge:14px}}
-@media(max-width:980px){#stats span{font-size:0}#toolbar button{padding:8px} #mission h2{font-size:22px}}
+@media(max-width:1150px){
+ #toolbar{width:332px}
+ #stats{order:-1;width:100%;gap:3px 6px;padding:0 3px}
+ #toolbar button{padding:5px 7px}
+ #alert{top:auto;bottom:calc(var(--edge) + 170px);max-width:min(75vw,470px)}
+}
+@media(max-width:980px),(max-height:740px){
+ #mission{width:270px;padding:10px 13px}
+ #mission h2{font-size:22px}
+ #win,#hint,#objective{font-size:13px}
+ #objective,#target{margin-top:6px}
+ #unit{padding:8px 10px;max-width:58vw}
+ #actions{margin-top:6px;gap:4px}
+ #actions button{padding:5px}
+ #tips{display:none}
+}
+@media(max-width:740px){#hud{--edge:8px} #toolbar{width:300px} #stats{font-size:12px} #stats b{font-size:15px}}
+@media(max-width:620px){
+ #mission{width:calc(100vw - 244px)}
+ #toolbar{width:220px}
+ #stats{grid-template-columns:repeat(2,auto)}
+ #stats span:nth-child(3){grid-column:1/-1}
+ #growthMeter{display:none}
+ #toolbar button{padding:4px 5px}
+ #unit{min-width:0}
+}
 </style>
 <canvas id="yard" aria-label="Your lawn. Drag to select ants. Right-click to give an order."></canvas>
 <div id="veil"></div>
 <div id="hud">
-<div class="glass" id="mission"><div class="label" id="part">THE LONG TRAIL</div><h2 id="objective">Raise a patrol</h2><div id="hint">Start a food trail, then lead a patrol.</div></div>
-<div class="glass" id="toolbar"><div id="stats"><span><b id="count">9</b> ants</span><span><b id="food">0</b> food</span><span id="growth"></span><span><b id="health">100%</b> nest</span></div>
+<div class="glass" id="mission">
+<h2>Take the red nest</h2>
+<div id="win">Hold its entrance to drain its health to zero. Keep your nest alive.</div>
+<div id="target"><span id="targetText">Red nest · Undiscovered</span><div id="targetBar" hidden><div id="targetFill"></div></div></div>
+<div id="objective"></div><div id="hint"></div>
+</div>
+<div class="glass" id="toolbar"><div id="stats">
+<span><b id="count">9</b> ants</span><span><b id="food">0</b> food stored</span><span><b id="health">100%</b> nest health</span>
+<div id="nursery"><span id="growth"></span><div id="growthMeter"><div id="growthFill"></div></div></div>
+</div>
 <button id="rate" title="Game speed">1×</button><button id="sound">Sound on</button><button id="menu">Menu <kbd>Esc</kbd></button></div>
 <div id="alert" class="glass" hidden></div>
 <div id="unit" class="glass"><i id="badge"></i><h2 id="title">Scout</h2><div id="actionText"></div><div id="actions">
@@ -86,7 +125,7 @@ hr{border:0;border-top:1px solid #e2e7bf2e;margin:20px 0}
 <div id="guide" hidden>
 <hr>
 <p><strong>Lead.</strong> WASD steers your scout while your workers stay selected. Press 1 to follow the scout. Scroll to zoom, use arrows or middle drag to pan. Double-click an ant to select nearby workers. F follows your selection.</p>
-<p><strong>Grow.</strong> With the scout selected, click food to send up to three idle workers. Select more workers and right-click food to expand a trail. Rich patches provide two food per trip. Three food feeds a new worker. Up to 28 ants can live here.</p>
+<p><strong>Grow.</strong> With the scout selected, click food to send up to three idle workers. Select more workers and right-click food to expand a trail. Rich patches provide two food per trip. Your nest automatically spends 3 stored food to raise a worker. Below 5 ants you can recover even with no food. At 28 ants, stored food repairs a damaged nest.</p>
 <p><strong>Rally.</strong> E calls nearby workers to your scout. G selects that escort for orders. Q sends followers back to food. Drag a box to select, Shift to add. 1 scout, 2 idle workers, 3 everyone except the scout. Ctrl + 4–9 saves a group. Press its number to recall it.</p>
 <p><strong>Fight.</strong> Combat starts automatically. Escorts, guards and attackers close on nearby red ants. Foragers fight only at close range. Press 2 to select idle workers at any distance. Guard beside a trail to keep your haulers moving.</p>
 <p><strong>Defend.</strong> T jumps to the latest contact. H looks home. Hover to preview worker paths. Right-click land to advance and guard. Hold Shift while issuing a ground order to pass enemies. Right-click a rival or its entrance to attack. Left-click food to forage even under threat. R retreats to heal. Space pauses for orders.</p>

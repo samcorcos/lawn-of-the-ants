@@ -4,6 +4,10 @@ A desktop skirmish in one backyard. Control a scout while workers haul food. Sen
 
 ## Play
 
+The match ends when an entrance reaches zero health. Hold the red entrance with attackers or guards while protecting your own. A lone sighting does not reveal the red nest. Once found, its position stays on the map, but its health disappears outside vision.
+
+The top right shows the living colony including the scout, unspent food and home health. The nest spends food when it starts raising a worker. While it hatches, more food can accumulate for the next one. A full nest spends two food per repair if damaged. There is no manual brood allocation or campaign unlock in this skirmish.
+
 Open the built HTML in desktop Chrome. Click clover and steer away with WASD. Steering leaves a selected worker party under your mouse control. With the scout selected, clicking food sends up to three idle workers and leaves rallied followers with you. Scout toward the planter for richer food. A new worker normally costs three food and takes 8.5 seconds to emerge. Below five ants, a nest can raise emergency workers even when empty. The cap is 28 ants. The scout returns after a defeat.
 
 - Click or drag to select. Shift adds to the selection. Right-click to move and guard or to attack a rival. Shift with a ground order moves past enemies. Left-click a food patch to forage, including during a fight.
@@ -26,6 +30,7 @@ python3 build.py
 node match.cjs
 # Optional with Playwright and Chromium available
 node test.cjs
+node mission.cjs
 node fight.cjs
 node escort.cjs
 node preview.cjs

@@ -197,8 +197,8 @@ function advance(){
  }
  if(home.hp<before.hp&&(home.hp===99||home.hp%20===0)){tone('threat',home);tell('Your nest is under attack   ·   H to return',true,5)}
  const quiet=!red.length&&!(notice?.hot&&notice.until>performance.now());
- if(s.delivered>prev.delivered){tone('deliver',home);if(!prev.delivered&&quiet)tell('First delivery   ·   Every 3 food raises another worker.')}
- if(home.count>before.count){tone('grow',home);if(!s.respawn&&prev.respawn){if(!my().length)select(1);tell('A new scout is ready at home.')}else if(home.count===10&&quiet)tell('New worker   ·   Your nest is growing')}
+ if(s.delivered>prev.delivered){tone('deliver',home);if(!prev.delivered&&quiet)tell('First delivery   ·   Your nest spends 3 food to hatch a worker.')}
+ if(home.count>before.count){tone('grow',home);if(!s.respawn&&prev.respawn){if(!my().length)select(1);tell('A new scout is ready at home.')}else if(home.count===10&&quiet)tell('New worker at home   ·   Press 2 to select idle workers')}
  if(s.fallen){
  tone('loss');
  if(s.fallen&1)tell('Scout lost   ·   A new scout will emerge in 7 seconds',true);
@@ -228,9 +228,11 @@ function hud(){
  const mass=selection!==1&&party.length;
  const deploy=mass?'Right-click':joined?'Press G, then right-click':idle.length?'Press 2, then right-click':'Drag a group and right-click';
  // The mission is always visible. What to do next follows the observed field.
- let objective='Raise a patrol',hint='Click clover to feed your nest. Workers keep hauling while you lead the others into red territory.';
+ let objective='Raise more workers',hint='Click clover once. Workers keep hauling. Your nest spends 3 food to raise a worker who can gather or fight.';
  if(attacked){
  objective='Defend your nest';hint=deploy+' the intruders. Guards attack automatically. H looks home.';
+ }else if(watch?.hp>=0&&s.ants.some(a=>!a.side&&(a.job===5||a.job===6)&&D(a,watch)<125)){
+ objective='Hold the entrance';hint='Your ants fight defenders automatically. Keep a group here to drain nest health. R retreats.';
  }else if(fighting||engaged){
  objective='Fighting automatically';
  hint=engaged&&selection===1?'G selects your escort. Right-click a rival to attack or press R to bring the escort home.':'Your ants fight on contact. Right-click to press forward or R to retreat and heal.';
@@ -242,17 +244,22 @@ function hud(){
  objective=red.length===1?contactName(red[0])+' spotted':red.length+' red ants in sight';
  hint=mass?'Right-click red to attack. Right-click beside your trail to guard it. Combat is automatic.':joined?'Escorts fight automatically. Press G and right-click red to attack, or shadow a carrier to its nest.':deploy+' red to attack. Or follow a carrier to its nest. T shows the sighting.';
  }else if(watch){
- objective='Break the red nest';hint=deploy+' the entrance with a group. Keep ants there to wear it down. Leave guards at home.';
+ objective=watch.hp<0?'Rally for an attack':'Send in your workers';
+ hint=deploy+' the red entrance on the map (M). Hold it with a group. Leave guards at home.';
  }else if(s.met){
  objective='Track the red colony';hint='T shows the last sighting. Follow a returning red ant to its nest or guard your food trail.';
  }else if(joined){
  objective='Lead your patrol';hint=lone?'Slow down. Let your escort catch up before you meet red.':'Steer southeast with WASD. Your escort attacks nearby red ants automatically.';
  }else if(plum){
- objective='Secure the plum trail';hint=crew.some(a=>a.patch===4)?deploy+' beside the plum to guard your carriers. Guards attack automatically.':'Plum feeds twice as much as clover. Send workers or scout past it for red.';
+ objective='Look for red beyond the plum';hint='Scout east with WASD. Follow a red carrier home. Plum gives double food if you need more fighters.';
  }else if(hauling||s.delivered){
- objective='Scout the south bend';hint='E calls an escort near home. Steer southeast with WASD, then east below the rock. Watch for red.';
+ objective=hauling?'Trail running · Find the red nest':'Find the red nest';
+ hint=lead?'Scout southeast with WASD, then east below the rock. Follow a red carrier back to its nest.':'Your scout is recovering. Send workers east or defend your trail.';
  }
- text('part','THE LONG TRAIL   /   TAKE THE RED NEST');
+ const visibleNest=watch?.hp>=0;
+ text('targetText',!watch?'Red nest · Undiscovered':visibleNest?'Red nest · '+watch.hp+'% health':'Red nest · Located, out of sight');
+ $('targetBar').hidden=!visibleNest;
+ if(visibleNest)$('targetFill').style.width=watch.hp+'%';
  text('objective',objective);text('hint',hint);
  const names=['Ready','Moving','Gathering','Bringing food home','Following','Guarding','Attacking','Returning'];
  const a=party[0];
@@ -282,7 +289,11 @@ function hud(){
  $('reserve').title='Select '+idle.length+' idle workers anywhere in the yard';
  $('escort').hidden=!joined||selection!==1;
  $('call').hidden=selection!==1||!a||!!joined;
- text('growth',nest.count>=28?'Nest full':s.brood?'New ant in '+Math.ceil(s.brood/30)+'s':Math.max(0,3-nest.stock)+' food to grow');
+ // A queued worker has already spent its food. Stored food is for the next one.
+ const full=nest.count>=28;
+ text('growth',full?(nest.hp<100?'Nest full · 2 food per repair':'Nest full · 28 ants'):s.brood?'Worker hatching in '+Math.ceil(s.brood/30)+'s'+(nest.count>=5?' · 3 food each':''):nest.stock>=3?'Next worker funded':nest.stock+' / 3 food for a worker');
+ $('growthMeter').hidden=full||!!s.brood;
+ $('growthFill').style.width=Math.min(100,nest.stock/3*100)+'%';
  $('release').hidden=!joined;$('home').hidden=!a;$('stop').hidden=!a||selection===1;$('focus').hidden=!a;
  text('focus',tracking?'Following  F':'Follow  F');
  if(!s.end&&!$('pause').open){
@@ -457,7 +468,9 @@ function menu(){
  if($('pause').open)return;
  finishSteering();keys={};drag=hover=hoverPlan=null;pausedFromMenu=frozen;frozen=true;autosave();
  $('pauseTitle').textContent=['Your nest fell','Colony paused','The yard is yours','Both colonies fell'][s.end+1];
- $('summary').textContent=(s.end?'':'Find the rival nest and overwhelm its guards. ')+clock(s.tick)+'   ·   '+s.delivered+' food delivered   ·   '+s.lost+' lost';
+ const outcome=s.end===1?'You held the red entrance until the nest fell.':s.end===2?'Both nests fell at once.':s.end===-1?'Red held your entrance until your nest fell.':'Hold the red entrance until its health reaches zero. Keep your own nest alive.';
+ const progress=!s.nests[1]?'Red nest undiscovered':s.nests[1].hp<0?'Red nest located, out of sight':'Red nest at '+s.nests[1].hp+'% health';
+ $('summary').textContent=outcome+' '+progress+'. '+clock(s.tick)+'   ·   '+s.delivered+' food delivered   ·   '+s.lost+' ants lost';
  $('resume').hidden=$('save').hidden=!!s.end;$('saveNote').textContent='';$('pause').showModal();
 }
 function closeMenu(){if(!s.end){$('pause').close();frozen=pausedFromMenu;last=performance.now();notice=null;hud()}}
