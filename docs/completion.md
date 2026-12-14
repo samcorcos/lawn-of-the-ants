@@ -6,6 +6,8 @@ Check a box only after implementation, reproducible validation and independent r
 
 ## Current decision · revise The Long Trail
 
+**Gameplay comes first.** Leave [rendering experiments](rendering.md) parked. In a fresh yard, watch the colony work without orders, follow one particular gatherer, then take control and hand it back. At first contact, compare what happens to the next meal and to the search for Red. If guards would only arrive at an empty patch, offer an order that can still change the outcome. Verify both the result in play and whether a new player understood the choice without prompting.
+
 The December 13 Three Shelters session ended at 1:02. Movement felt poor, the controls were unclear and play felt passive. The first playable milestone remains open. The [first encounter assessment](research/first-encounter.md) supersedes the older sequence below. Scripted wins, graphics checks and progress bars track partial work only. The [tracker at `4410038`](https://github.com/samcorcos/lawn-of-the-ants/blob/4410038/progress/README.md) counts selected commits up to each frame. Recorded observations include the failed playtest and subsequent control checks. No mission or milestone earned credit for these checks.
 
 [The Long Trail at `479c216`](https://github.com/samcorcos/lawn-of-the-ants/blob/479c216/prototypes/long_trail/README.md) is the isolated desktop draft for [#97](https://github.com/samcorcos/lawn-of-the-ants/issues/97). [Review #96](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7686276739) remains **REVISE** overall. Its independent **PASS** at `6beb3f9` covers only the initial route preview before a click. The reviewer inspected code. The author ran the browser checks.

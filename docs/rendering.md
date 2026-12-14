@@ -1,12 +1,18 @@
 # The flowerpot test
 
-**Next experiment.** Keep the deterministic Rust world and author portable art in Blender. Try Three.js in the existing desktop browser game before committing to a production renderer. Bevy remains the native Rust candidate. Compare Unreal on the same assets if live lighting, dense geometry or artist iteration falls short. Use the engine for graphics. Keep colony movement, visibility and combat in Rust.
+**Parked until the opening works.** The next playtest should show whether a player can leave the colony running, take over one worker and change the colony’s prospects after seeing Red. Engine comparisons, asset generation and GPU jobs can wait.
+
+**When graphics resume.** Keep the deterministic Rust world and author portable art in Blender. Try Three.js in the existing desktop browser game before committing to a production renderer. Bevy remains the native Rust candidate. Compare Unreal on the same assets if live lighting, dense geometry or artist iteration falls short. Use the engine for graphics. Keep colony movement, visibility and combat in Rust.
 
 ## The world and the overlay
 
 The visual target is **a nature documentary you can control**. Judge the same stretch of live play twice, with the tactical overlay hidden and visible. The camera, simulation and fog of war must agree in both views.
 
 **Visual benchmark.** Aim for the ant-scale realism of [Tower Five’s Empire of the Ants](https://www.microids.com/empire-of-the-ants-how-tower-five-studio-created-photorealistic-graphics/) during ordinary play. Study how photographed terrain, scanned debris and articulated insects share a scale and a light source. Use original workers, habitats and interface art. Keep the world convincing when every order cue disappears. Restore a restrained augmented-reality layer that makes the next decision easier to see.
+
+**Habitat references.** Try generating original, ant-height habitat studies with Gemini (including Omni if available) before arranging a photo shoot. Ask for the same soil, roots and pebbles under diffuse and raking light, with a known worker length for scale. Save the model, generation settings, source rights and intended use. Check anatomy against specimens and measure scale against real references. A convincing image can guide the look. It cannot establish geometry, biological facts or consistency across viewpoints.
+
+For playable ground, separate surface color from shadows. Test [the proposed soil sample](https://github.com/samcorcos/lawn-of-the-ants/pull/108) under changing light before authoring more. Repeated stones, painted shadows or sliding contact points are reasons to revise it. Use measured or scanned geometry where parallax matters. Budget close-up geometry by the silhouette a player can actually see, with simpler workers at colony scale.
 
 **The world.** Make the soil, food and insects convincing in motion. Start with a hybrid scene. Use photographic or pre-rendered detail for stable ground and distant clutter. Give the pot lip, arching leaves and other surfaces real depth where a worker climbs, passes beneath them or casts a moving shadow. Use articulated 3D ants and carried loads up close. Match grain size, light direction, focus and contact shadows. If the camera tilt exposes a flat cutout, give that object depth. A fixed overhead prototype can test the look before the full camera transition works.
 
