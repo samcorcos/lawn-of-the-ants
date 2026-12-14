@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rim Race • Lawn of the Ants</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#161d17;color:#fff7df;user-select:none;font:15px/1.38 system-ui,sans-serif}
+#yard{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}
+#veil{position:absolute;inset:0;box-shadow:inset 0 0 130px #14190c57;pointer-events:none}
+#hud{position:absolute;inset:0;pointer-events:none;--edge:clamp(14px,2.2vw,36px)}
+#hud>*{position:absolute}
+button,select{cursor:pointer;color:inherit;background:#f1edd811;border:1px solid #f5ebc43b;font:inherit;font-weight:540;border-radius:7px;padding:8px 13px}
+button:hover,button:focus-visible,select:hover{background:#fff6d52c;border-color:#f4d078;outline:none}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.5;cursor:default}
+button,select,#mini{pointer-events:auto}
+#hud button{font-size:13px}
+kbd,.label{font:600 11px/1.3 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.4px}
+kbd{padding:2px 4px;color:#ffdc89;letter-spacing:0;font-size:12px}
+.label{color:#f8cd79}
+h1,h2,p{margin:0}
+h1,h2{font:normal 29px/1.15 Georgia,serif;letter-spacing:-.6px}
+.glass{background:linear-gradient(135deg,#16241eea,#101a16ea);box-shadow:0 4px 18px #100e063d;border:1px solid #e6deb432;border-radius:13px;backdrop-filter:blur(12px)}
+#mission{top:var(--edge);left:var(--edge);padding:14px 17px;width:320px}
+#mission h2{margin:0 0 4px;font-size:26px}
+#win,#hint{font-size:14px;color:#f5f0dc}
+#objective{color:#ffda89;font-weight:650;margin:9px 0 3px}
+#target{display:flex;gap:9px;align-items:center;margin-top:9px;font:600 12px system-ui;color:#ffb69f}
+#targetBar{flex:1;height:5px;background:#482e24;border-radius:2px;overflow:hidden}
+#targetFill{background:#fe936b;height:100%}
+#toolbar{right:var(--edge);top:var(--edge);display:flex;gap:5px;align-items:center;padding:7px;flex-wrap:wrap;justify-content:flex-end}
+#stats{padding:0 10px;display:grid;grid-template-columns:repeat(3,auto);gap:3px 15px;font-size:13px;align-items:baseline}
+#stats b{font-size:17px;font-variant-numeric:tabular-nums}
+#stats span{white-space:nowrap;color:#e0e8dd}
+#stats b{color:#fff6e3}
+#stats #food{color:#ffda79}
+#nursery{display:flex;grid-column:1/-1;align-items:center;gap:9px;color:#f9dfab;font-variant-numeric:tabular-nums}
+#growthMeter{height:6px;flex:1;background:#596258;border-radius:2px;overflow:hidden}
+#growthFill{height:100%;background:#f8ce75}
+#stats #health{color:#acf0c1}
+#mapBox{bottom:var(--edge);right:var(--edge);padding:6px;overflow:hidden}
+#mini{display:block;width:clamp(156px,15vw,248px);aspect-ratio:1.5;border-radius:8px;cursor:pointer}
+#mapBox small{display:flex;justify-content:space-between;align-items:center;color:#e6e4cb;font-size:12px;padding:4px 5px 0}
+#unit{bottom:var(--edge);left:var(--edge);padding:12px 15px;min-width:260px;max-width:49vw}
+#unit h2{font-size:23px;display:inline}
+#actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:11px}
+#actions button{padding:6px 9px}
+#actionText{color:#d6e4dc;font-size:13px;margin-top:4px}
+#badge{display:inline-block;width:9px;height:9px;background:#a0f2bb;box-shadow:0 0 10px #68f694a6;border-radius:50%;margin:0 10px 3px 3px}
+#unit.contact #badge{background:#ff9565;box-shadow:0 0 10px #ff825589}
+#homeCost{color:#ffdb8c;font-size:13px;margin-top:4px}
+#unit.contact #actionText{color:#ffbd99}
+#alert{left:50%;transform:translateX(-50%);top:calc(var(--edge) + 84px);padding:10px 16px;max-width:min(44vw,calc(100vw - 745px));transition:opacity .15s;text-align:center;background:#151d17e6;color:#ffdfa3}
+#alert.hot{background:#49221df5;color:#ffd5af;border-color:#ef9572}
+#tips{bottom:var(--edge);right:calc(18vw + 42px);color:white;text-shadow:0 1px 4px #000;font-size:13px;padding:6px 12px;background:#15211bba;border-radius:7px}
+#tips kbd{font-size:11px}
+#bubble{background:#18201bea;border:1px solid #ffe4ac45;font-weight:550;color:#fff1c8;box-shadow:0 2px 5px #19150d4a;max-width:260px;padding:7px 12px;border-radius:6px;font-size:13px}
+dialog{width:min(510px,94vw);max-height:94vh;overflow:auto;color:inherit;padding:30px;border:none}
+dialog::backdrop{background:#070d08a1;backdrop-filter:blur(5px)}
+dialog h1{font-size:39px;margin:6px 0 10px}
+dialog p{color:#e5e5d8;margin:10px 0}
+dialog section{display:flex;gap:8px;align-items:center;margin:14px 0 0;flex-wrap:wrap}
+dialog button,select{font-size:14px}
+dialog option{color:#14261d}
+.primary{background:#f2ca75;color:#1e2015;font-weight:700}
+.primary:hover,.primary:focus-visible{background:#ffda8d}
+hr{border:0;border-top:1px solid #e2e7bf2e;margin:20px 0}
+#guide p{font-size:14px}
+#guide strong{color:#ffe2a7}
+#saveNote{font-size:13px;color:#acd7ba}
+[hidden]{display:none!important}
+@media(max-width:1200px){#tips{display:none} #mission{max-width:295px} #stats{gap:10px} #hud{--edge:14px}}
+@media(max-width:1150px){
+ #toolbar{width:332px}
+ #stats{order:-1;width:100%;gap:3px 6px;padding:0 3px}
+ #toolbar button{padding:5px 7px}
+ #alert{top:auto;bottom:calc(var(--edge) + 170px);max-width:min(75vw,470px)}
+}
+@media(max-width:980px),(max-height:740px){
+ #mission{width:270px;padding:10px 13px}
+ #mission h2{font-size:22px}
+ #win,#hint,#objective{font-size:13px}
+ #objective,#target{margin-top:6px}
+ #unit{padding:8px 10px;max-width:58vw}
+ #actions{margin-top:6px;gap:4px}
+ #actions button{padding:5px}
+ #tips{display:none}
+}
+@media(max-width:740px){#hud{--edge:8px} #toolbar{width:300px} #stats{font-size:12px} #stats b{font-size:15px}}
+@media(max-width:620px){
+ #mission{width:calc(100vw - 244px)}
+ #toolbar{width:220px}
+ #stats{grid-template-columns:repeat(2,auto)}
+ #stats span:nth-child(3){grid-column:1/-1}
+ #growthMeter{display:none}
+ #toolbar button{padding:4px 5px}
+ #unit{min-width:0}
+}
+#inside{color:#ffda88;font-weight:660;background:#e3ae4617;border-color:#e3ae4677}
+#colony{width:min(960px,95vw,calc(237vh - 716px));min-width:min(650px,95vw);max-height:96vh;overflow:auto;padding:0;color:#fff5da;background:#12221d;border-radius:16px;border:1px solid #ffe6bd4a;box-shadow:0 22px 85px #09080596;font-variant-numeric:tabular-nums}
+#colony::backdrop{background:rgba(5,12,10,.59);backdrop-filter:blur(3px)}
+#colony h2{font-size:29px;margin:3px 0}
+#colony .label{font-size:11px}
+#colony button{font-size:14px;padding:8px 12px}
+#colony button:disabled{opacity:.32;cursor:default}
+#colony button:focus-visible{outline:2px solid #f6c56f;outline-offset:1px}
+#colony #above{background:#e6c67a;color:#17231b;font-weight:650}
+#above kbd{color:#182c20}
+.colTop,.colBtns,#liveLine,.colMid,.role,.stepper,#news{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.colTop{padding:14px 24px 11px}
+#cutaway{position:relative;background:#352418}
+#burrow{display:block;width:100%;height:auto}
+.cTag{position:absolute;transform:translate(-50%,-50%);padding:3px 10px;background:#231912e3;color:#ffe0a2;border:1px solid #d9ae6838;border-radius:6px;white-space:nowrap;font:600 13px system-ui;box-shadow:0 1px 8px #190c095e}
+#queenTag{top:92%;left:50%;color:#fff5dc}
+#storeTag{top:29%;left:21.6%}
+#broodTag{top:29%;left:78%;color:#ffedbb}
+.ledger{padding:0 24px 12px}
+#liveLine{padding:10px 0 12px;font-size:14px;color:#ffda89;border-bottom:1px solid #e9cd9430}
+#nurseryLine{text-align:right;color:#f0e6c8}
+.colMid{padding:10px 0}
+#colony #totalWorkers{font-size:23px}
+#reserves,#assignment{font-size:13px;color:#d4e4d9}
+#labor{display:grid;grid-template-columns:1fr 1fr}
+.role{padding:6px 20px 6px 0}
+.role+.role{border-left:1px solid #ebdfbd30;padding:6px 0 6px 20px}
+.role small{display:block;color:#b9d3c4;font-size:13px;line-height:21px}
+#which{padding:2px 3px;background:#192e26;font-size:14px;max-width:184px;color:#fff2cf}
+.stepper{gap:0}
+#colony .stepper button{font-size:22px;padding:0;width:34px;height:34px}
+.stepper b{font-size:18px;width:36px;text-align:center}
+#news{flex-wrap:wrap;margin-top:12px;padding-top:9px;border-top:1px solid #eedbb12e;min-height:41px}
+#assignment{flex:1;min-width:125px}
+#news.urgent #assignment{color:#ffad87}
+#colony #visit,#colony #findLoad{margin-left:auto;padding:4px 9px;white-space:nowrap}
+#colony #threat{background:#6b2c1b;border-color:#d78355;padding:4px 9px;white-space:nowrap}
+@media(max-width:850px),(max-height:720px){.ledger{padding:0 13px 9px}.colTop{padding:9px 14px}.colMid{padding:5px 0}#colony h2{font-size:22px}#liveLine,.role small,#reserves,#assignment{font-size:12px}#which{max-width:103px}.role{padding-right:9px}.role+.role{padding-left:9px}#labor{font-size:13px}#news{margin-top:6px}.stepper b{width:25px}#colony .stepper button{width:26px;height:29px;font-size:18px}}
+@media(max-width:620px){#labor{grid-template-columns:1fr}.role+.role{border:0;padding-left:0}.colMid,.colBtns{flex-wrap:wrap}.cTag{font-size:11px}.colTop{gap:5px}#colony button{padding:5px}#colony .label{letter-spacing:0}}
+@media(max-width:1150px){#toolbar{max-width:calc(100vw - 340px)}#toolbar button{padding:5px}}
+@media(max-width:740px){#toolbar{max-width:calc(100vw - 300px)}#toolbar button{padding:4px 5px}}
+@media(max-width:620px){#toolbar{max-width:220px}}
+
+#digTag{left:18%;top:77%;color:#ffda89}
+#actions button.primary{color:#242118}
+#colony{width:min(940px,95vw,calc(237vh - 815px));min-width:min(650px,95vw)}
+#labor .role{padding:9px 14px 9px 0;border:0}
+#labor .role:nth-child(even){border-left:1px solid #e7cf9a35;padding-left:14px;padding-right:0}
+#labor .role:nth-child(n+3){border-top:1px solid #e7cf9a35}
+#labor .active strong{color:#ffda89}
+#colony .stepper button:last-child:not(:disabled){color:#ffdd93;background:#f2cd781e}
+#recruit kbd{color:inherit}
+#colony .colMid{padding:5px 0}
+#mission .label{margin-bottom:4px}
+#inside.suggest{background:#f4cb79;color:#1e2517}
+#inside.suggest kbd{color:#1e2517}
+@media(max-height:740px){
+ #labor .role{padding:4px 8px 4px 0}
+ #colony #news{min-height:32px;margin-top:3px;padding-top:5px}
+ #colony #liveLine{padding:6px 0}
+ #colony .colMid{padding:1px 0}
+}
+@media(max-width:620px){#labor .role:nth-child(even){border-left:0;padding-left:0}}
+#legacy{font-weight:600;font-size:13px;color:#a0f2bb;margin-top:8px}
+#target{margin-top:3px}
+#scoutReport{color:#ffbd98;font:600 12px system-ui;margin-top:3px}
+#royalRow{border-top:1px solid #e7cf9a38;padding:8px 0 0;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px}
+#legacyInfo{color:#e2e4cc;margin-left:4px}#legacyGoal{color:#f5d389}
+#colony #breed{white-space:nowrap;padding:5px 9px;background:#f2ca75;color:#11241d;font-weight:650}
+#flight{display:block;width:100%;margin:14px auto;border-radius:9px}
+#colony{width:min(940px,95vw,calc(239vh - 928px))}
+#colony #news{margin-top:7px}
+#chapter{letter-spacing:1px}
+#alert{max-width:min(43vw,calc(100vw - 740px))}
+@media(max-width:1150px){#alert{max-width:min(80vw,500px)}}
+@media(max-width:760px),(max-height:700px){#royalRow{font-size:12px}#cutaway{max-height:34vh;overflow:hidden}#burrow{height:34vh;width:100%}#colony #news{margin-top:4px}}
+#branchLedger{padding:14px 24px 20px}
+#branchLedger p{line-height:1.45;margin:6px 0 11px}
+#branchLedger h3{font:normal 24px Georgia;margin:0 0 5px}
+#branchLedger .choice{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#branchLedger .choice button{text-align:left;font-weight:600;line-height:1.5;padding:10px 16px}
+#branchLedger small{font-weight:400;display:block;color:#d3e7d4;font-size:13px}
+#branchLedger .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:9px}
+#branchLedger .row strong{margin-right:auto}
+#branchLedger .warning{color:#ffb195}
+#branchLedger .go,#branchBtn{color:#202d27;background:#ffdb8b}
+#branchLedger .go small{color:#2f4737}
+#colony #branchLedger button:disabled{opacity:.64}
+#branchLedger .services{border-top:1px solid #ffffff20;padding-top:10px}
+#branchLedger select{padding:6px;max-width:170px}
+#branchBtn{color:#15211a}
+@media(max-height:820px){#branchLedger{font-size:13px;padding:9px 15px}#colony #branchLedger button{font-size:13px;padding:6px 9px}#branchLedger .row{margin-top:5px}}
+#routeRow{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #e7cf9a35;padding:6px 0;font-size:13px;color:#c4e3cd}
+#colony #maintain{font-size:13px;padding:5px 9px;white-space:nowrap}
+#colony #maintain[aria-pressed=true]{color:#f7d77f;border-color:#d8b25b}
+#colony{width:min(940px,95vw,calc(239vh - 1018px))}
+@media(max-height:760px){#colony #cutaway{max-height:30vh;overflow:hidden}#colony #burrow{height:30vh}#routeRow{padding:3px 0;font-size:12px}}
+#colony #laborAlarm,#defendNow{border-color:#d88255;background:#672b19;color:#ffe1bb;padding:4px 8px}
+#colony #prioritize{padding:5px 9px;color:#1a2b1b;background:#ffda89;font-weight:650;white-space:nowrap}
+#liveLine.decision #inbound{display:none}
+#liveLine.decision #nurseryLine{text-align:left;color:#ffe4ad}
+</style>
+<canvas id="yard" aria-label="Your lawn. Drag to select ants. Right-click to give an order."></canvas>
+<div id="veil"></div>
+<div id="hud">
+<div class="glass" id="mission">
+<div class="label" id="chapter">First colony</div><h2>Win the backyard</h2>
+<div id="win">Beat Red to three workers raised in a new nest. Keep three at home. Or take Red’s home.</div>
+<div id="legacy"></div><div id="target"><span id="targetText">Red nest · Undiscovered</span><div id="targetBar" hidden><div id="targetFill"></div></div></div>
+<div id="scoutReport" hidden></div>
+<div id="objective"></div><div id="hint"></div>
+</div>
+<div class="glass" id="toolbar"><div id="stats">
+<span><b id="count">6 / 10</b> ants</span><span><b id="food">0</b> home food</span><span><b id="health">100%</b> nest health</span>
+<div id="nursery"><span id="growth"></span><div id="growthMeter"><div id="growthFill"></div></div></div>
+</div>
+<button class="primary" hidden id="branchBtn">Settle · B</button><button id="inside">Nest <kbd>N</kbd></button><button id="rate" title="Game speed">1×</button><button id="sound">Sound on</button><button id="menu">Menu <kbd>Esc</kbd></button></div>
+<div id="alert" class="glass" hidden></div>
+<div id="unit" class="glass"><i id="badge"></i><h2 id="title">Scout</h2><div id="actionText"></div><div id="homeCost" hidden></div><div id="actions">
+<button hidden id="holdBack" class="primary"></button>
+<button hidden id="defendNow"></button><button id="recruit" class="primary" hidden></button><button id="call">Call escort <kbd>E</kbd></button><button hidden id="escort">Command escort <kbd>G</kbd></button><button id="release">Send to food <kbd>Q</kbd></button><button id="home">Retreat <kbd>R</kbd></button><button id="reserve">Select idle <kbd>2</kbd></button><button id="stop">Hold <kbd>X</kbd></button><button id="focus">Follow <kbd>F</kbd></button>
+</div></div>
+<div id="tips"><kbd>WASD</kbd> Steer scout　 <kbd>Drag</kbd> Select　 <kbd>Right-click</kbd> Guard / attack　 <kbd>M</kbd> Map</div>
+<div id="mapBox" class="glass"><canvas width="450" height="300" id="mini" aria-label="Jump to part of the field"></canvas><small><span id="time">0:00</span><span><kbd>H</kbd> Home　<kbd>M</kbd> Map</span></small></div>
+<div id="bubble" hidden></div>
+</div>
+<dialog id="colony" aria-labelledby="colTitle">
+ <div class="colTop">
+  <div><div class="label">Black colony · <span id="nestClock"></span></div><h2 id="colTitle">Inside the nest</h2></div>
+  <div class="colBtns"><button id="switchNest" hidden></button><button id="holdTime"></button><button id="above">Surface <kbd>N</kbd> ↑</button></div>
+ </div>
+ <div id="cutaway">
+  <canvas id="burrow" width="1600" height="640" aria-label="Nest section with food stores to the left, queen at the bottom and developing worker to the right"></canvas>
+  <div class="cTag" id="queenTag">Queen</div><div class="cTag" id="digTag" hidden></div>
+  <div class="cTag" id="storeTag"></div>
+  <div class="cTag" id="broodTag"></div>
+ </div>
+ <div class="ledger" id="branchLedger" hidden></div>
+ <div class="ledger" id="homeLedger">
+  <div id="liveLine"><span id="inbound"></span><span id="nurseryLine"></span><button hidden id="prioritize"></button></div>
+  <div class="colMid"><h2 id="totalWorkers"></h2><span id="reserves"></span></div>
+  <div id="labor">
+   <div class="role"><div><strong>Gather</strong> <select id="which" aria-label="Discovered food source"></select><small id="capacity"></small></div>
+    <div class="stepper"><button id="less" aria-label="Recall one forager">−</button><b id="gatherNum"></b><button id="more" aria-label="Send one available worker to forage">+</button></div>
+   </div>
+   <div class="role"><div><strong>Tend brood</strong><small id="feedText"></small></div>
+    <div class="stepper"><button id="nurseDown" aria-label="Release one nurse">−</button><b id="nurseNum"></b><button id="nurseUp" aria-label="Assign a nurse">+</button></div>
+   </div>
+   <div class="role"><div><strong>Dig a chamber</strong><small id="digText"></small></div>
+    <div class="stepper"><button id="digDown" aria-label="Release one digger">−</button><b id="digNum"></b><button id="digUp" aria-label="Assign a digger">+</button></div>
+   </div>
+   <div class="role"><div><strong>Guard the entrance</strong><small id="defence"></small></div>
+    <div class="stepper"><button id="standDown" aria-label="Recall one entrance guard">−</button><b id="guardNum"></b><button id="reinforce" aria-label="Assign one available worker to the entrance">+</button></div>
+   </div>
+  </div>
+  <div id="routeRow"><span id="routeInfo"></span><button id="maintain"></button></div>
+  <div id="royalRow">
+   <div><strong id="legacyGoal">Daughter queen</strong> <span id="legacyInfo"></span></div>
+   <button id="breed"></button>
+  </div>
+  <div id="news"><span id="assignment"></span><button id="findLoad" hidden>Find carrier ↑</button><button id="visit"></button><button hidden id="laborAlarm"></button><button id="threat" hidden><span id="threatLabel">View contact</span> <kbd>T</kbd></button></div>
+ </div>
+</dialog>
+
+<dialog id="pause" class="glass">
+<div class="label">Lawn of the Ants　/　Rim Race</div><h1 id="pauseTitle">Colony paused</h1><canvas id="flight" width="800" height="300" hidden aria-label="A winged daughter queen prepared for flight"></canvas><p id="summary"></p>
+<section><button id="rewind" class="primary" hidden></button><button id="continueYard" class="primary" hidden>Keep playing · Take the red nest</button><button id="resume" class="primary">Resume</button><button id="guideBtn">Field guide</button><button id="save">Save</button><button id="load">Load</button></section>
+<input type=file hidden id="file" accept=".json">
+<p id="saveNote"></p>
+<div id="guide" hidden>
+<hr>
+<p><strong>Lead.</strong> Click open ground to travel with the escort. WASD lets your scout run ahead while your workers stay selected. Press 1 to follow the scout. Scroll to zoom, use arrows or middle drag to pan. Double-click an ant to select nearby workers. F follows your selection.</p>
+<p><strong>Manage.</strong> N opens your nest. Assign one free worker with + or recall one with −. A returning worker finishes the journey before taking another order here. Keep a trail staffed to replace missing haulers with idle workers at the entrance. One always stays in reserve. Two losses in 20 seconds stop recruitment until you restart it. Follow forager takes you to a worker on the selected trail. Space pauses. T returns to the last sighting.</p>
+<p><strong>Grow.</strong> Click food with the scout to carry a load. C sends up to two available workers to repeat your last trip. Right-click food with the scout to send workers directly. Plum and caterpillars provide double food. Press M for the map. Gold dots show your haulers. Orange arrows show where you saw Red carrying supplies in the last 15 seconds. Follow a food carrier toward its nest or intercept a founding party.</p><p><strong>Build.</strong> In the nest, assign nurses to raise a worker for 3 food. Diggers get first claim on 5 food for a chamber with space for 9 more ants. The second chamber is optional if you want a larger army. Choose Lean edges and Replay yard to try the same terrain with less food away from the planter. Each job takes 20 seconds with one worker, 10 with two. You can recall them to defend without losing progress. Below 4 ants, emergency brood helps you recover.</p>
+<p><strong>Rally.</strong> E calls two idle workers nearby. Repeat for up to six. G selects that escort for orders. Q sends two escorts to the nearest known food. Shift + Q sends all. Drag a box to select, Shift to add. 1 scout, 2 free workers, 3 surface workers. Ctrl + 4–9 saves a group. Press its number to recall it.</p>
+<p><strong>Fight.</strong> Combat starts automatically. Escorts, guards and attackers close on nearby red ants. Foragers fight only at close range. Press 2 to select idle workers at any distance. Guard beside a trail to keep your haulers moving.</p>
+<p><strong>Defend.</strong> T shows the most urgent visible danger or last sighting. H looks home. When Red is near the entrance, V pulls nurses and diggers into the fight. Reassign them in N after it clears. Hover to preview worker paths. Right-click land to advance and guard. Hold Shift while issuing a ground order to pass enemies. Right-click a rival or its entrance to attack. Left-click food to forage even under threat. R retreats to heal. Space pauses for orders.</p>
+<p><strong>Win.</strong> Both colonies race to establish a second nest. Red settlers carry provisions. Intercept them or cut off their haulers before they feed their nursery. With one new chamber and 12 ants including your scout, choose Raise queen in the nest. This diverts nurses from workers and costs 18 food. If you drop below 12 before paying, nurses replace losses first. Once funded, she keeps developing even if you lose workers. When she matures, B opens the landing choice. Scout the two sides of the pot. Three workers take provisions from her original 18. Protect them in transit. In the new nest, rear three workers while keeping at least three workers at the home entrance. Idle workers, guards and nurses there count. Escorts, haulers and the scout do not. Black and Red are fictional teams. Both share workers between nests in this scenario. Different species found nests in different ways. Or find the red nest and hold its entrance until the colony falls. Stay close together. Leave defenders or risk losing your own nest. No time limit.</p>
+</div>
+<hr><section><select id="difficulty" aria-label="Rival"><option value="0">Quiet rival</option><option value="1" selected>Wild rival</option><option value="2">Fierce rival</option></select><select id="climate" aria-label="Outer food supply"><option value="0">Lush edges</option><option value="1">Lean edges</option></select><button id="retry">Replay yard</button><button id="restart">New yard</button></section>
+<hr><section><b>Practice a decision</b><button id="tryContact">First contact · 1:42</button><button id="tryRaid">Lead a raid · 1:42</button><button id="tryLanding">Found a nest · 5:57</button><button id="tryFronts">Two fronts · 6:12</button></section>
+</dialog>
+<script>
+'use strict';
+const field=new Image();field.src="data:image/png;base64,DATA_DIRT";
+const yardMotion={ambientLightTime:t=>t};
+const wasm="DATA_WASM";
+/*CODE*/
+</script></html>

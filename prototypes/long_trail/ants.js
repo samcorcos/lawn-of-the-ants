@@ -197,7 +197,7 @@ function makeColonyRenderer(canvas) {
         ant.y > cam.y + cam.h + 55
       )
         continue;
-      const kind = s.food[ant.patch]?.kind ?? 0;
+      const kind = ant.cargo === undefined ? s.food[ant.patch]?.kind ?? 0 : Math.max(0, ant.cargo);
       visible.push({ ant, p, kind });
       if (ant.id) put(ant, p, kind);
     }
