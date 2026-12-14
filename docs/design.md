@@ -4,6 +4,16 @@
 
 Players should spend attention differently as they grow. Lead an individual, tune a colony, direct a lineage. Let a successful local solution become a standing policy. Each additional nest should create a strategic relationship without demanding another set of chores.
 
+[Colony management](roadmap.md#when-colony-management-begins) starts with the first self-sustaining trail in the proposed opening. Day-to-day jobs can change as the scout learns more. Committing brood to a new founder changes what the colony can do later. Keep those decisions separate and make each cost visible on the ground.
+
+## A nature documentary you can control
+
+Watch a worker wrestle a ragged piece of fruit over the lip of a flowerpot. A shadow crosses the trail. Another ant emerges from under a leaf, carrying a piece in the opposite direction. You can follow it, call guards or leave the crew gathering. The ants and the ground should tell that story even with the interface hidden.
+
+Aim for **macro photorealism with a removable augmented reality layer**. A thin ring under the selected worker answers “Which one am I steering?” Broken arcs around the fruit answer “Can I still gather here?” Let the fruit remain when it runs dry. Remove its marker. The player should be able to see both the object and the change that matters.
+
+As the camera rises, let individual footsteps give way to the shape of the trail and then to the network of nests it feeds. Keep the same landmarks and discoveries. Zoom back to the worker at the bend and change its orders. See [the live rendering test](rendering.md#the-world-and-the-overlay).
+
 ## Design contract
 
 - Make the best answer depend on visible circumstances. Before adding a choice, name two positions where a competent player reverses it, the clue, the sacrifice, the commitment period, and the opponent's response. Remove the feature in a comparison build. If the stories and decisions survive, leave it out.
@@ -14,7 +24,7 @@ Players should spend attention differently as they grow. Lead an individual, tun
 
 ## First contact in the desktop RTS
 
-**Let the player change their mind halfway there.** In [The Long Trail at `e6213e8`](https://github.com/samcorcos/lawn-of-the-ants/blob/e6213e8/prototypes/long_trail/README.md), lead a scout around an obstacle while workers keep hauling. A red carrier appears. Follow it, divert workers to the bend or keep gathering? Pulling a worker away costs a delivery. A wrong call should leave time to retreat, regroup and save the same trail.
+**Let the player change their mind halfway there.** In [The Long Trail at `479c216`](https://github.com/samcorcos/lawn-of-the-ants/blob/479c216/prototypes/long_trail/README.md), lead a scout around an obstacle while workers keep hauling. A red carrier appears. Follow it, divert workers to the bend or keep gathering? Pulling a worker away costs a delivery. A wrong call should leave time to retreat, regroup and save the same trail.
 
 [Review #96](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7683536341) returned **REVISE**. Keep [draft #98](https://github.com/samcorcos/lawn-of-the-ants/pull/98) isolated for desktop playtesting. Can a player ignore the sighting, fill the nest from nearby food and win with a single large raid? Can either side break a stalled siege? Use the [first encounter tests](research/first-encounter.md) before campaign integration or balance sweeps.
 
