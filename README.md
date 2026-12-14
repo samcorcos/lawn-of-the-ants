@@ -12,6 +12,8 @@ Follow it and you might find the rival nest. Pull two workers off the trail to g
 
 That’s the kind of decision we want the game to keep giving you. The pleasure of finding a shortcut yourself is getting to watch a whole colony use it.
 
+We want the game to feel like **a nature documentary you can control**. Picture a worker tugging a scrap of plum across sunlit soil. A thin ring beneath her shows which ant you control. A glow around the fruit fades when the last load leaves. Hide the [augmented reality layer](docs/rendering.md) and you should still be able to follow the action through the grass.
+
 ## From one trail to an empire
 
 The [campaign plan](docs/design.md) spans seven stages, from a patch of grass to an entire region. Each time you zoom out, you get a different job.
