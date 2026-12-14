@@ -619,8 +619,10 @@ function observeTrace(frames, options = {}) {
       }
     }
 
-    const defendingContactNow =
-      visibleEnemiesNearEntrance > 0 || partyNearOpponent > 0;
+    // Sight alone cannot identify an emergency hatch; require observable party
+    // contact (< 167 px from an active party attacker to a visible opponent)
+    // rather than sight of a distant red bystander near the entrance.
+    const defendingContactNow = partyNearOpponent > 0;
 
     if (visible && partyEngaged) {
       const priorProgress =
@@ -742,10 +744,13 @@ function observeTrace(frames, options = {}) {
   );
   const hasRepeatedInterruptionCycle =
     qualifyingStallIntervals.length >= 2 &&
-    qualifyingStallIntervals.some(
-      (iv, idx) =>
-        idx < qualifyingStallIntervals.length - 1 && iv.hadRenewedProgressAfter
-    );
+    qualifyingStallIntervals.some((iv, idx) => {
+      if (idx >= qualifyingStallIntervals.length - 1) return false;
+      const next = qualifyingStallIntervals[idx + 1];
+      return visibleProgressEvents.some(
+        (ev) => ev.tick > iv.endTick && ev.tick <= next.startTick
+      );
+    });
 
   const lastSample = samples[samples.length - 1] || null;
   const visibleSamples = samples.filter((s) => s.visible);
@@ -753,7 +758,7 @@ function observeTrace(frames, options = {}) {
     (s) => s.discovered && !s.visible
   );
 
-  const outcome = classifyOutcome({
+  const classificationInput = {
     terminalEnd,
     victoryObserved,
     discovered,
@@ -764,7 +769,10 @@ function observeTrace(frames, options = {}) {
     engagementSightGaps,
     hasRepeatedInterruptionCycle,
     lastSample,
-  });
+  };
+  const expeditionOutcome = classifyExpeditionOutcome(classificationInput);
+  const terminalMatchOutcome = classifyTerminalMatchOutcome(classificationInput);
+  const outcome = classifyOutcome(classificationInput);
 
   const finalPartyIds = explicitPartyIds
     ? [...explicitPartyIds].sort((a, b) => a - b)
@@ -772,6 +780,8 @@ function observeTrace(frames, options = {}) {
 
   return {
     outcome,
+    expeditionOutcome,
+    terminalMatchOutcome,
     terminalEnd,
     discovered,
     discoveryTick,
@@ -816,23 +826,32 @@ function observeTrace(frames, options = {}) {
   };
 }
 
-function classifyOutcome({
+function classifyTerminalMatchOutcome({ terminalEnd, victoryObserved }) {
+  if (terminalEnd === 2) {
+    return 'draw';
+  }
+  if (terminalEnd === -1) {
+    return 'home_loss';
+  }
+  if (victoryObserved || terminalEnd === 1) {
+    return 'victory';
+  }
+  return null;
+}
+
+function classifyExpeditionOutcome({
   terminalEnd,
   victoryObserved,
   discovered,
   everSawParty,
   hadSiegeArrival,
   hadOpponentContact,
-  hadPartyPresence,
   engagementSightGaps,
   hasRepeatedInterruptionCycle,
   lastSample,
 }) {
   if (terminalEnd === 2) {
     return 'draw';
-  }
-  if (terminalEnd === -1) {
-    return 'home_loss';
   }
   if (victoryObserved || terminalEnd === 1) {
     return 'victory';
@@ -846,25 +865,47 @@ function classifyOutcome({
     : false;
   const visibleAtEnd = lastSample ? lastSample.visible : false;
 
-  if (everSawParty && !partyAliveAtEnd) {
+  if (!everSawParty) {
+    return 'not_dispatched';
+  }
+  if (!partyAliveAtEnd) {
     return hadSiegeArrival ? 'failed_attack' : 'failed_approach';
   }
   if (engagementSightGaps.length > 0) {
     return 'visibility_gap';
   }
-  if (everSawParty && !visibleAtEnd && partyAliveAtEnd) {
+  if (!visibleAtEnd && partyAliveAtEnd) {
     return 'visibility_gap';
   }
   if (hadSiegeArrival && !partyEngagedAtEnd) {
     return 'failed_attack';
   }
-  if (everSawParty && !hadSiegeArrival && hadOpponentContact && !partyEngagedAtEnd) {
+  if (!hadSiegeArrival && hadOpponentContact && !partyEngagedAtEnd) {
     return 'failed_approach';
   }
   if (hasRepeatedInterruptionCycle) {
     return 'repeated_interruption';
   }
   return 'unresolved_fight';
+}
+
+function classifyOutcome(params) {
+  const expeditionOutcome = classifyExpeditionOutcome(params);
+  const terminalMatchOutcome = classifyTerminalMatchOutcome(params);
+
+  if (terminalMatchOutcome === 'draw' || terminalMatchOutcome === 'victory') {
+    return terminalMatchOutcome;
+  }
+  if (
+    expeditionOutcome === 'failed_attack' ||
+    expeditionOutcome === 'failed_approach'
+  ) {
+    return expeditionOutcome;
+  }
+  if (terminalMatchOutcome === 'home_loss') {
+    return 'home_loss';
+  }
+  return expeditionOutcome;
 }
 
 /**
@@ -1126,7 +1167,7 @@ function runSelfTest() {
 
 function formatSummary(report) {
   const lines = [
-    `Outcome: ${report.outcome} (end=${report.terminalEnd})`,
+    `Outcome: ${report.outcome} (expedition=${report.expeditionOutcome}, match=${report.terminalMatchOutcome ?? 'ongoing'}, end=${report.terminalEnd})`,
     `Seed/Level: ${report.seed} / ${report.level} | Party size: ${report.partySize} (reserve >= ${report.reserveMin})`,
     `Discovery tick: ${report.discoveryTick ?? 'never'} | Attack tick: ${report.attackIssuedTick ?? 'not_dispatched'}`,
     `Longest uninterrupted visible no-damage interval: ${report.longestVisibleNoDamageInterval} ticks (threshold ${report.stallThresholdTicks})`,
@@ -1191,6 +1232,8 @@ module.exports = {
   clearOfRocks,
   observeTrace,
   classifyOutcome,
+  classifyExpeditionOutcome,
+  classifyTerminalMatchOutcome,
   readWasmView,
   runProbeLoop,
   runWasmProbe,

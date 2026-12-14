@@ -223,6 +223,8 @@ function makeViewFrame({
   const victoryReport = observeTrace(victoryFrames);
   assert.equal(victoryReport.victoryObserved, true);
   assert.equal(victoryReport.victoryTick, 160);
+  assert.equal(victoryReport.expeditionOutcome, 'victory');
+  assert.equal(victoryReport.terminalMatchOutcome, 'victory');
   assert.equal(victoryReport.outcome, 'victory');
 
   const drawFrames = [
@@ -232,6 +234,8 @@ function makeViewFrame({
   const drawReport = observeTrace(drawFrames);
   assert.equal(drawReport.terminalEnd, 2);
   assert.equal(drawReport.victoryObserved, false);
+  assert.equal(drawReport.expeditionOutcome, 'draw');
+  assert.equal(drawReport.terminalMatchOutcome, 'draw');
   assert.equal(drawReport.outcome, 'draw');
 
   const homeLossFrames = [
@@ -241,6 +245,8 @@ function makeViewFrame({
   const homeLossReport = observeTrace(homeLossFrames);
   assert.equal(homeLossReport.terminalEnd, -1);
   assert.equal(homeLossReport.victoryObserved, false);
+  assert.equal(homeLossReport.expeditionOutcome, 'unresolved_fight');
+  assert.equal(homeLossReport.terminalMatchOutcome, 'home_loss');
   assert.equal(homeLossReport.outcome, 'home_loss');
 }
 
@@ -664,4 +670,207 @@ function makeViewFrame({
   assert.match(help, /approximate/i);
 }
 
-console.log('ALL SYNTHETIC LONG TRAIL PROBE TESTS PASSED (14/14)');
+// 15. New observed low MUST occur between the two qualifying stalls (late drop vs intervening drop)
+{
+  // 15a. Negative fixture: HP drops to 99, stays 99 across two 90-tick defended spans separated
+  // by one disengaged visible tick (tick 201), and drops to 98 ONLY AFTER both spans -> NOT repeated_interruption
+  const lateDropFrames = [
+    makeViewFrame({ tick: 100, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 100, stock: -1, count: 0 } }),
+    makeViewFrame({ tick: 110, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }),
+    makeViewFrame({ tick: 140, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }),
+    makeViewFrame({ tick: 170, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }),
+    makeViewFrame({ tick: 200, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }),
+    // One disengaged but visible tick (x=2950 is 195 px from entrance: <235 sight, >=125 siege, no enemies <167)
+    makeViewFrame({ tick: 201, partyPos: { x: 2950, y: 1200 }, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [] }),
+    // Second 90-tick defended span still at HP=99
+    makeViewFrame({ tick: 202, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(11, 3100, 1200)] }),
+    makeViewFrame({ tick: 232, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(11, 3100, 1200)] }),
+    makeViewFrame({ tick: 262, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(11, 3100, 1200)] }),
+    makeViewFrame({ tick: 292, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(11, 3100, 1200)] }),
+    // Late drop to 98 only AFTER both spans
+    makeViewFrame({ tick: 293, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 98, stock: -1, count: 0 } }),
+  ];
+  const lateDropReport = observeTrace(lateDropFrames, { stallThresholdTicks: 90 });
+  assert.equal(lateDropReport.qualifyingStallIntervals.length, 2);
+  assert.equal(lateDropReport.visibleProgressEvents.length, 2);
+  assert.notEqual(lateDropReport.outcome, 'repeated_interruption');
+  assert.equal(lateDropReport.outcome, 'unresolved_fight');
+
+  // 15b. Positive fixture: reaches a new observed low (99 -> 98) BETWEEN the two 90-tick stalls -> repeated_interruption
+  const interveningDropFrames = [
+    makeViewFrame({ tick: 100, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 100, stock: -1, count: 0 } }),
+    makeViewFrame({ tick: 110, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }),
+    makeViewFrame({ tick: 140, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }),
+    makeViewFrame({ tick: 170, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }),
+    makeViewFrame({ tick: 200, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }),
+    makeViewFrame({ tick: 201, partyPos: { x: 2950, y: 1200 }, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [] }),
+    // Intervening new observed low (98) before/at start of second defended stall
+    makeViewFrame({ tick: 202, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 98, stock: -1, count: 0 }, enemies: [makeEnemy(11, 3100, 1200)] }),
+    makeViewFrame({ tick: 232, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 98, stock: -1, count: 0 }, enemies: [makeEnemy(11, 3100, 1200)] }),
+    makeViewFrame({ tick: 262, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 98, stock: -1, count: 0 }, enemies: [makeEnemy(11, 3100, 1200)] }),
+    makeViewFrame({ tick: 292, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 98, stock: -1, count: 0 }, enemies: [makeEnemy(11, 3100, 1200)] }),
+  ];
+  const interveningDropReport = observeTrace(interveningDropFrames, { stallThresholdTicks: 90 });
+  assert.equal(interveningDropReport.qualifyingStallIntervals.length, 2);
+  assert.equal(interveningDropReport.outcome, 'repeated_interruption');
+}
+
+// 16. Observable party contact (<167) vs distant visible bystander near entrance
+{
+  // Entrance at x=3145, attacker at x=3055 (90 px from entrance, <125 siege).
+  // Distant red bystander at x=3245 (100 px from entrance <235 sight, but 190 px from attacker >=167).
+  const bystanderFrames = [
+    makeViewFrame({ tick: 100, partyIds: [4], partyPos: { x: 3055, y: 1200 }, nest1: { x: 3145, y: 1200, hp: 100, stock: -1, count: 0 } }),
+    makeViewFrame({ tick: 130, partyIds: [4], partyPos: { x: 3055, y: 1200 }, nest1: { x: 3145, y: 1200, hp: 97, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3245, 1200)] }),
+    makeViewFrame({ tick: 250, partyIds: [4], partyPos: { x: 3055, y: 1200 }, nest1: { x: 3145, y: 1200, hp: 97, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3245, 1200)] }),
+    makeViewFrame({ tick: 280, partyIds: [4], partyPos: { x: 3055, y: 1200 }, nest1: { x: 3145, y: 1200, hp: 94, stock: -1, count: 0 }, enemies: [makeEnemy(11, 3245, 1200)] }),
+    makeViewFrame({ tick: 400, partyIds: [4], partyPos: { x: 3055, y: 1200 }, nest1: { x: 3145, y: 1200, hp: 94, stock: -1, count: 0 }, enemies: [makeEnemy(11, 3245, 1200)] }),
+  ];
+  const bystanderReport = observeTrace(bystanderFrames, { partyIds: [4], stallThresholdTicks: 90 });
+  assert.equal(bystanderReport.samples[1].visibleEnemiesNearEntrance, 1);
+  assert.equal(bystanderReport.samples[1].partyNearOpponent, 0);
+  assert.equal(bystanderReport.samples[1].closestOpponentDist, 190);
+  assert.equal(bystanderReport.qualifyingStallIntervals.length, 0);
+  assert.notEqual(bystanderReport.outcome, 'repeated_interruption');
+  assert.equal(bystanderReport.outcome, 'unresolved_fight');
+
+  // Genuine party contact: enemy at x=3221 (166 px from attacker at 3055, strictly <167).
+  const genuineContactFrames = [
+    makeViewFrame({ tick: 100, partyIds: [4], partyPos: { x: 3055, y: 1200 }, nest1: { x: 3145, y: 1200, hp: 100, stock: -1, count: 0 } }),
+    makeViewFrame({ tick: 130, partyIds: [4], partyPos: { x: 3055, y: 1200 }, nest1: { x: 3145, y: 1200, hp: 97, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3221, 1200)] }),
+    makeViewFrame({ tick: 250, partyIds: [4], partyPos: { x: 3055, y: 1200 }, nest1: { x: 3145, y: 1200, hp: 97, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3221, 1200)] }),
+    makeViewFrame({ tick: 280, partyIds: [4], partyPos: { x: 3055, y: 1200 }, nest1: { x: 3145, y: 1200, hp: 94, stock: -1, count: 0 }, enemies: [makeEnemy(11, 3221, 1200)] }),
+    makeViewFrame({ tick: 400, partyIds: [4], partyPos: { x: 3055, y: 1200 }, nest1: { x: 3145, y: 1200, hp: 94, stock: -1, count: 0 }, enemies: [makeEnemy(11, 3221, 1200)] }),
+  ];
+  const contactReport = observeTrace(genuineContactFrames, { partyIds: [4], stallThresholdTicks: 90 });
+  assert.equal(contactReport.samples[1].partyNearOpponent, 1);
+  assert.equal(contactReport.samples[1].closestOpponentDist, 166);
+  assert.equal(contactReport.qualifyingStallIntervals.length, 2);
+  assert.equal(contactReport.outcome, 'repeated_interruption');
+}
+
+// 17. Wiped expedition (failed_approach) followed later by home_loss (end === -1)
+{
+  // 17a. observeTrace preserves failed_approach alongside terminalMatchOutcome === 'home_loss'
+  const wipedThenHomeLossFrames = [
+    makeViewFrame({
+      tick: 100,
+      partyIds: [4, 5, 6, 7, 8],
+      partyPos: { x: ENTRANCE.x - 200, y: 1200 },
+      nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 100, stock: -1, count: 0 },
+      enemies: [makeEnemy(10, ENTRANCE.x - 160, 1200)],
+    }),
+    makeViewFrame({
+      tick: 150,
+      fallen: (1 << 4) | (1 << 5) | (1 << 6) | (1 << 7) | (1 << 8),
+      partyIds: [],
+      nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: -1, stock: -1, count: 0 },
+      enemies: [makeEnemy(10, ENTRANCE.x - 160, 1200)],
+    }),
+    makeViewFrame({
+      tick: 300,
+      end: -1,
+      partyIds: [],
+      nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: -1, stock: -1, count: 0 },
+    }),
+  ];
+  const report = observeTrace(wipedThenHomeLossFrames, {
+    partyIds: [4, 5, 6, 7, 8],
+    attackStartTick: 100,
+  });
+  assert.equal(report.hadSiegeArrival, false);
+  assert.equal(report.hadOpponentContact, true);
+  assert.equal(report.terminalEnd, -1);
+  assert.equal(report.expeditionOutcome, 'failed_approach');
+  assert.equal(report.terminalMatchOutcome, 'home_loss');
+  assert.equal(report.outcome, 'failed_approach');
+
+  // 17b. runProbeLoop end-to-end: party wipes before reaching <125, then home falls later (end === -1)
+  let simTick = 0;
+  let simAnts = [];
+  let simNest1 = null;
+  let simHomeHp = 100;
+  let simEnd = 0;
+  let simFallen = 0;
+  const memory = new WebAssembly.Memory({ initial: 2 });
+  const encoder = new TextEncoder();
+  let lastViewLen = 0;
+
+  const mockWipeThenLoss = {
+    memory,
+    init() {
+      simTick = 0;
+      simEnd = 0;
+      simFallen = 0;
+      simHomeHp = 100;
+      simNest1 = null;
+      simAnts = [
+        { id: 0, side: 0, x: 590, y: 1200, a: 0, load: 0, hp: 100, job: 0, tx: 590, ty: 1200, patch: -1, hit: 0, duel: false },
+        ...[1, 2, 3, 4, 5, 6, 7, 8].map((id) => makeWorker(id, HOME.x + 40 + id * 4, HOME.y, 0, { tx: HOME.x, ty: HOME.y })),
+      ];
+    },
+    order(mask, job, x, y, patch) {
+      for (const a of simAnts) {
+        if (a.side === 0 && ((mask >>> a.id) & 1) !== 0) {
+          a.job = job;
+          a.tx = x;
+          a.ty = y;
+          a.patch = patch;
+        }
+      }
+    },
+    step() {
+      simTick += 1;
+      simFallen = 0;
+      if (simTick === 5) {
+        simNest1 = { x: ENTRANCE.x, y: ENTRANCE.y, hp: 100, stock: -1, count: 0 };
+      } else if (simTick === 10) {
+        // Attackers march to x=2900 (245 px from entrance, outside <125 siege) and hit an interceptor at x=2950
+        for (const a of simAnts) {
+          if (a.job === 6) a.x = 2900;
+        }
+        simAnts.push(makeEnemy(20, 2950, 1200));
+      } else if (simTick === 15) {
+        // Entire attack party wipes on the approach
+        let wipeMask = 0;
+        for (const a of simAnts) {
+          if (a.side === 0 && a.job === 6) wipeMask |= 1 << a.id;
+        }
+        simFallen = wipeMask;
+        simAnts = simAnts.filter((a) => !(a.side === 0 && a.job === 6));
+        simNest1.hp = -1;
+      } else if (simTick === 40) {
+        simHomeHp = 0;
+        simEnd = -1;
+      }
+    },
+    view() {
+      const payload = JSON.stringify({
+        tick: simTick,
+        end: simEnd,
+        fallen: simFallen,
+        ants: simAnts,
+        food: [{ x: 710, y: 1090, kind: 0, stock: 16, last: 0 }, null],
+        rocks: [{ x: 1800, y: 1200, r: 305 }],
+        nests: [{ x: HOME.x, y: HOME.y, hp: simHomeHp, stock: 3, count: simAnts.filter((a) => a.side === 0).length }, simNest1],
+      });
+      const bytes = encoder.encode(payload);
+      lastViewLen = bytes.length;
+      new Uint8Array(memory.buffer, 1024, bytes.length).set(bytes);
+      return 1024;
+    },
+    len() {
+      return lastViewLen;
+    },
+  };
+
+  const loopReport = runProbeLoop(mockWipeThenLoss, { maxTicks: 100, sampleEvery: 30 });
+  assert.equal(loopReport.hadSiegeArrival, false);
+  assert.equal(loopReport.hadOpponentContact, true);
+  assert.equal(loopReport.terminalEnd, -1);
+  assert.equal(loopReport.expeditionOutcome, 'failed_approach');
+  assert.equal(loopReport.terminalMatchOutcome, 'home_loss');
+  assert.equal(loopReport.outcome, 'failed_approach');
+}
+
+console.log('ALL SYNTHETIC LONG TRAIL PROBE TESTS PASSED (17/17)');

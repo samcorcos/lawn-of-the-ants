@@ -9,19 +9,29 @@ Isolated player-view regression probe for The Long Trail (`#98`). It uses only t
 - **Every-tick measurement with output-only downsampling**: Measures every simulation tick (including 1-tick `fallen` slot losses and 1-tick sight gaps). Only the emitted `samples` trace is downsampled to `--sample-every` (default `30` ticks).
 - **Uninterrupted visible intervals only**: Longest no-damage intervals require continuous visibility (`nests[1].hp >= 0`) and at least one active party attacker in siege range (`< 125` px from the entrance) or opponent engagement range (`< 167` px from ant to visible opponent). Even a 1-tick visibility gap immediately breaks the active interval.
 - **Strict arrival vs opponent proximity**: Entrance siege arrival requires strictly `< 125` px from `nests[1]`, separate from `< 167` px ant-to-opponent chase/engagement range.
+- **Observable party contact (not bystander sight)**: Defending enemy contact requires at least one active party attacker within `< 167` px of a visible opponent (`partyNearOpponent > 0`). Seeing a distant red ant near the entrance (`>= 167` px from every party attacker) does not count as defending contact, because player-view sight alone cannot identify an emergency hatch.
 - **Slot reuse & `fallen` bitmask**: Worker IDs are reusable command slots. Fallen attacker slots are retired immediately via `view().fallen` (including same-tick hatches) and fallback slot checks (`ant` absent or `job !== 6`), so newborns hatching into retired slots rejoin reserves instead of inflating attacker counts. Attackers are not counted before the attack order is issued.
 - **Scout + 4–6 worker party with reserve**: Assigns reserve workers (`>= 3` by default) to visible food patches (`last >= 0`, `stock > 0`), sweeps the scout along map-geometry waypoints clear of `rocks` until `nests[1]` is sighted, then dispatches 4–6 unloaded workers (`job = 6`) to the discovered `nests[1]` coordinates.
 
 ## Outcome Classifications
 
+The probe reports the expedition result and terminal match result separately:
+
+- `expeditionOutcome`: Classifies the expedition itself (`victory`, `draw`, `failed_attack`, `failed_approach`, `visibility_gap`, `repeated_interruption`, `unresolved_fight`, or `not_dispatched` if `nests[1]` was sighted without an attack ever being dispatched).
+- `terminalMatchOutcome`: Classifies the match-level terminal end (`victory`, `draw`, `home_loss`, or `null` when `end === 0` and no victory was observed).
+- `outcome`: Primary combined classification. `draw` and `victory` take precedence; otherwise a failed/wiped expedition (`failed_attack` or `failed_approach`) is preserved even if home falls later (`end === -1`, where `terminalMatchOutcome === 'home_loss'`), while an active or un-failed expedition followed by `end === -1` reports `'home_loss'`.
+
+Classification definitions:
+
 - `victory`: `end === 1`, or `nests[1].hp === 0` observed while visible (when not `draw` or `home_loss`).
 - `draw`: `end === 2` (both nests fell; never misclassified as victory).
-- `home_loss`: `end === -1` (player nest fell).
+- `home_loss`: `end === -1` (player nest fell; preserved in `terminalMatchOutcome` alongside any prior `expeditionOutcome`).
 - `failed_attack`: Party reached siege range (`< 125`), then was wiped (`partyAlive === 0`) or routed out of siege/opponent range while the entrance remained standing.
 - `failed_approach`: Dispatched party never reached siege range (`< 125`) and was wiped or routed out of opponent contact while the entrance remained standing.
 - `visibility_gap`: Entrance was never sighted, sight was lost mid-engagement while attackers were still alive, or sight stayed absent at the end with living attackers.
-- `repeated_interruption`: Under continuous sight after reaching `< 125` siege range, at least `>= 2` qualifying `>= 90`-tick (3.0 s at 30 Hz) no-net-progress stalls occurred with visible defending enemy contacts, prior visible HP progress, and renewed visible HP progress between stalls (accounting for rounded/recoverable nest HP). Two flat HP spans without `< 125` siege arrival, progress, or defending contacts report `unresolved_fight` (or `failed_approach` if wiped) instead.
+- `repeated_interruption`: Under continuous sight after reaching `< 125` siege range, at least `>= 2` qualifying `>= 90`-tick (3.0 s at 30 Hz) no-net-progress stalls occurred with observable defending party contact (`< 167` px to a visible opponent), prior visible HP progress, and a new observed HP low (renewed visible progress) *between* the two qualifying stalls (not after both stalls, accounting for rounded/recoverable nest HP). Two flat HP spans without `< 125` siege arrival, intervening progress, or observable party contact report `unresolved_fight` (or `failed_approach` if wiped) instead.
 - `unresolved_fight`: Attack remained ongoing at `maxTicks` without qualifying as a terminal outcome, failure, sight gap, or repeated interruption.
+- `not_dispatched`: `expeditionOutcome` when `nests[1]` was discovered without an attack party ever being observed.
 
 ## Synthetic Checks (No `#98` Build Needed)
 
