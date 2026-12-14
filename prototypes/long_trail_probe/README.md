@@ -7,7 +7,9 @@ Isolated player-view regression probe for The Long Trail (`#98`). It uses only t
 - **No hidden coordinates or spawns**: Never reads rival coordinates before `nests[1]` becomes non-null, never infers hidden spawns, and never sends hidden-target orders.
 - **No unseen-equals-healthy assumption**: When `nests[1]` is `null` or `nests[1].hp < 0` (`-1`), entrance HP is recorded as `null`.
 - **Every-tick measurement with output-only downsampling**: Measures every simulation tick (including 1-tick `fallen` slot losses and 1-tick sight gaps). Only the emitted `samples` trace is downsampled to `--sample-every` (default `30` ticks).
-- **Uninterrupted visible intervals only**: Longest no-damage intervals require continuous visibility (`nests[1].hp >= 0`) and at least one active party attacker in siege range (`< 125` px from the entrance) or opponent engagement range (`< 167` px from ant to visible opponent). Even a 1-tick visibility gap immediately breaks the active interval.
+- **Uninterrupted visible intervals (no-new-low vs no-decrease)**: Both `longestVisibleNoNewLowInterval` (and `noNewLowIntervals`, used by the stall classifier) and `longestVisibleNoDecreaseInterval` (and `noDecreaseIntervals`) require continuous visibility (`nests[1].hp >= 0`) and at least one active party attacker in siege range (`< 125` px from the entrance) or opponent engagement range (`< 167` px from ant to visible opponent). Even a 1-tick hidden-HP gap or 1-tick disengaged gap immediately breaks both intervals.
+  - `longestVisibleNoNewLowInterval`: Longest stretch without reaching a new lifetime-low entrance HP (`recordedHp < minObservedHp`). Small HP repairs/bounces during an emergency defense do not end a qualifying stall.
+  - `longestVisibleNoDecreaseInterval`: Longest stretch without any visible HP decrease against the preceding sample (`recordedHp < prevSampleHp`), so a repaired entrance taking renewed hits (`100 -> 99 -> 100 -> 99`) is never misreported as damage-free.
 - **Strict arrival vs opponent proximity**: Entrance siege arrival requires strictly `< 125` px from `nests[1]`, separate from `< 167` px ant-to-opponent chase/engagement range.
 - **Observable party contact (not bystander sight)**: Defending enemy contact requires at least one active party attacker within `< 167` px of a visible opponent (`partyNearOpponent > 0`). Seeing a distant red ant near the entrance (`>= 167` px from every party attacker) does not count as defending contact, because player-view sight alone cannot identify an emergency hatch.
 - **Slot reuse & `fallen` bitmask**: Worker IDs are reusable command slots. Fallen attacker slots are retired immediately via `view().fallen` (including same-tick hatches) and fallback slot checks (`ant` absent or `job !== 6`), so newborns hatching into retired slots rejoin reserves instead of inflating attacker counts. Attackers are not counted before the attack order is issued.
@@ -47,7 +49,7 @@ node prototypes/long_trail_probe/test.cjs
 2. Ticks `130 -> 160`: HP stays `88` in sight (`30` ticks without damage).
 3. Ticks `190 -> 220`: sight is lost (`nests[1].hp === -1`), so recorded HP is `null` and the `[130, 160]` interval closes at `30` ticks.
 4. Ticks `250 -> 280`: sight returns at `88`, starting a fresh visible baseline (`30` ticks `[250, 280]`), then drops to `85` at tick `310`.
-5. Expected summary: `hp` series `[90, 88, 88, null, null, 88, 88, 85]`, `longestVisibleNoDamageInterval === 30` (never bridged across the sight gap), `engagementSightGaps.length === 1`, `outcome === 'visibility_gap'`.
+5. Expected summary: `hp` series `[90, 88, 88, null, null, 88, 88, 85]`, `longestVisibleNoNewLowInterval === 30` and `longestVisibleNoDecreaseInterval === 30` (never bridged across the sight gap), `engagementSightGaps.length === 1`, `outcome === 'visibility_gap'`.
 
 ## CLI Usage With an Explicit Local WASM Path
 

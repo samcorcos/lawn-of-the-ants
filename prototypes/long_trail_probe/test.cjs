@@ -124,7 +124,8 @@ function makeViewFrame({
     report.samples.map((s) => s.visible),
     [true, true, true, false, false, true, true, true]
   );
-  assert.equal(report.longestVisibleNoDamageInterval, 30);
+  assert.equal(report.longestVisibleNoNewLowInterval, 30);
+  assert.equal(report.longestVisibleNoDecreaseInterval, 30);
   assert.equal(report.qualifyingStallIntervals.length, 0);
   assert.equal(report.engagementSightGaps.length, 1);
   assert.equal(report.engagementSightGaps[0].startTick, 190);
@@ -167,7 +168,8 @@ function makeViewFrame({
   ];
   const report = observeTrace(frames, { stallThresholdTicks: 90 });
   assert.equal(report.engagementSightGaps.length, 0);
-  assert.equal(report.longestVisibleNoDamageInterval, 120);
+  assert.equal(report.longestVisibleNoNewLowInterval, 120);
+  assert.equal(report.longestVisibleNoDecreaseInterval, 120);
   assert.equal(report.qualifyingStallIntervals.length, 2);
   assert.equal(report.outcome, 'repeated_interruption');
 }
@@ -209,7 +211,8 @@ function makeViewFrame({
     makeViewFrame({ tick: 220, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 98, stock: -1, count: 0 }, partyIds: [4], contact: { x: 3120, y: 1200 } }),
   ];
   const report = observeTrace(frames, { partyIds: [4], stallThresholdTicks: 90 });
-  assert.equal(report.longestVisibleNoDamageInterval, 30);
+  assert.equal(report.longestVisibleNoNewLowInterval, 30);
+  assert.equal(report.longestVisibleNoDecreaseInterval, 30);
   assert.equal(report.qualifyingStallIntervals.length, 0);
   assert.equal(report.outcome, 'unresolved_fight');
 }
@@ -387,7 +390,8 @@ function makeViewFrame({
   assert.equal(report.engagementSightGaps[0].startTick, 160);
   assert.equal(report.engagementSightGaps[0].endTick, 160);
   assert.equal(report.engagementSightGaps[0].unseenTicks, 1);
-  assert.equal(report.longestVisibleNoDamageInterval, 59, '1-tick sight gap must break the interval');
+  assert.equal(report.longestVisibleNoNewLowInterval, 59, '1-tick sight gap must break the no-new-low interval');
+  assert.equal(report.longestVisibleNoDecreaseInterval, 59, '1-tick sight gap must break the no-decrease stretch');
   assert.equal(report.qualifyingStallIntervals.length, 0);
   assert.equal(report.outcome, 'visibility_gap');
 }
@@ -873,4 +877,69 @@ function makeViewFrame({
   assert.equal(loopReport.outcome, 'failed_approach');
 }
 
-console.log('ALL SYNTHETIC LONG TRAIL PROBE TESTS PASSED (17/17)');
+// 18. Repaired-HP sequence (100 -> 99 -> 100 -> 99 -> 100) and 1-tick gaps for no-decrease stretch
+{
+  const { formatSummary } = require('./probe.cjs');
+
+  // 18a. Uninterrupted party contact at ticks 0, 60, 90, 150, 180 with visible HP 100 -> 99 -> 100 -> 99 -> 100
+  const repairedFrames = [
+    makeViewFrame({ tick: 0, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 100, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }),
+    makeViewFrame({ tick: 60, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }),
+    makeViewFrame({ tick: 90, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 100, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }),
+    makeViewFrame({ tick: 150, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }),
+    makeViewFrame({ tick: 180, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 100, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }),
+  ];
+  const repairedReport = observeTrace(repairedFrames, { stallThresholdTicks: 90 });
+  assert.equal(repairedReport.longestVisibleNoNewLowInterval, 120, 'no-new-low stall series keeps [60..180] = 120');
+  assert.equal(repairedReport.qualifyingStallIntervals.length, 1);
+  assert.equal(repairedReport.longestVisibleNoDecreaseInterval, 30, 'second drop 100 -> 99 at tick 150 must break no-decrease stretch');
+  assert.deepEqual(
+    repairedReport.noDecreaseIntervals.map((iv) => [iv.startTick, iv.endTick, iv.durationTicks]),
+    [
+      [60, 90, 30],
+      [150, 180, 30],
+    ]
+  );
+  const summaryText = formatSummary({
+    seed: 2026,
+    level: 1,
+    partySize: 5,
+    reserveMin: 3,
+    attackIssuedTick: 0,
+    selectionComparisonNote: 'note',
+    ...repairedReport,
+  });
+  assert.match(summaryText, /no-new-low interval: 120 ticks/i);
+  assert.match(summaryText, /no-decrease stretch: 30 ticks/i);
+
+  // 18b. One-tick hidden-HP gap and one-tick missing-engagement gap both break no-decrease stretch
+  const hiddenGapFrames = [];
+  hiddenGapFrames.push(makeViewFrame({ tick: 99, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 100, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }));
+  for (let t = 100; t <= 159; t++) {
+    hiddenGapFrames.push(makeViewFrame({ tick: t, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }));
+  }
+  hiddenGapFrames.push(makeViewFrame({ tick: 160, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: -1, stock: -1, count: 0 }, partyPos: { x: 2850, y: 1200 } }));
+  for (let t = 161; t <= 220; t++) {
+    hiddenGapFrames.push(makeViewFrame({ tick: t, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }));
+  }
+  const hiddenGapReport = observeTrace(hiddenGapFrames, { stallThresholdTicks: 90 });
+  assert.equal(hiddenGapReport.longestVisibleNoNewLowInterval, 59);
+  assert.equal(hiddenGapReport.longestVisibleNoDecreaseInterval, 59);
+
+  const disengagedGapFrames = [];
+  disengagedGapFrames.push(makeViewFrame({ tick: 99, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 100, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }));
+  for (let t = 100; t <= 159; t++) {
+    disengagedGapFrames.push(makeViewFrame({ tick: t, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }));
+  }
+  // Tick 160: entrance HP stays visible, but party steps outside <125 siege and >=167 from any opponent
+  disengagedGapFrames.push(makeViewFrame({ tick: 160, partyPos: { x: 2950, y: 1200 }, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [] }));
+  for (let t = 161; t <= 220; t++) {
+    disengagedGapFrames.push(makeViewFrame({ tick: t, nest1: { x: ENTRANCE.x, y: ENTRANCE.y, hp: 99, stock: -1, count: 0 }, enemies: [makeEnemy(10, 3100, 1200)] }));
+  }
+  const disengagedGapReport = observeTrace(disengagedGapFrames, { stallThresholdTicks: 90 });
+  assert.equal(disengagedGapReport.engagementSightGaps.length, 0);
+  assert.equal(disengagedGapReport.longestVisibleNoNewLowInterval, 59);
+  assert.equal(disengagedGapReport.longestVisibleNoDecreaseInterval, 59);
+}
+
+console.log('ALL SYNTHETIC LONG TRAIL PROBE TESTS PASSED (18/18)');

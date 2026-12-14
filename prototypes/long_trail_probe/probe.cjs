@@ -329,8 +329,9 @@ class ProbeController {
  * Strictly player-view only:
  * - Entrance HP is recorded ONLY when nests[1] is non-null and hp >= 0.
  *   Otherwise recorded as null (never equated with healthy or carried forward).
- * - Uninterrupted no-damage intervals strictly break on any sight gap (even 1 tick)
- *   or when no party attacker remains in siege (< 125) or opponent (< 167) contact.
+ * - Uninterrupted no-new-low and no-decrease intervals strictly break on any
+ *   sight gap (even 1 tick) or when no party attacker remains in siege (< 125)
+ *   or opponent (< 167) contact.
  * - Worker slot reuse is retired via `fallen` bitmask (including same-tick
  *   replacements) and fallback slot-reappearance checks; attackers are never
  *   counted before `attackStartTick`.
@@ -349,7 +350,8 @@ function observeTrace(frames, options = {}) {
   let partyActivationTick = null;
 
   const samples = [];
-  const noDamageIntervals = [];
+  const noNewLowIntervals = [];
+  const noDecreaseIntervals = [];
   const engagementSightGaps = [];
   const visibleProgressEvents = [];
 
@@ -368,31 +370,47 @@ function observeTrace(frames, options = {}) {
   let terminalEnd = 0;
   let victoryObserved = false;
   let victoryTick = null;
-  let activeNoDmg = null;
+  let activeNoNewLow = null;
+  let activeNoDecrease = null;
   let openSightGap = null;
 
   const sortedFrames = [...frames].sort((a, b) => a.tick - b.tick);
 
-  function closeActiveNoDmg() {
-    if (!activeNoDmg) return;
-    const durationTicks = activeNoDmg.lastTick - activeNoDmg.startTick;
+  function closeActiveNoNewLow() {
+    if (!activeNoNewLow) return;
+    const durationTicks = activeNoNewLow.lastTick - activeNoNewLow.startTick;
     if (durationTicks > 0) {
-      noDamageIntervals.push({
-        startTick: activeNoDmg.startTick,
-        endTick: activeNoDmg.lastTick,
+      noNewLowIntervals.push({
+        startTick: activeNoNewLow.startTick,
+        endTick: activeNoNewLow.lastTick,
         durationTicks,
-        hp: activeNoDmg.endHp,
-        maxVisibleEnemies: activeNoDmg.maxVisibleEnemies,
-        maxPartyNearOpponent: activeNoDmg.maxPartyNearOpponent,
-        maxPartyInSiege: activeNoDmg.maxPartyInSiege,
-        minPartyInSiege: activeNoDmg.minPartyInSiege,
-        hadPriorSiegeArrival: activeNoDmg.hadPriorSiegeArrival,
-        hadPriorProgress: activeNoDmg.hadPriorProgress,
-        hadDefendingContact: activeNoDmg.hadDefendingContact,
+        hp: activeNoNewLow.endHp,
+        maxVisibleEnemies: activeNoNewLow.maxVisibleEnemies,
+        maxPartyNearOpponent: activeNoNewLow.maxPartyNearOpponent,
+        maxPartyInSiege: activeNoNewLow.maxPartyInSiege,
+        minPartyInSiege: activeNoNewLow.minPartyInSiege,
+        hadPriorSiegeArrival: activeNoNewLow.hadPriorSiegeArrival,
+        hadPriorProgress: activeNoNewLow.hadPriorProgress,
+        hadDefendingContact: activeNoNewLow.hadDefendingContact,
         hadRenewedProgressAfter: false,
       });
     }
-    activeNoDmg = null;
+    activeNoNewLow = null;
+  }
+
+  function closeActiveNoDecrease() {
+    if (!activeNoDecrease) return;
+    const durationTicks = activeNoDecrease.lastTick - activeNoDecrease.startTick;
+    if (durationTicks > 0) {
+      noDecreaseIntervals.push({
+        startTick: activeNoDecrease.startTick,
+        endTick: activeNoDecrease.lastTick,
+        durationTicks,
+        startHp: activeNoDecrease.startHp,
+        endHp: activeNoDecrease.lastHp,
+      });
+    }
+    activeNoDecrease = null;
   }
 
   function closeOpenSightGap(nextVisibleTick) {
@@ -630,8 +648,8 @@ function observeTrace(frames, options = {}) {
         minObservedHp !== null &&
         minObservedHp < initialVisibleHp;
 
-      if (!activeNoDmg) {
-        activeNoDmg = {
+      if (!activeNoNewLow) {
+        activeNoNewLow = {
           startTick: tick,
           lastTick: tick,
           baselineMinHp: minObservedHp,
@@ -644,9 +662,9 @@ function observeTrace(frames, options = {}) {
           hadPriorProgress: priorProgress,
           hadDefendingContact: defendingContactNow,
         };
-      } else if (recordedHp < activeNoDmg.baselineMinHp) {
-        closeActiveNoDmg();
-        activeNoDmg = {
+      } else if (recordedHp < activeNoNewLow.baselineMinHp) {
+        closeActiveNoNewLow();
+        activeNoNewLow = {
           startTick: tick,
           lastTick: tick,
           baselineMinHp: minObservedHp,
@@ -660,31 +678,52 @@ function observeTrace(frames, options = {}) {
           hadDefendingContact: defendingContactNow,
         };
       } else {
-        activeNoDmg.lastTick = tick;
-        activeNoDmg.endHp = recordedHp;
-        activeNoDmg.maxVisibleEnemies = Math.max(
-          activeNoDmg.maxVisibleEnemies,
+        activeNoNewLow.lastTick = tick;
+        activeNoNewLow.endHp = recordedHp;
+        activeNoNewLow.maxVisibleEnemies = Math.max(
+          activeNoNewLow.maxVisibleEnemies,
           visibleEnemiesNearEntrance
         );
-        activeNoDmg.maxPartyNearOpponent = Math.max(
-          activeNoDmg.maxPartyNearOpponent,
+        activeNoNewLow.maxPartyNearOpponent = Math.max(
+          activeNoNewLow.maxPartyNearOpponent,
           partyNearOpponent
         );
-        activeNoDmg.maxPartyInSiege = Math.max(
-          activeNoDmg.maxPartyInSiege,
+        activeNoNewLow.maxPartyInSiege = Math.max(
+          activeNoNewLow.maxPartyInSiege,
           partyInSiegeRange
         );
-        activeNoDmg.minPartyInSiege = Math.min(
-          activeNoDmg.minPartyInSiege,
+        activeNoNewLow.minPartyInSiege = Math.min(
+          activeNoNewLow.minPartyInSiege,
           partyInSiegeRange
         );
-        activeNoDmg.hadPriorSiegeArrival =
-          activeNoDmg.hadPriorSiegeArrival || hadSiegeArrival;
-        activeNoDmg.hadDefendingContact =
-          activeNoDmg.hadDefendingContact || defendingContactNow;
+        activeNoNewLow.hadPriorSiegeArrival =
+          activeNoNewLow.hadPriorSiegeArrival || hadSiegeArrival;
+        activeNoNewLow.hadDefendingContact =
+          activeNoNewLow.hadDefendingContact || defendingContactNow;
+      }
+
+      if (!activeNoDecrease) {
+        activeNoDecrease = {
+          startTick: tick,
+          lastTick: tick,
+          startHp: recordedHp,
+          lastHp: recordedHp,
+        };
+      } else if (recordedHp < activeNoDecrease.lastHp) {
+        closeActiveNoDecrease();
+        activeNoDecrease = {
+          startTick: tick,
+          lastTick: tick,
+          startHp: recordedHp,
+          lastHp: recordedHp,
+        };
+      } else {
+        activeNoDecrease.lastTick = tick;
+        activeNoDecrease.lastHp = recordedHp;
       }
     } else {
-      closeActiveNoDmg();
+      closeActiveNoNewLow();
+      closeActiveNoDecrease();
     }
 
     const isLastFrame = frameIdx === sortedFrames.length - 1;
@@ -720,22 +759,27 @@ function observeTrace(frames, options = {}) {
     }
   }
 
-  closeActiveNoDmg();
+  closeActiveNoNewLow();
+  closeActiveNoDecrease();
   if (openSightGap) {
     closeOpenSightGap(null);
   }
 
-  for (const iv of noDamageIntervals) {
+  for (const iv of noNewLowIntervals) {
     iv.hadRenewedProgressAfter = visibleProgressEvents.some(
       (ev) => ev.tick > iv.endTick
     );
   }
 
-  const longestVisibleNoDamageInterval = noDamageIntervals.reduce(
+  const longestVisibleNoNewLowInterval = noNewLowIntervals.reduce(
     (max, iv) => Math.max(max, iv.durationTicks),
     0
   );
-  const qualifyingStallIntervals = noDamageIntervals.filter(
+  const longestVisibleNoDecreaseInterval = noDecreaseIntervals.reduce(
+    (max, iv) => Math.max(max, iv.durationTicks),
+    0
+  );
+  const qualifyingStallIntervals = noNewLowIntervals.filter(
     (iv) =>
       iv.durationTicks >= stallThresholdTicks &&
       iv.hadPriorSiegeArrival &&
@@ -802,10 +846,12 @@ function observeTrace(frames, options = {}) {
     sampleCount: samples.length,
     visibleSampleCount: visibleSamples.length,
     unseenAfterDiscoveryCount: unseenAfterDiscoverySamples.length,
-    longestVisibleNoDamageInterval,
+    longestVisibleNoNewLowInterval,
+    longestVisibleNoDecreaseInterval,
     stallThresholdTicks,
     visibleProgressEvents,
-    noDamageIntervals,
+    noNewLowIntervals,
+    noDecreaseIntervals,
     qualifyingStallIntervals,
     engagementSightGaps,
     finalState: lastSample
@@ -1102,7 +1148,7 @@ function formatHelp() {
     '  --reserve-min <int>   Minimum reserve workers kept home/foraging (default: 3)',
     '  --max-ticks <int>     Tick budget at 30 Hz (default: 15000)',
     '  --sample-every <int>  Output trace sampling cadence in ticks (default: 30; measured every tick)',
-    '  --stall-ticks <int>   Min visible no-damage ticks per stall (default: 90)',
+    '  --stall-ticks <int>   Min visible no-new-low ticks per stall (default: 90)',
     '  --json                Emit full JSON summary including sampled trace & rounded orderTape',
     '  --self-test           Run author-written synthetic observation & order tests',
     '',
@@ -1130,7 +1176,8 @@ function runSelfTest() {
     sightGap.samples.map((s) => s.hp),
     [90, 88, 88, null, null, 88, 88, 85]
   );
-  assert.equal(sightGap.longestVisibleNoDamageInterval, 30);
+  assert.equal(sightGap.longestVisibleNoNewLowInterval, 30);
+  assert.equal(sightGap.longestVisibleNoDecreaseInterval, 30);
   assert.equal(sightGap.engagementSightGaps.length, 1);
   assert.equal(sightGap.outcome, 'visibility_gap');
 
@@ -1170,7 +1217,8 @@ function formatSummary(report) {
     `Outcome: ${report.outcome} (expedition=${report.expeditionOutcome}, match=${report.terminalMatchOutcome ?? 'ongoing'}, end=${report.terminalEnd})`,
     `Seed/Level: ${report.seed} / ${report.level} | Party size: ${report.partySize} (reserve >= ${report.reserveMin})`,
     `Discovery tick: ${report.discoveryTick ?? 'never'} | Attack tick: ${report.attackIssuedTick ?? 'not_dispatched'}`,
-    `Longest uninterrupted visible no-damage interval: ${report.longestVisibleNoDamageInterval} ticks (threshold ${report.stallThresholdTicks})`,
+    `Longest uninterrupted visible no-new-low interval: ${report.longestVisibleNoNewLowInterval} ticks (threshold ${report.stallThresholdTicks})`,
+    `Longest uninterrupted visible no-decrease stretch: ${report.longestVisibleNoDecreaseInterval} ticks`,
     `Qualifying stalls: ${report.qualifyingStallIntervals.length} | Engagement sight gaps: ${report.engagementSightGaps.length}`,
     `Min entrance dist: ${report.minEntranceDistObserved ?? 'none'} px | Measured ticks: ${report.measuredFrameCount} (output samples: ${report.sampleCount})`,
   ];
