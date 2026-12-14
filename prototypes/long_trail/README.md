@@ -1,7 +1,5 @@
 # The Long Trail
 
-**Current colony-first experiment** — [Rim Race](rim/README.md) starts with one trip and lets you run a nursery, dig space, keep a trail staffed and found a daughter nest or lead a raid. Run `cd rim && sh compile.sh` from this folder. The field below preserves the earlier v2/v3 rules and saves for comparison.
-
 A desktop skirmish in one backyard. Control a scout while workers haul food. Sending the carriers to fight takes food off the trail. Waiting to muster a larger force gives red time to grow and find your nest. Take the rival entrance and keep your own nest alive. The clock starts with your first order. There is no timed victory.
 
 ## Play
