@@ -7,7 +7,7 @@ Most of the game is built with **6.3 Astra**, with **Neon** supporting developme
 <details>
 <summary><strong>The prompt that kicked this off</strong></summary>
 
-Sam condensed the first few messages into one prompt you can copy and adapt.
+For those who are curious... this is the original prompt that kicked off development (with a few small adjustments for privacy reasons):
 
 ```text
 I’d like to test out the abilities of the new Astra 6.3 model. im thinking
