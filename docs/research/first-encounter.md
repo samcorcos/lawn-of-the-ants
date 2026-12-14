@@ -109,3 +109,27 @@ The [independent review](https://github.com/samcorcos/lawn-of-the-ants/issues/96
 **When home looks clear.** At tick 11122 a red carrier was visible in the north. No raider was visible near home yet. Sending five to cover the north won at 13296. Leaving them guarding home lost at 22009. A raid became visible about a second and a half after the decision. At tick 11347 both choices won. The result depends on timing and the five were initially free in this second comparison.
 
 **Still unresolved.** A temporary defense can preserve workers. Neither comparison shows a case where a long home defense is necessary. Both short responses won and a player may have little reason to care about surviving workers unless they continue in the same yard. Check whether a player recognizes the threatened worker and chooses to intervene. Compare the opening against one without a compulsory first excavation before committing to that chore. Keep both starter species separate from the fictional shared nursery.
+
+### Rim Race, rules 8 and 9
+
+**Local implementation.** [Rules 8](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7689100188) made the third hatch a transition in the full yard. With three workers stationed at home, local production can continue. Only losing an original entrance ends the match. Both colonies keep their food, workers and orders. The earlier short race remains a comparison. A lost hauler leaves a vacancy. The player can queue one discovered source for an existing crew.
+
+**What the first route bought.** In one opening, scheduling the fly after clover delivered 20 food by 46 seconds and 23 by 87 seconds. Scheduling the more distant plum instead delivered 18 and 28. We still lack a concrete reason to need the extra two food early. In the latest opening a visible red scout near the queued fly offers a chance to send two idle guards, cancel the next stop or take the risk. Protection and inaction both delivered 13 by 42 seconds in a separate opening. An alert alone does not establish a useful decision.
+
+**A strong colony could win too easily.** The [rules 8 verdict](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7689118842) was **REVISE**. From 17 ants after saving the guard, one scouting run and a direct attack won at tick 15827 with 20 living. The local rules 9 response lets Red remember a forward nursery only after seeing it. Red can guard a known food patch beside that nursery and keep workers at home to recover. Patrols can resume raiding after seeing that the patch ran out. No free units. No knowledge of hidden depletion.
+
+**What changed in play.** Scripted desktop inputs and local WebAssembly playback on Lean Wild 2026. Engine SHA-256 `26e258bf180ada765d9c46cab306d2e1662a02e997676ee8a76064d0fbfbe6c7`. Times below are simulation ticks at 30 Hz. The trial is isolated from the campaign and draft #98.
+
+| Starting decision | Outcome on this opening |
+| --- | --- |
+| Ignore the raid at tick 11207 | At 13482 Black had six ants and one local hatch. Without orders Red captured home at 20567. |
+| Cover the landing five seconds into the raid | Black established the new nest at 13410 with 15 living. Waiting ten seconds instead left 11 at 13480. |
+| Recover the six-ant colony | Scouting edge food and transferring provisions enabled a third hatch at 15813 with eight alive. Both pantries were empty. Winning from here remains open. |
+| Divert the workers to defend home for four seconds, resume hauling, then scout east | Reached the third hatch with 17 at 13351. Sent the surface workers at Red at 14011. At 18811 there was no victory and only eight remained. |
+| Start at the same tick 14011. Guard the east approach to the north plum for 20 seconds, then attack | Black won at 15953 with 15 alive. Waiting in place for 20 seconds before attacking instead left five at 19411. |
+
+**Counterexample.** Waiting 30 seconds in place also won. At 40 seconds, protecting the approach with half the free fighters before regrouping won with 17 survivors, committing the entire surface force left 13 and waiting in place failed to win by 20011. This one yard is timing-sensitive. It does not establish general strength or prove a player can predict the tradeoff.
+
+**What a player can see.** The scout can follow one visible carrier until it unloads or leaves the scout’s own sight. Guards can catch it. Steering or retreat cancels the order. The map separates live ground from remembered ground. A mixed selection reports the cost of sending haulers with the group. Splitting the party changes only selection, so other workers keep their assignments.
+
+**Open human checks.** Which sighting changes the player's order? Can someone recover a damaged colony without instructions? Does the player care about losses after winning the short race? Ask after play. Keep the original rules 8 comparison available. Retain the separate excavation removal test and the question of whether scheduled routes reduce attention to risk. No sign-off on the campaign, balance or species biology.
