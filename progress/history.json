@@ -925,5 +925,41 @@
     "title": "A stationary lookout sufficed in the pot study. Opening the north route let fixed responses win too.",
     "pr": 0,
     "files": 3
+  },
+  {
+    "sha": "3e29f95621ec261c596c38dc98c1a9b7744382a5",
+    "time": 1797220130,
+    "title": "Return to the scout from the map and check the age of a sighting.",
+    "pr": 98,
+    "files": 8
+  },
+  {
+    "sha": "23b15dac8b6a99371ac006ca8bcc6cc0e6922edd",
+    "time": 1797220479,
+    "title": "Five raiders made it home after retreat. Pressing on lost all five.",
+    "pr": 98,
+    "files": 4
+  },
+  {
+    "sha": "9f410a9cc9009025e425f7fb8dd7bd7ac0b19f7f",
+    "time": 1797220644,
+    "title": "The small attack failed before reaching the entrance. Stalling in range remains unproven.",
+    "pr": 0,
+    "files": 3
+  },
+  {
+    "sha": "334e5a97e3106abb8e7ae8832861a6122f672522",
+    "time": 1797220840,
+    "title": "The escort can fight independently. The player still could not see what food was for.",
+    "pr": 98,
+    "files": 5
+  },
+  {
+    "sha": "479c2165120df2c27cb4f3083b5464f1f166fb40",
+    "time": 1797221538,
+    "title": "The goal and food cost stay visible. Colony management is still a proposal.",
+    "pr": 98,
+    "files": 4,
+    "graphics": "Desktop HUD labels checked at six widths. Rival nest health disappears in fog. No change to ant anatomy or movement."
   }
 ]

@@ -4,6 +4,8 @@
 
 Players should spend attention differently as they grow. Lead an individual, tune a colony, direct a lineage. Let a successful local solution become a standing policy. Each additional nest should create a strategic relationship without demanding another set of chores.
 
+[Colony management](roadmap.md#when-colony-management-begins) starts with the first self-sustaining trail in the proposed opening. Day-to-day jobs can change as the scout learns more. Committing brood to a new founder changes what the colony can do later. Keep those decisions separate and make each cost visible on the ground.
+
 ## Design contract
 
 - Make the best answer depend on visible circumstances. Before adding a choice, name two positions where a competent player reverses it, the clue, the sacrifice, the commitment period, and the opponent's response. Remove the feature in a comparison build. If the stories and decisions survive, leave it out.
@@ -14,7 +16,7 @@ Players should spend attention differently as they grow. Lead an individual, tun
 
 ## First contact in the desktop RTS
 
-**Let the player change their mind halfway there.** In [The Long Trail at `6beb3f9`](https://github.com/samcorcos/lawn-of-the-ants/blob/6beb3f9/prototypes/long_trail/README.md), lead a scout around an obstacle while workers keep hauling. A red carrier appears. Follow it, divert workers to the bend or keep gathering? Pulling a worker away costs a delivery. A wrong call should leave time to retreat, regroup and save the same trail.
+**Let the player change their mind halfway there.** In [The Long Trail at `479c216`](https://github.com/samcorcos/lawn-of-the-ants/blob/479c216/prototypes/long_trail/README.md), lead a scout around an obstacle while workers keep hauling. A red carrier appears. Follow it, divert workers to the bend or keep gathering? Pulling a worker away costs a delivery. A wrong call should leave time to retreat, regroup and save the same trail.
 
 [Review #96](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7683536341) returned **REVISE**. Keep [draft #98](https://github.com/samcorcos/lawn-of-the-ants/pull/98) isolated for desktop playtesting. Can a player ignore the sighting, fill the nest from nearby food and win with a single large raid? Can either side break a stalled siege? Use the [first encounter tests](research/first-encounter.md) before campaign integration or balance sweeps.
 

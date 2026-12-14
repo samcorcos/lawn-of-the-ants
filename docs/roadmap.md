@@ -1,6 +1,6 @@
 # Development roadmap · from one trip to an empire
 
-**First prove the desktop RTS.** Give the player a rival from the first trip. Let them turn a group around a real obstacle, follow a sighting and recover from a wrong call in the same yard. Test this before the 3D scale demonstration, colony automation and the wider 4X campaign. Use mouse and keyboard. Defer mobile work.
+**First prove the desktop RTS.** Give the player a rival from the first trip. Let them turn a group around a real obstacle, follow a sighting and recover from a wrong call in the same yard. Test the first handoff from direct control to colony management in that same yard before the 3D scale demonstration and the wider campaign. Use mouse and keyboard. Defer mobile work.
 
 [The Long Trail](https://github.com/samcorcos/lawn-of-the-ants/pull/98) is the isolated desktop playtest. [Review #96](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7683536341) returned **REVISE** at `1c98092`. Test whether safe food rewards waiting for one mass raid and whether small raids stall. The [first encounter assessment](research/first-encounter.md) explains why Three Shelters failed and what to observe next. The [completion checklist](completion.md) tracks the evidence. The first milestone remains open.
 
@@ -11,13 +11,23 @@ The player who found the popsicle should still recognize that first route hours 
 
 </details>
 
+## When colony management begins
+
+**Planned for Stage 1, A patch of grass, as soon as the first trail runs on its own.** This belongs in development phase 1, the first interactive route. The standalone Long Trail currently auto-hatches workers and allows direct orders. It has no colony policy or caste controls. No amount of food unlocks them in this build.
+
+**Who does the work today?** Try a standing order at the home nest. With a safe trail and food piling up, move two of eight workers from hauling to tending brood. Show the change in return trips and time to the next worker before committing. A red scout appears where the trail narrows. Pull those same two workers away to guard the bend, or leave them caring for brood and reroute the carriers? A change costs walking time. The player can take any one ant back under direct control, then release it to the colony. Preserve manual orders. Show the assigned and actual crews if a worker is still on the way.
+
+**What should the colony raise next?** In Stage 2, The backyard, connect development phase 4, Investment, to the first daughter nest. Spend the next available brood budget on workers to keep home productive or on a future founder. Show which deliveries the parent nest will lose, when the commitment takes effect and what can still be canceled. Future specialized castes need species-specific evidence and a distinct job. A worker guarding a path is still a worker. Avoid giving every species a generic soldier option.
+
+**Test before integration.** Compare the same yard with and without the standing order. A player should be able to predict what the next delivery buys, change priorities after a sighting and see a different outcome at home while still steering the scout. Reject a fixed split that works equally well against both a safe route and a threatened one. If the only benefit is fewer clicks, simplify the controls and drop the extra rule. Keep the first trail playable without opening a management screen. This proposal needs independent design review.
+
 ## Milestones
 
 The first trail includes a rival. The later rivalry milestone asks whether both seats have credible counters. The player should still recognize the original route hours later.
 
 | Milestone | Playable decision | What earns the next milestone |
 | --- | --- | --- |
-| The first trail | Keep hauling or redirect a group after spotting red | A new player can find food, read the danger, reverse an order and recover in the same yard |
+| The first trail | Lead the first trip, then decide how many workers keep hauling, tend brood or guard | A new player can explain what food buys, redirect a crew after spotting red and recover in the same yard |
 | The flowerpot | Follow one worker, coordinate a crowd and survey the lawn | Real-time captures preserve the worker and landmark through macro 3D, tactical 3D and the 2D atlas. Test the [rendering targets](rendering.md) before scaling art production |
 | The rival | Concentrate, disperse or intercept | Two seats obey the same visibility rules. A giant rush can win, but leaves an opportunity an informed opponent can exploit |
 | The backyard | Choose between protecting home and provisioning a daughter | The planter advances the campaign. A player can find the original nest, read the rival's next objective and explain what they risk losing |
