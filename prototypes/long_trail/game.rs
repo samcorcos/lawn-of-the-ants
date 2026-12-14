@@ -103,6 +103,7 @@ struct Game {
     text: String,
     met: bool,
     first: Point,
+    fallen: u32,
     seen_red: u32,
     contact: Option<(usize, Point)>,
 }
@@ -184,6 +185,7 @@ impl Game {
             text: String::new(),
             met: false,
             first: (0., 0.),
+            fallen: 0,
             seen_red: 0,
             contact: None,
         };
@@ -424,6 +426,9 @@ impl Game {
             movement.push(b);
         }
         nav::advance(&mut movement, &self.rocks);
+        // A hatch can reuse a lost command slot on this very tick. Expose
+        // only our own losses so that selections keep their original members.
+        self.fallen = 0;
         for (i, a) in self.ants.iter_mut().enumerate() {
             a.b = movement[i];
             if damage[i] > 0 {
@@ -433,6 +438,9 @@ impl Game {
             let s = a.side;
             let n = &mut self.n[s];
             if a.hp <= 0 {
+                if s == 0 {
+                    self.fallen |= 1 << a.id;
+                }
                 n.lost += 1;
                 if a.id == 0 {
                     n.scout = 210;
@@ -577,7 +585,7 @@ impl Game {
             let target = if red { a.pos() } else { a.goal };
             write!(z,r#"{{"id":{},"side":{},"x":{:.2},"y":{:.2},"a":{:.4},"load":{},"hp":{},"job":{},"tx":{:.1},"ty":{:.1},"patch":{},"hit":{},"duel":{}}}"#,a.id,a.side,a.b.x,a.b.y,a.b.a,a.load,a.hp,if red{-1}else{a.job},target.0,target.1,if red{-1}else{a.patch},a.hit,a.duel).unwrap();
         }
-        z.push_str(r#"],"contact":"#);
+        write!(z, r#"],"fallen":{},"contact":"#, self.fallen).unwrap();
         if let Some((_, (x, y))) = self.contact {
             write!(z, r#"{{"x":{x:.2},"y":{y:.2}}}"#).unwrap();
         } else {
@@ -694,6 +702,38 @@ mod gameplay {
         assert_eq!(g.contact, Some((1, (810., BLACK.1))));
         g.view();
         assert!(g.text.contains(r#""contact":{"x":810.00,"y":1200.00}"#));
+    }
+
+    #[test]
+    fn a_replacement_in_the_same_tick_is_not_a_survivor() {
+        let mut g = Game::new(2026, 1);
+        // At tick 1, worker 5 on each side lands its scheduled hit.
+        g.t = 1;
+        g.n[0].brood = 1;
+        for a in &mut g.ants {
+            let (x, hp) = match (a.side, a.id) {
+                (0, 2) => (1000., 5),
+                (1, 5) => (1030., 100),
+                (1, 3) => (2500., 5),
+                (0, 5) => (2530., 100),
+                _ => continue,
+            };
+            a.b.x = x;
+            a.b.y = 1200.;
+            a.hp = hp;
+        }
+        g.step();
+        assert_eq!(g.n[0].lost, 1);
+        assert_eq!(g.n[1].lost, 1);
+        assert!(
+            g.ants
+                .iter()
+                .any(|a| a.side == 0 && a.id == 2 && a.hp == 100)
+        );
+        g.view();
+        assert!(g.text.contains(r#""fallen":4,"#));
+        g.step();
+        assert_eq!(g.fallen, 0);
     }
 
     #[test]

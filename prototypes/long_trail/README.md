@@ -8,7 +8,7 @@ Open the built HTML in desktop Chrome. Click clover and steer away with WASD. St
 
 - Click or drag to select. Shift adds to the selection. Right-click to move and guard or to attack a rival. Shift with a ground order moves past enemies. Left-click a food patch to forage, including during a fight.
 - E calls nearby workers. Q releases followers to forage. R sends the selection home to heal. F follows the selection.
-- 1 selects the scout, 2 idle workers and 3 all workers. Ctrl + 4–9 assigns a group. Press its number to recall it.
+- 1 selects the scout, 2 idle workers and 3 all workers. Ctrl + 4–9 assigns a group. Press its number to recall it. An empty group stays empty when new ants hatch. After a loss, press H to look home and select reinforcements. Press 1 or steer with WASD to take the scout again.
 - M toggles the map, T jumps to the latest visible contact or its last sighting and H looks home. Use the wheel to zoom and arrows or middle drag to pan.
 - Space pauses for orders. Esc opens the guide, save, load, difficulty and restart options. Choose the same yard to retry or a new yard to vary food and the rival entrance.
 
@@ -26,12 +26,13 @@ node match.cjs
 # Optional with Playwright and Chromium available
 node test.cjs
 node pot.cjs
+node recovery.cjs
 ```
 
-Open target/The-Long-Trail.html. Set CHROMIUM_PATH to use an existing Chrome executable for the browser check. The browser tests drive input against a controlled frame clock. The WebGL2 planter test checks every worker’s route on the canvas, movement around each side of the obstacle and rendered positions while steering the scout. The preview shows initial routes. Ants still react to crowding and enemy contact during travel. The match check replays an idle loss and one successful attack on the starting yard. Neither establishes balance or human enjoyment.
+Open target/The-Long-Trail.html. Set CHROMIUM_PATH to use an existing Chrome executable for the browser check. The browser tests drive input against a controlled frame clock. The WebGL2 planter test checks every worker’s route on the canvas, movement around each side of the obstacle and rendered positions while steering the scout. The recovery check sends five workers to the discovered entrance and resumes control after they fall. It checks the live selection and saved group as worker slots are reused. The preview shows initial routes. Ants still react to crowding and enemy contact during travel. The match check replays an idle loss and one successful attack on the starting yard. Neither establishes balance or human enjoyment.
 
 ## Scope
 
-Rust owns the 30 Hz game, navigation, vision and rival decisions. The browser sends orders and reads the player's observation. The standalone v2 save records the seed, difficulty and timed commands along with camera, selection and groups. Restore replays those commands and pauses. The latest sighting is rebuilt from observations, including the last visible point after a rival disappears into fog. Earlier v2 commands still replay with the same rules. Change the version before incompatible rules or command changes. These saves are independent of the campaign.
+Rust owns the 30 Hz game, navigation, vision and rival decisions. The browser sends orders and reads the player's observation. The standalone v2 save records the seed, difficulty and timed commands along with camera, selection and groups. Restore replays those commands and pauses. The latest sighting is rebuilt from observations, including the last visible point after a rival disappears into fog. Earlier v2 commands still replay with the same rules. The player observation includes `fallen`, a bit mask of friendly slots lost on this tick. Clear those slots from tracked groups even if another worker just hatched in the same slot. Change the version before incompatible rules or command changes. These saves are independent of the campaign.
 
 The playtest question is whether first contact changes a player's plans. Watch for a winning blind rush or a long stretch of simply waiting to fill the nest. Record the player's actual orders and what they could see. This experiment does not replace the campaign.

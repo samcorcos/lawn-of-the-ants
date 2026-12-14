@@ -90,8 +90,10 @@ function pathClick(p,right,shift){
  const foe=closest(s.ants.filter(a=>a.side),p,Math.max(29,14/cam.z));
  const nest=s.nests[1]&&D(p,s.nests[1])<102?s.nests[1]:null;
  if(ally&&!right&&(!food||D(ally,p)<16)){select(shift?selection^(1<<ally.id):1<<ally.id);return}
- if(!my().length)selection=scout()?1:bits(workers().filter(a=>a.job===0));
- if(!selection){tell('No idle workers. Drag around a group first.');return}
+ if(!my().length){
+ tell(scout()?'Select workers or press 1 for the scout.':'Drag around workers to select a group.');
+ return;
+ }
  // Click through a contested patch to gather. Right-click a visible rival to attack.
  if(food&&(!foe||!right)&&!nest){
  let mask=selection;
@@ -133,12 +135,19 @@ function advance(){
  const dx=Number(!!keys.d)-Number(!!keys.a),dy=Number(!!keys.s)-Number(!!keys.w),lead=scout();
  if((dx||dy)&&lead){
  // Steering never takes the next order away from a selected crew.
+ if(!steering&&!selection)selection=1;
  if(!steering&&selection===1){tracking=true;oldCamera=null;}
  const k=dx+','+dy;
  if(steering!==k||s.tick%5===0)give(1,1,lead.x+dx*76,lead.y+dy*76,-1,true);
  steering=k;
  }else if(steering){if(lead)give(1,0,lead.x,lead.y,-1,true);steering='';}
- prev=s;core.step();s=read();observe(s);selection&=bits(s.ants.filter(a=>!a.side));
+ prev=s;core.step();s=read();observe(s);
+ const lostSelection=selection&s.fallen;
+ if(s.fallen){
+ selection&=~s.fallen;
+ for(const k in groups)groups[k]&=~s.fallen;
+ if(!selection)tracking=false;
+ }
  const home=s.nests[0],before=prev.nests[0];
  const red=s.ants.filter(a=>a.side),near=closest(red,home,510);
  if(!prev.met&&s.met&&red.length){stamp=s.tick;
@@ -149,8 +158,13 @@ function advance(){
  }
  if(home.hp<before.hp&&(home.hp===99||home.hp%20===0)){tone('threat',home);tell('Your nest is under attack   ·   H to return',true,5)}
  if(s.delivered>prev.delivered){tone('deliver',home);if(!prev.delivered)tell('First delivery   ·   Every 3 food raises another worker.')}
- if(s.lost>prev.lost){for(const k in groups)groups[k]&=bits(s.ants.filter(a=>!a.side));tone('loss');if(s.respawn&&!prev.respawn)tell('Scout lost   ·   A new scout will emerge in 7 seconds',true)}
  if(home.count>before.count){tone('grow',home);if(!s.respawn&&prev.respawn){if(!my().length)select(1);tell('A new scout is ready at home.')}else if(home.count===10)tell('New worker   ·   Your nest is growing')}
+ if(s.fallen){
+ tone('loss');
+ if(s.fallen&1)tell('Scout lost   ·   A new scout will emerge in 7 seconds',true);
+ else if(lostSelection&&!selection)tell('Group lost   ·   H to look home and regroup',true,6);
+ else if(lostSelection)tell('Taking losses   ·   '+my().length+' left   ·   R to retreat',true,3);
+ }
  if(s.ants.some(a=>a.hit===7)&&s.tick%4===0)tone('fight',red[0]);
  if(s.tick%15===0)sounds.mix(near?1:Math.min(.7,red.length/10));
  if(s.end){try{localStorage.removeItem(storeKey)}catch{}tone(s.end===1?'win':'loss');menu();return}
@@ -185,6 +199,7 @@ const clock=t=>Math.floor(t/1800)+':'+String(Math.floor(t/30)%60).padStart(2,'0'
 function render(alpha){
  if(!s)return;
  const pic={...s,tick:Math.max(0,s.tick-1+alpha),ants:s.ants.map(a=>{
+ if(!a.side&&(s.fallen&(1<<a.id)))return a;
  const b=prev.ants.find(q=>q.side===a.side&&q.id===a.id);
  if(!b||D(a,b)>15)return a;
  const f=1-alpha;return {...a,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,a:a.a+Math.atan2(Math.sin(b.a-a.a),Math.cos(b.a-a.a))*f}
@@ -372,7 +387,7 @@ window.onkeydown=e=>{
  if(k==='1'&&scout()){select(1);track()}
  if(k==='2')select(bits(workers().filter(a=>a.job===0)));
  if(k==='3')select(bits(workers()));
- if(/^[4-9]$/.test(k)){if(e.ctrlKey){groups[k]=selection;tell('Group '+k+' saved')}else if(groups[k])select(groups[k]&bits(workers().concat(scout()||[])))}
+ if(/^[4-9]$/.test(k)){if(e.ctrlKey){groups[k]=selection;tell('Group '+k+' saved')}else if(groups[k])select(groups[k]&bits(workers().concat(scout()||[])));else if(groups[k]===0)tell('Group '+k+' is empty. Select a new group first.')}
 };
 window.onkeyup=e=>{delete keys[e.key.toLowerCase()]};
 window.onblur=()=>{finishSteering();keys={};drag=null;if(started&&!s.end&&!frozen){frozen=true;autosave();hud()}};
