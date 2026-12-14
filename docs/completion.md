@@ -29,6 +29,11 @@ The December 13 Three Shelters session ended at 1:02. Movement felt poor, the co
 
 **Independent review.** Both the [staffing review](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7688146319) and [founding review](https://github.com/samcorcos/lawn-of-the-ants/issues/104#issuecomment-7688146974) returned **REVISE** on the earlier proposal. Test the cost of a rush and separate the founding strategies before integration. The latest desktop build is a local experiment with fictional teams. It has no independent approval or human result.
 
+**Latest local change.** [Rules 7](research/first-encounter.md#rim-race-rules-7) lets haulers interrupt a run and return to their trail. A four-second intervention saved the entrance guard and left 17 ants instead of seven. Both choices won. Red now recalls patrols on sight, making an indirect approach viable when a direct rush failed. The [review](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7688559753) remains **REVISE**. No campaign check advances.
+
+- [ ] Compare mandatory excavation against an opening without it. Find a readable reason to interrupt a working trail before loss of the guard matters.
+- [ ] Keep the proposed black founder independent of parent workers and supplies. Compare a second red entrance against one entrance before adding local brood.
+
 **Next observation.** Watch an uncoached Wild match. What sighting changes the player's plan? Can they recover in the same yard, or does waiting for one large raid win too easily? Keep campaign integration and balance sweeps on hold. The [separate pot experiment](research/first-encounter.md#tests-for-the-opening) found that a stationary lookout could handle the second wave. It leaves the value of active scouting open.
 
 - [ ] Steer one ant and a selected group independently with immediate feedback.

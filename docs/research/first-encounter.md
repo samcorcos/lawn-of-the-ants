@@ -90,3 +90,22 @@ On Wild 2026 the first clash checkpoint showed three rivals at tick 3060. The pl
 **Species boundary.** The [founding review](https://github.com/samcorcos/lawn-of-the-ants/issues/104#issuecomment-7688146974) rejected teaching both starters through one shared workforce. Black and Red here are team colors only. For the black garden ant proposal, test an independently founding queen that raises the first workers from reserves. For the red starter, compare a second entrance to a separate nursery with workers moving between sites. Keep the shorter food route only if it changes a decision before adding a second nursery.
 
 Local browser engine SHA-256 is `1a46aacbedd70080dbad1993187bffb94d771763f030f06d2f422952bfb6d4ad`. This identifies a local artifact. This documentation change does not publish the engine or advance campaign progress.
+
+### Rim Race, rules 7
+
+The [independent review](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7688559753) requested a comparison with five workers who already have jobs. One correction matters. In the earlier Two fronts run, the order sent five idle workers **north to the landing approach**. It provided no evidence that five guards permanently stationed at home were necessary. The trial is excluded from draft #98. The following observations come from scripted desktop play with the local browser engine `aaee9c7cfcdead6e2c8dba050f600c8945cda52b1632174abc24f550596f9057`.
+
+**Seeing the scout changes the route.** On Wild yard 2026, Red recalls patrols after spotting an intruder near the entrance. The direct attack with 15 workers at 1:42 won under rules 6. The same orders under rules 7 left Black with two ants at 3:00. Moving north of the entrance and regrouping before attacking at 2:11 won at 2:59 with nine ants left. The player sees a dated group sighting at the entrance. The size of the hidden army remains unknown.
+
+**Saving a guard.** On Lean Wild 2026 at tick 11207, two red ants fought one guard as five outbound workers headed for the northern plum. Home stayed at full health in every case.
+
+| Order for those workers | Observed result |
+| --- | --- |
+| Keep hauling | The guard died. Black won at tick 13482 with seven ants. |
+| Guard the approach for four seconds, then resume hauling | The guard survived. Black won at tick 13351 with 17 ants. |
+| Cover the landing | Black won at tick 13351 with 16 ants. |
+| Stay at home | The new nest had one hatch after three minutes. |
+
+**When home looks clear.** At tick 11122 a red carrier was visible in the north. No raider was visible near home yet. Sending five to cover the north won at 13296. Leaving them guarding home lost at 22009. A raid became visible about a second and a half after the decision. At tick 11347 both choices won. The result depends on timing and the five were initially free in this second comparison.
+
+**Still unresolved.** A temporary defense can preserve workers. Neither comparison shows a case where a long home defense is necessary. Both short responses won and a player may have little reason to care about surviving workers unless they continue in the same yard. Check whether a player recognizes the threatened worker and chooses to intervene. Compare the opening against one without a compulsory first excavation before committing to that chore. Keep both starter species separate from the fictional shared nursery.
