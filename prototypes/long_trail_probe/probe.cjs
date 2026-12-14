@@ -9,7 +9,11 @@ const MAP_WIDTH = 3600;
 const MAP_HEIGHT = 2400;
 const SCOUT_SIGHT = 360;
 const WORKER_SIGHT = 235;
+// In prototypes/long_trail/game.rs:
+// - 167. is the ant-to-opponent chase/aggro radius for jobs 4..=6 (strict `< 167.`).
+// - 125. is the ant-to-enemy-entrance siege radius for jobs 5..=6 (strict `< 125.`).
 const ENGAGE_RANGE = 167;
+const OPPONENT_ENGAGE_RANGE = 167;
 const SIEGE_RANGE = 125;
 const DEFAULT_STALL_TICKS = 90;
 const DEFAULT_PARTY_SIZE = 5;
@@ -17,8 +21,15 @@ const DEFAULT_RESERVE_MIN = 3;
 const DEFAULT_MAX_TICKS = 15000;
 const DEFAULT_SAMPLE_EVERY = 30;
 
+const SELECTION_COMPARISON_NOTE =
+  'Approximate manual comparison: CLI worker selection order differs from manual mouse/drag selection in field.js; use orderTape for exact rounded replay.';
+
 function dist(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function round2(n) {
+  return Math.round(n * 100) / 100;
 }
 
 function clampPoint(p) {
@@ -90,12 +101,18 @@ function workerBitmask(ids) {
   return mask >>> 0;
 }
 
+function hasMaskBit(mask, id) {
+  return typeof mask === 'number' && id >= 0 && id < 31 && ((mask >>> id) & 1) !== 0;
+}
+
 /**
  * Player-view-only order planner.
  * - Assigns reserve workers to visibly discovered food patches (never hidden food).
  * - Steers the scout along map-geometry waypoints until nests[1] becomes non-null.
  * - Once nests[1] is visibly discovered and enough workers exist to keep a reserve,
- *   dispatches a party of 4-6 workers to the discovered entrance coordinates.
+ *   dispatches a party of 4-6 workers (job 6) to the discovered entrance coordinates.
+ * - Retires fallen attacker slots (via `fallen` bitmask or fallback slot state)
+ *   so same-tick or subsequent newborns hatching into reused IDs rejoin reserves.
  */
 class ProbeController {
   constructor(options = {}) {
@@ -111,9 +128,29 @@ class ProbeController {
     this.waypointIndex = 0;
     this.scoutHoldIssued = false;
     this.partyIds = null;
+    this.activePartyIds = new Set();
+    this.retiredPartyIds = new Set();
     this.attackIssuedTick = null;
     this.discoveredEntrance = null;
     this.ordersIssued = [];
+    this.orderTape = [];
+  }
+
+  _retireFallenPartySlots(state, myWorkers) {
+    if (this.attackIssuedTick === null || state.tick <= this.attackIssuedTick) {
+      return;
+    }
+    const workerById = new Map(myWorkers.map((w) => [w.id, w]));
+    for (const id of [...this.activePartyIds]) {
+      const ant = workerById.get(id);
+      const fellViaBitmask = hasMaskBit(state.fallen, id);
+      const missingOrDead = !ant || ant.hp <= 0;
+      const slotReusedOrLeftAttack = ant && ant.job !== 6;
+      if (fellViaBitmask || missingOrDead || slotReusedOrLeftAttack) {
+        this.activePartyIds.delete(id);
+        this.retiredPartyIds.add(id);
+      }
+    }
   }
 
   decideOrders(state) {
@@ -125,6 +162,10 @@ class ProbeController {
     const workers = myAnts.filter((a) => a.id !== 0);
     const home = state.nests?.[0] || { x: 455, y: 1200 };
     const nest1 = state.nests?.[1] ?? null;
+
+    // Retire any fallen attacker slot before assigning reserves so replacements
+    // (including same-tick hatches via `fallen`) rejoin reserve foraging/defense.
+    this._retireFallenPartySlots(state, workers);
 
     if (!this.waypoints) {
       this.waypoints = buildScoutWaypoints(state);
@@ -149,8 +190,8 @@ class ProbeController {
           tick: state.tick,
           mask: 1,
           job: 1,
-          x: nextTarget.x,
-          y: nextTarget.y,
+          x: Math.round(nextTarget.x),
+          y: Math.round(nextTarget.y),
           patch: -1,
           reason: 'scout_sweep',
         });
@@ -163,8 +204,8 @@ class ProbeController {
         tick: state.tick,
         mask: 1,
         job: 1,
-        x: hold.x,
-        y: hold.y,
+        x: Math.round(hold.x),
+        y: Math.round(hold.y),
         patch: -1,
         reason: 'scout_clear_entrance',
       });
@@ -188,21 +229,22 @@ class ProbeController {
       });
       const chosen = candidates.slice(0, this.partySize).map((a) => a.id);
       this.partyIds = new Set(chosen);
+      this.activePartyIds = new Set(chosen);
       this.attackIssuedTick = state.tick;
       orders.push({
         tick: state.tick,
         mask: workerBitmask(chosen),
         job: 6,
-        x: this.discoveredEntrance.x,
-        y: this.discoveredEntrance.y,
+        x: Math.round(this.discoveredEntrance.x),
+        y: Math.round(this.discoveredEntrance.y),
         patch: -1,
         reason: 'dispatch_attack_party',
       });
     }
 
-    // 3. Keep reserve workers harvesting visible food patches or guarding home.
-    const partySet = this.partyIds || new Set();
-    const reserveWorkers = workers.filter((a) => !partySet.has(a.id));
+    // 3. Keep reserve workers (including retired-slot newborns) harvesting
+    // visible food patches or guarding home.
+    const reserveWorkers = workers.filter((a) => !this.activePartyIds.has(a.id));
     const visibleFood = (state.food || [])
       .map((f, index) => (f ? { ...f, index } : null))
       .filter((f) => f !== null && f.stock > 0)
@@ -229,8 +271,8 @@ class ProbeController {
           tick: state.tick,
           mask: workerBitmask(defenders.map((w) => w.id)),
           job: 5,
-          x: homeThreat.x,
-          y: homeThreat.y,
+          x: Math.round(homeThreat.x),
+          y: Math.round(homeThreat.y),
           patch: -1,
           reason: 'reserve_home_defense',
         });
@@ -240,12 +282,14 @@ class ProbeController {
         const current = patchLoad.get(f.index) || 0;
         const need = Math.max(0, 3 - current);
         if (need === 0) continue;
-        const idle = reserveWorkers.filter(
-          (w) =>
-            w.job === 0 &&
-            w.load === 0 &&
-            !orders.some((o) => (o.mask & (1 << w.id)) !== 0)
-        );
+        const idle = reserveWorkers
+          .filter(
+            (w) =>
+              w.job === 0 &&
+              w.load === 0 &&
+              !orders.some((o) => hasMaskBit(o.mask, w.id))
+          )
+          .sort((a, b) => dist(a, f) - dist(b, f) || a.id - b.id);
         if (idle.length === 0) break;
         const batch = idle.slice(0, need);
         patchLoad.set(f.index, current + batch.length);
@@ -253,46 +297,75 @@ class ProbeController {
           tick: state.tick,
           mask: workerBitmask(batch.map((w) => w.id)),
           job: 2,
-          x: f.x,
-          y: f.y,
+          x: Math.round(f.x),
+          y: Math.round(f.y),
           patch: f.index,
           reason: 'reserve_forage',
         });
       }
     }
 
-    for (const o of orders) this.ordersIssued.push(o);
+    for (const o of orders) {
+      const rounded = { ...o, x: Math.round(o.x), y: Math.round(o.y) };
+      this.ordersIssued.push(rounded);
+      this.orderTape.push([
+        rounded.tick,
+        rounded.mask,
+        rounded.job,
+        rounded.x,
+        rounded.y,
+        rounded.patch,
+      ]);
+    }
     return orders;
   }
 }
 
 /**
- * Observe a sequence of player-view frames and produce exact visibility-aware
- * siege metrics and outcome classification.
+ * Observe a sequence of player-view frames (measuring every frame) and produce
+ * exact visibility-aware siege metrics, outcome classification, and an
+ * output-downsampled trace.
  *
  * Strictly player-view only:
  * - Entrance HP is recorded ONLY when nests[1] is non-null and hp >= 0.
  *   Otherwise recorded as null (never equated with healthy or carried forward).
- * - Uninterrupted no-damage intervals strictly break on any sight gap or when
- *   no party attacker remains in engage range.
+ * - Uninterrupted no-damage intervals strictly break on any sight gap (even 1 tick)
+ *   or when no party attacker remains in siege (< 125) or opponent (< 167) contact.
+ * - Worker slot reuse is retired via `fallen` bitmask (including same-tick
+ *   replacements) and fallback slot-reappearance checks; attackers are never
+ *   counted before `attackStartTick`.
  */
 function observeTrace(frames, options = {}) {
   const stallThresholdTicks = options.stallThresholdTicks ?? DEFAULT_STALL_TICKS;
+  const sampleEvery = options.sampleEvery ?? 1;
+  const orderTicks = options.orderTicks ? new Set(options.orderTicks) : new Set();
   const explicitPartyIds = options.partyIds ? new Set(options.partyIds) : null;
-  const trackedPartyIds = new Set(explicitPartyIds || []);
   const attackStartTick = options.attackStartTick ?? null;
+
+  const dispatchedPartyIds = new Set();
+  const activePartyIds = new Set();
+  const retiredPartyIds = new Set();
+  let partyActivated = false;
+  let partyActivationTick = null;
 
   const samples = [];
   const noDamageIntervals = [];
   const engagementSightGaps = [];
+  const visibleProgressEvents = [];
 
   let discovered = false;
   let discoveryTick = null;
   let entrancePos = null;
   let lastKnownHp = null;
   let lastSeenTick = null;
-  let everSawParty = explicitPartyIds ? explicitPartyIds.size > 0 : false;
+  let initialVisibleHp = null;
+  let minObservedHp = null;
+  let minEntranceDistObserved = null;
+  let everSawParty = false;
+  let hadSiegeArrival = false;
+  let hadOpponentContact = false;
   let hadPartyPresence = false;
+  let terminalEnd = 0;
   let victoryObserved = false;
   let victoryTick = null;
   let activeNoDmg = null;
@@ -310,7 +383,13 @@ function observeTrace(frames, options = {}) {
         durationTicks,
         hp: activeNoDmg.endHp,
         maxVisibleEnemies: activeNoDmg.maxVisibleEnemies,
+        maxPartyNearOpponent: activeNoDmg.maxPartyNearOpponent,
+        maxPartyInSiege: activeNoDmg.maxPartyInSiege,
         minPartyInSiege: activeNoDmg.minPartyInSiege,
+        hadPriorSiegeArrival: activeNoDmg.hadPriorSiegeArrival,
+        hadPriorProgress: activeNoDmg.hadPriorProgress,
+        hadDefendingContact: activeNoDmg.hadDefendingContact,
+        hadRenewedProgressAfter: false,
       });
     }
     activeNoDmg = null;
@@ -323,16 +402,18 @@ function observeTrace(frames, options = {}) {
       endTick: openSightGap.lastUnseenTick,
       lastVisibleTick: openSightGap.lastVisibleTick,
       nextVisibleTick,
-      unseenTicks: openSightGap.lastUnseenTick - openSightGap.startTick,
+      unseenFrames: openSightGap.unseenFrames,
+      unseenTicks: openSightGap.lastUnseenTick - openSightGap.startTick + 1,
       gapSpanTicks:
         openSightGap.lastVisibleTick !== null && nextVisibleTick !== null
           ? nextVisibleTick - openSightGap.lastVisibleTick
-          : openSightGap.lastUnseenTick - openSightGap.startTick,
+          : openSightGap.lastUnseenTick - openSightGap.startTick + 1,
     });
     openSightGap = null;
   }
 
-  for (const frame of sortedFrames) {
+  for (let frameIdx = 0; frameIdx < sortedFrames.length; frameIdx++) {
+    const frame = sortedFrames[frameIdx];
     const tick = frame.tick;
     const ants = frame.ants || [];
     const nest1 = frame.nests?.[1] ?? null;
@@ -351,55 +432,164 @@ function observeTrace(frames, options = {}) {
     const recordedHp = visible ? nest1.hp : null;
 
     if (visible) {
+      if (initialVisibleHp === null) {
+        initialVisibleHp = recordedHp;
+        minObservedHp = recordedHp;
+      } else if (recordedHp < minObservedHp) {
+        visibleProgressEvents.push({
+          tick,
+          fromHp: minObservedHp,
+          toHp: recordedHp,
+        });
+        minObservedHp = recordedHp;
+      }
       lastKnownHp = recordedHp;
       lastSeenTick = tick;
     }
 
-    if (frame.end === 1 || frame.end === 2 || (visible && recordedHp === 0)) {
-      victoryObserved = true;
-      if (victoryTick === null) victoryTick = tick;
+    const frameEnd = frame.end ?? 0;
+    if (frameEnd !== 0 && terminalEnd === 0) {
+      terminalEnd = frameEnd;
+    }
+    if (frameEnd === 1 || (frameEnd === 0 && visible && recordedHp === 0)) {
+      if (terminalEnd !== 2 && terminalEnd !== -1) {
+        victoryObserved = true;
+        if (victoryTick === null) victoryTick = tick;
+      }
     }
 
-    if (!explicitPartyIds) {
-      for (const a of ants) {
-        if (a.side === 0 && a.id !== 0 && (a.job === 5 || a.job === 6)) {
-          trackedPartyIds.add(a.id);
-          everSawParty = true;
+    // Track party slots ONLY at or after attackStartTick; retire fallen/reused slots.
+    const friendlyWorkers = ants.filter((a) => a.side === 0 && a.id !== 0);
+    const workerById = new Map(friendlyWorkers.map((w) => [w.id, w]));
+    const canTrackParty = attackStartTick === null || tick >= attackStartTick;
+
+    if (canTrackParty) {
+      if (explicitPartyIds) {
+        if (!partyActivated) {
+          const anyDispatchedJob6 = [...explicitPartyIds].some(
+            (id) => workerById.get(id)?.job === 6
+          );
+          if (anyDispatchedJob6) {
+            partyActivated = true;
+            partyActivationTick = tick;
+            for (const id of explicitPartyIds) {
+              dispatchedPartyIds.add(id);
+              const ant = workerById.get(id);
+              if (ant && ant.hp > 0 && ant.job === 6) {
+                activePartyIds.add(id);
+                everSawParty = true;
+              } else {
+                retiredPartyIds.add(id);
+              }
+            }
+          }
+        } else {
+          for (const id of [...activePartyIds]) {
+            const ant = workerById.get(id);
+            const fellViaBitmask = tick > partyActivationTick && hasMaskBit(frame.fallen, id);
+            const missingOrDead = !ant || ant.hp <= 0;
+            const slotReusedOrLeftAttack = ant && ant.job !== 6;
+            if (fellViaBitmask || missingOrDead || slotReusedOrLeftAttack) {
+              activePartyIds.delete(id);
+              retiredPartyIds.add(id);
+            }
+          }
+        }
+      } else {
+        // Retire previously active slots that fell or stopped having job 6.
+        for (const id of [...activePartyIds]) {
+          const ant = workerById.get(id);
+          const fellViaBitmask = hasMaskBit(frame.fallen, id);
+          const missingOrDead = !ant || ant.hp <= 0;
+          const slotReusedOrLeftAttack = ant && ant.job !== 6;
+          if (fellViaBitmask || missingOrDead || slotReusedOrLeftAttack) {
+            activePartyIds.delete(id);
+            retiredPartyIds.add(id);
+          }
+        }
+        // Register new job=6 attackers unless already retired.
+        for (const w of friendlyWorkers) {
+          if (
+            w.hp > 0 &&
+            w.job === 6 &&
+            !retiredPartyIds.has(w.id) &&
+            !hasMaskBit(frame.fallen, w.id)
+          ) {
+            dispatchedPartyIds.add(w.id);
+            activePartyIds.add(w.id);
+            everSawParty = true;
+            if (partyActivationTick === null) partyActivationTick = tick;
+          }
         }
       }
     }
 
-    const aliveParty = ants.filter(
-      (a) => a.side === 0 && trackedPartyIds.has(a.id) && a.hp > 0
+    const aliveParty = friendlyWorkers.filter(
+      (a) => activePartyIds.has(a.id) && a.hp > 0
     );
     const partyAlive = aliveParty.length;
-    const reserveCount = ants.filter(
-      (a) => a.side === 0 && a.id !== 0 && !trackedPartyIds.has(a.id) && a.hp > 0
+    const reserveCount = friendlyWorkers.filter(
+      (a) => !activePartyIds.has(a.id) && a.hp > 0
     ).length;
 
+    const visibleEnemies = ants.filter(
+      (e) => e.side === 1 && (e.hp === undefined || e.hp > 0)
+    );
+
     let partyInSightRange = 0;
-    let partyInEngageRange = 0;
     let partyInSiegeRange = 0;
+    let partyNearOpponent = 0;
     let partyDueling = 0;
     let visibleEnemiesNearEntrance = 0;
+    let closestEntranceDist = null;
+    let closestOpponentDist = null;
+
+    for (const a of aliveParty) {
+      if (entrancePos) {
+        const d = dist(a, entrancePos);
+        if (closestEntranceDist === null || d < closestEntranceDist) {
+          closestEntranceDist = d;
+        }
+        if (d < WORKER_SIGHT) partyInSightRange++;
+        if (d < SIEGE_RANGE) partyInSiegeRange++;
+      }
+      if (a.duel) partyDueling++;
+
+      let nearestEnemyForAnt = Infinity;
+      for (const e of visibleEnemies) {
+        const de = dist(a, e);
+        if (de < nearestEnemyForAnt) nearestEnemyForAnt = de;
+        if (closestOpponentDist === null || de < closestOpponentDist) {
+          closestOpponentDist = de;
+        }
+      }
+      if (nearestEnemyForAnt < OPPONENT_ENGAGE_RANGE) {
+        partyNearOpponent++;
+      }
+    }
+
+    if (closestEntranceDist !== null) {
+      if (
+        minEntranceDistObserved === null ||
+        closestEntranceDist < minEntranceDistObserved
+      ) {
+        minEntranceDistObserved = closestEntranceDist;
+      }
+    }
 
     if (entrancePos) {
-      for (const a of aliveParty) {
-        const d = dist(a, entrancePos);
-        if (d <= WORKER_SIGHT) partyInSightRange++;
-        if (d <= ENGAGE_RANGE) partyInEngageRange++;
-        if (d <= SIEGE_RANGE) partyInSiegeRange++;
-        if (a.duel) partyDueling++;
-      }
-      for (const e of ants) {
-        if (e.side === 1 && dist(e, entrancePos) <= WORKER_SIGHT) {
+      for (const e of visibleEnemies) {
+        if (dist(e, entrancePos) < WORKER_SIGHT) {
           visibleEnemiesNearEntrance++;
         }
       }
     }
 
-    const partyPresent = partyInEngageRange > 0;
-    if (partyPresent) hadPartyPresence = true;
+    if (partyInSiegeRange > 0) hadSiegeArrival = true;
+    if (partyNearOpponent > 0) hadOpponentContact = true;
+
+    const partyEngaged = partyInSiegeRange > 0 || partyNearOpponent > 0;
+    if (partyEngaged) hadPartyPresence = true;
 
     const attackActive =
       hadPartyPresence ||
@@ -409,15 +599,17 @@ function observeTrace(frames, options = {}) {
       if (openSightGap) {
         closeOpenSightGap(tick);
       }
-    } else if (hadPartyPresence && partyAlive > 0 && !victoryObserved) {
+    } else if (hadPartyPresence && partyAlive > 0 && !victoryObserved && frameEnd === 0) {
       if (!openSightGap) {
         openSightGap = {
           startTick: tick,
           lastUnseenTick: tick,
           lastVisibleTick: lastSeenTick,
+          unseenFrames: 1,
         };
       } else {
         openSightGap.lastUnseenTick = tick;
+        openSightGap.unseenFrames += 1;
       }
     } else if (openSightGap && partyAlive === 0) {
       // Party died while sight was open; discard trailing post-wipe unseen gap
@@ -427,25 +619,43 @@ function observeTrace(frames, options = {}) {
       }
     }
 
-    if (visible && partyPresent) {
+    const defendingContactNow =
+      visibleEnemiesNearEntrance > 0 || partyNearOpponent > 0;
+
+    if (visible && partyEngaged) {
+      const priorProgress =
+        initialVisibleHp !== null &&
+        minObservedHp !== null &&
+        minObservedHp < initialVisibleHp;
+
       if (!activeNoDmg) {
         activeNoDmg = {
           startTick: tick,
           lastTick: tick,
-          startHp: recordedHp,
+          baselineMinHp: minObservedHp,
           endHp: recordedHp,
           maxVisibleEnemies: visibleEnemiesNearEntrance,
+          maxPartyNearOpponent: partyNearOpponent,
+          maxPartyInSiege: partyInSiegeRange,
           minPartyInSiege: partyInSiegeRange,
+          hadPriorSiegeArrival: hadSiegeArrival,
+          hadPriorProgress: priorProgress,
+          hadDefendingContact: defendingContactNow,
         };
-      } else if (recordedHp < activeNoDmg.endHp) {
+      } else if (recordedHp < activeNoDmg.baselineMinHp) {
         closeActiveNoDmg();
         activeNoDmg = {
           startTick: tick,
           lastTick: tick,
-          startHp: recordedHp,
+          baselineMinHp: minObservedHp,
           endHp: recordedHp,
           maxVisibleEnemies: visibleEnemiesNearEntrance,
+          maxPartyNearOpponent: partyNearOpponent,
+          maxPartyInSiege: partyInSiegeRange,
           minPartyInSiege: partyInSiegeRange,
+          hadPriorSiegeArrival: hadSiegeArrival,
+          hadPriorProgress: true,
+          hadDefendingContact: defendingContactNow,
         };
       } else {
         activeNoDmg.lastTick = tick;
@@ -454,31 +664,58 @@ function observeTrace(frames, options = {}) {
           activeNoDmg.maxVisibleEnemies,
           visibleEnemiesNearEntrance
         );
+        activeNoDmg.maxPartyNearOpponent = Math.max(
+          activeNoDmg.maxPartyNearOpponent,
+          partyNearOpponent
+        );
+        activeNoDmg.maxPartyInSiege = Math.max(
+          activeNoDmg.maxPartyInSiege,
+          partyInSiegeRange
+        );
         activeNoDmg.minPartyInSiege = Math.min(
           activeNoDmg.minPartyInSiege,
           partyInSiegeRange
         );
+        activeNoDmg.hadPriorSiegeArrival =
+          activeNoDmg.hadPriorSiegeArrival || hadSiegeArrival;
+        activeNoDmg.hadDefendingContact =
+          activeNoDmg.hadDefendingContact || defendingContactNow;
       }
     } else {
       closeActiveNoDmg();
     }
 
-    samples.push({
-      tick,
-      discovered,
-      visible,
-      hp: recordedHp,
-      partyAlive,
-      reserveCount,
-      partyInSightRange,
-      partyInEngageRange,
-      partyInSiegeRange,
-      partyPresent,
-      partyDueling,
-      visibleEnemiesNearEntrance,
-      attackActive,
-      end: frame.end ?? 0,
-    });
+    const isLastFrame = frameIdx === sortedFrames.length - 1;
+    const keepSample =
+      sampleEvery <= 1 ||
+      frameIdx === 0 ||
+      isLastFrame ||
+      tick % sampleEvery === 0 ||
+      frameEnd !== 0 ||
+      orderTicks.has(tick);
+
+    if (keepSample) {
+      samples.push({
+        tick,
+        discovered,
+        visible,
+        hp: recordedHp,
+        partyAlive,
+        reserveCount,
+        partyInSightRange,
+        partyInSiegeRange,
+        partyNearOpponent,
+        partyEngaged,
+        closestEntranceDist:
+          closestEntranceDist !== null ? round2(closestEntranceDist) : null,
+        closestOpponentDist:
+          closestOpponentDist !== null ? round2(closestOpponentDist) : null,
+        partyDueling,
+        visibleEnemiesNearEntrance,
+        attackActive,
+        end: frameEnd,
+      });
+    }
   }
 
   closeActiveNoDmg();
@@ -486,13 +723,29 @@ function observeTrace(frames, options = {}) {
     closeOpenSightGap(null);
   }
 
+  for (const iv of noDamageIntervals) {
+    iv.hadRenewedProgressAfter = visibleProgressEvents.some(
+      (ev) => ev.tick > iv.endTick
+    );
+  }
+
   const longestVisibleNoDamageInterval = noDamageIntervals.reduce(
     (max, iv) => Math.max(max, iv.durationTicks),
     0
   );
   const qualifyingStallIntervals = noDamageIntervals.filter(
-    (iv) => iv.durationTicks >= stallThresholdTicks
+    (iv) =>
+      iv.durationTicks >= stallThresholdTicks &&
+      iv.hadPriorSiegeArrival &&
+      iv.hadPriorProgress &&
+      iv.hadDefendingContact
   );
+  const hasRepeatedInterruptionCycle =
+    qualifyingStallIntervals.length >= 2 &&
+    qualifyingStallIntervals.some(
+      (iv, idx) =>
+        idx < qualifyingStallIntervals.length - 1 && iv.hadRenewedProgressAfter
+    );
 
   const lastSample = samples[samples.length - 1] || null;
   const visibleSamples = samples.filter((s) => s.visible);
@@ -501,30 +754,47 @@ function observeTrace(frames, options = {}) {
   );
 
   const outcome = classifyOutcome({
+    terminalEnd,
     victoryObserved,
     discovered,
     everSawParty,
+    hadSiegeArrival,
+    hadOpponentContact,
     hadPartyPresence,
     engagementSightGaps,
-    qualifyingStallIntervals,
+    hasRepeatedInterruptionCycle,
     lastSample,
   });
 
+  const finalPartyIds = explicitPartyIds
+    ? [...explicitPartyIds].sort((a, b) => a - b)
+    : [...dispatchedPartyIds].sort((a, b) => a - b);
+
   return {
     outcome,
+    terminalEnd,
     discovered,
     discoveryTick,
     entrancePos,
     victoryObserved,
     victoryTick,
-    partyIds: [...trackedPartyIds].sort((a, b) => a - b),
+    partyIds: finalPartyIds,
+    activePartyIds: [...activePartyIds].sort((a, b) => a - b),
+    retiredPartyIds: [...retiredPartyIds].sort((a, b) => a - b),
+    hadSiegeArrival,
+    hadOpponentContact,
     hadPartyPresence,
+    minEntranceDistObserved:
+      minEntranceDistObserved !== null ? round2(minEntranceDistObserved) : null,
     lastKnownHp,
     lastSeenTick,
+    measuredFrameCount: sortedFrames.length,
+    sampleCount: samples.length,
     visibleSampleCount: visibleSamples.length,
     unseenAfterDiscoveryCount: unseenAfterDiscoverySamples.length,
     longestVisibleNoDamageInterval,
     stallThresholdTicks,
+    visibleProgressEvents,
     noDamageIntervals,
     qualifyingStallIntervals,
     engagementSightGaps,
@@ -535,8 +805,10 @@ function observeTrace(frames, options = {}) {
           hp: lastSample.hp,
           partyAlive: lastSample.partyAlive,
           reserveCount: lastSample.reserveCount,
-          partyInEngageRange: lastSample.partyInEngageRange,
           partyInSiegeRange: lastSample.partyInSiegeRange,
+          partyNearOpponent: lastSample.partyNearOpponent,
+          closestEntranceDist: lastSample.closestEntranceDist,
+          closestOpponentDist: lastSample.closestOpponentDist,
           end: lastSample.end,
         }
       : null,
@@ -545,28 +817,37 @@ function observeTrace(frames, options = {}) {
 }
 
 function classifyOutcome({
+  terminalEnd,
   victoryObserved,
   discovered,
   everSawParty,
+  hadSiegeArrival,
+  hadOpponentContact,
   hadPartyPresence,
   engagementSightGaps,
-  qualifyingStallIntervals,
+  hasRepeatedInterruptionCycle,
   lastSample,
 }) {
-  if (victoryObserved) {
+  if (terminalEnd === 2) {
+    return 'draw';
+  }
+  if (terminalEnd === -1) {
+    return 'home_loss';
+  }
+  if (victoryObserved || terminalEnd === 1) {
     return 'victory';
   }
   if (!discovered) {
     return 'visibility_gap';
   }
   const partyAliveAtEnd = lastSample ? lastSample.partyAlive > 0 : false;
-  const partyInRangeAtEnd = lastSample
-    ? lastSample.partyInEngageRange > 0
+  const partyEngagedAtEnd = lastSample
+    ? lastSample.partyInSiegeRange > 0 || lastSample.partyNearOpponent > 0
     : false;
   const visibleAtEnd = lastSample ? lastSample.visible : false;
 
   if (everSawParty && !partyAliveAtEnd) {
-    return 'failed_attack';
+    return hadSiegeArrival ? 'failed_attack' : 'failed_approach';
   }
   if (engagementSightGaps.length > 0) {
     return 'visibility_gap';
@@ -574,10 +855,13 @@ function classifyOutcome({
   if (everSawParty && !visibleAtEnd && partyAliveAtEnd) {
     return 'visibility_gap';
   }
-  if (hadPartyPresence && !partyInRangeAtEnd) {
+  if (hadSiegeArrival && !partyEngagedAtEnd) {
     return 'failed_attack';
   }
-  if (qualifyingStallIntervals.length >= 2) {
+  if (everSawParty && !hadSiegeArrival && hadOpponentContact && !partyEngagedAtEnd) {
+    return 'failed_approach';
+  }
+  if (hasRepeatedInterruptionCycle) {
     return 'repeated_interruption';
   }
   return 'unresolved_fight';
@@ -589,14 +873,14 @@ function classifyOutcome({
  *
  * Hand computation:
  * - Entrance at (3145, 1200) is known; party IDs [4, 5, 6, 7, 8] engage.
- * - tick 100: visible, hp=90, 5 in range -> baseline hp=90
- * - tick 130: visible, hp=88, 5 in range -> damage (90->88), noDmg resets to 130
- * - tick 160: visible, hp=88, 5 in range -> 30 ticks without damage [130..160]
+ * - tick 100: visible, hp=90, 5 in siege range (<125) -> baseline hp=90
+ * - tick 130: visible, hp=88, 5 in siege range -> damage (90->88), noDmg resets to 130
+ * - tick 160: visible, hp=88, 5 in siege range -> 30 ticks without damage [130..160]
  * - tick 190: UNSEEN (hp=-1 -> null), 4 alive out of sight -> closes [130..160] (30t)
  * - tick 220: UNSEEN (hp=-1 -> null), 4 alive out of sight
- * - tick 250: visible, hp=88, 4 in range -> sight gap closed; fresh baseline at 250
- * - tick 280: visible, hp=88, 4 in range -> 30 ticks without damage [250..280]
- * - tick 310: visible, hp=85, 4 in range -> damage (88->85), closes [250..280] (30t)
+ * - tick 250: visible, hp=88, 4 in siege range -> sight gap closed; fresh baseline at 250
+ * - tick 280: visible, hp=88, 4 in siege range -> 30 ticks without damage [250..280]
+ * - tick 310: visible, hp=85, 4 in siege range -> damage (88->85), closes [250..280] (30t)
  *
  * Expected summary:
  * - Recorded hp series: [90, 88, 88, null, null, 88, 88, 85]
@@ -625,11 +909,12 @@ const HAND_COMPUTED_SIGHT_GAP_FIXTURE = (() => {
   const reserve = [
     { id: 1, side: 0, x: 520, y: 1180, hp: 100, job: 2, tx: 710, ty: 1090, patch: 0, load: 0, hit: 0, duel: false },
     { id: 2, side: 0, x: 540, y: 1200, hp: 100, job: 2, tx: 710, ty: 1090, patch: 0, load: 1, hit: 0, duel: false },
-    { id: 3, side: 0, x: 560, y: 1220, hp: 100, job: 2, tx: 640, ty: 1490, patch: 1, load: 0, hit: 0, duel: false },
+    { id: 3, side: 0, x: 560, y: 1220, hp: 100, job: 2, tx: 640, ty: 1490, patch: 2, load: 0, hit: 0, duel: false },
   ];
   const makeFrame = (tick, hp, partyIds, px, py) => ({
     tick,
     end: 0,
+    fallen: 0,
     ants: [...reserve, ...partyAt(partyIds, px, py)],
     nests: [
       { x: 455, y: 1200, hp: 100, stock: 6, count: reserve.length + partyIds.length },
@@ -655,33 +940,34 @@ function readWasmView(exports, decoder = new TextDecoder()) {
   return JSON.parse(decoder.decode(bytes));
 }
 
-function runWasmProbe(wasmPath, options = {}) {
+function runProbeLoop(w, options = {}) {
   const seed = options.seed ?? 2026;
   const level = options.level ?? 1;
   const partySize = options.partySize ?? DEFAULT_PARTY_SIZE;
   const reserveMin = options.reserveMin ?? DEFAULT_RESERVE_MIN;
   const maxTicks = options.maxTicks ?? DEFAULT_MAX_TICKS;
   const sampleEvery = options.sampleEvery ?? DEFAULT_SAMPLE_EVERY;
-  const stallThresholdTicks = options.stallThresholdTicks ?? DEFAULT_STALL_TICKS;
+  const stallThresholdTicks =
+    options.stallThresholdTicks ?? options.stallTicks ?? DEFAULT_STALL_TICKS;
 
-  const absPath = path.resolve(wasmPath);
-  const module = new WebAssembly.Module(fs.readFileSync(absPath));
-  const w = new WebAssembly.Instance(module).exports;
   const decoder = new TextDecoder();
-
   w.init(seed, level);
   const controller = new ProbeController({ partySize, reserveMin });
   const frames = [];
+  const orderTicks = new Set();
 
   for (let tick = 0; tick <= maxTicks; tick++) {
-    const state = readWasmView(w, decoder);
+    let state = readWasmView(w, decoder);
     const issued = controller.decideOrders(state);
-    for (const o of issued) {
-      w.order(o.mask, o.job, o.x, o.y, o.patch);
+    if (issued.length > 0) {
+      orderTicks.add(state.tick);
+      for (const o of issued) {
+        w.order(o.mask, o.job, Math.round(o.x), Math.round(o.y), o.patch);
+      }
+      // Re-read view() post-order so the current tick reflects issued jobs.
+      state = readWasmView(w, decoder);
     }
-    if (tick % sampleEvery === 0 || state.end !== 0 || issued.length > 0) {
-      frames.push(state);
-    }
+    frames.push(state);
     if (state.end !== 0) {
       break;
     }
@@ -694,10 +980,11 @@ function runWasmProbe(wasmPath, options = {}) {
     partyIds: controller.partyIds ? [...controller.partyIds] : undefined,
     attackStartTick: controller.attackIssuedTick,
     stallThresholdTicks,
+    sampleEvery,
+    orderTicks,
   });
 
   return {
-    wasmPath: absPath,
     seed,
     level,
     partySize,
@@ -706,8 +993,24 @@ function runWasmProbe(wasmPath, options = {}) {
     sampleEvery,
     attackIssuedTick: controller.attackIssuedTick,
     ordersCount: controller.ordersIssued.length,
+    orderTape: controller.orderTape,
+    selectionComparisonNote: SELECTION_COMPARISON_NOTE,
     ...analysis,
   };
+}
+
+function runWasmProbe(wasmPath, options = {}) {
+  const absPath = path.resolve(wasmPath);
+  const module = new WebAssembly.Module(fs.readFileSync(absPath));
+  const w = new WebAssembly.Instance(module).exports;
+  return {
+    wasmPath: absPath,
+    ...runProbeLoop(w, options),
+  };
+}
+
+function formatJsonReport(report) {
+  return JSON.stringify(report, null, 2);
 }
 
 function parseCliArgs(argv) {
@@ -719,7 +1022,7 @@ function parseCliArgs(argv) {
     reserveMin: DEFAULT_RESERVE_MIN,
     maxTicks: DEFAULT_MAX_TICKS,
     sampleEvery: DEFAULT_SAMPLE_EVERY,
-    stallTicks: DEFAULT_STALL_TICKS,
+    stallThresholdTicks: DEFAULT_STALL_TICKS,
     json: false,
     selfTest: false,
     help: false,
@@ -737,7 +1040,7 @@ function parseCliArgs(argv) {
     else if (arg === '--reserve-min') opts.reserveMin = Number(argv[++i]);
     else if (arg === '--max-ticks') opts.maxTicks = Number(argv[++i]);
     else if (arg === '--sample-every') opts.sampleEvery = Number(argv[++i]);
-    else if (arg === '--stall-ticks') opts.stallTicks = Number(argv[++i]);
+    else if (arg === '--stall-ticks') opts.stallThresholdTicks = Number(argv[++i]);
     else if (!arg.startsWith('-') && !opts.wasm) opts.wasm = arg;
     else throw new Error(`Unknown or incomplete argument: ${arg}`);
   }
@@ -757,14 +1060,16 @@ function formatHelp() {
     '  --party-size <4..6>   Attack party worker count (default: 5)',
     '  --reserve-min <int>   Minimum reserve workers kept home/foraging (default: 3)',
     '  --max-ticks <int>     Tick budget at 30 Hz (default: 15000)',
-    '  --sample-every <int>  View sampling cadence in ticks (default: 30)',
+    '  --sample-every <int>  Output trace sampling cadence in ticks (default: 30; measured every tick)',
     '  --stall-ticks <int>   Min visible no-damage ticks per stall (default: 90)',
-    '  --json                Emit full JSON summary',
+    '  --json                Emit full JSON summary including sampled trace & rounded orderTape',
     '  --self-test           Run author-written synthetic observation & order tests',
     '',
-    'Suggested in-game reproduction (The-Long-Trail.html):',
+    'Suggested in-game reproduction (The-Long-Trail.html, approximate comparison):',
+    '  Note: CLI worker selection order differs from manual mouse selection in field.js;',
+    '  use orderTape from --json to replay the exact CLI orders.',
     '  1. Start Wild difficulty on the default yard (seed 2026).',
-    '  2. Left-click the two nearby clover patches to send 3+3 workers foraging.',
+    '  2. Left-click the nearby starting clover and fly patches to send 3+3 workers foraging.',
     '  3. Select scout (1) and steer east around the planter until the red entrance',
     '     is visibly sighted, then pull the scout back to mid-yard.',
     '  4. Select 5 workers (leaving >=3 harvesting/at home) and right-click the',
@@ -793,6 +1098,7 @@ function runSelfTest() {
   const blindState = {
     tick: 0,
     end: 0,
+    fallen: 0,
     ants: [
       { id: 0, side: 0, x: 590, y: 1200, hp: 100, job: 0, tx: 590, ty: 1200, patch: -1, load: 0 },
       ...[1, 2, 3, 4, 5, 6, 7, 8].map((id) => ({
@@ -820,17 +1126,19 @@ function runSelfTest() {
 
 function formatSummary(report) {
   const lines = [
-    `Outcome: ${report.outcome}`,
+    `Outcome: ${report.outcome} (end=${report.terminalEnd})`,
     `Seed/Level: ${report.seed} / ${report.level} | Party size: ${report.partySize} (reserve >= ${report.reserveMin})`,
     `Discovery tick: ${report.discoveryTick ?? 'never'} | Attack tick: ${report.attackIssuedTick ?? 'not_dispatched'}`,
     `Longest uninterrupted visible no-damage interval: ${report.longestVisibleNoDamageInterval} ticks (threshold ${report.stallThresholdTicks})`,
     `Qualifying stalls: ${report.qualifyingStallIntervals.length} | Engagement sight gaps: ${report.engagementSightGaps.length}`,
+    `Min entrance dist: ${report.minEntranceDistObserved ?? 'none'} px | Measured ticks: ${report.measuredFrameCount} (output samples: ${report.sampleCount})`,
   ];
   if (report.finalState) {
     lines.push(
-      `Final state @ tick ${report.finalState.tick}: visible=${report.finalState.visible}, hp=${report.finalState.hp}, partyAlive=${report.finalState.partyAlive}, inEngage=${report.finalState.partyInEngageRange}, inSiege=${report.finalState.partyInSiegeRange}, reserve=${report.finalState.reserveCount}`
+      `Final state @ tick ${report.finalState.tick}: visible=${report.finalState.visible}, hp=${report.finalState.hp}, partyAlive=${report.finalState.partyAlive}, inSiege(<125)=${report.finalState.partyInSiegeRange}, nearOpponent(<167)=${report.finalState.partyNearOpponent}, reserve=${report.finalState.reserveCount}`
     );
   }
+  lines.push(`Note: ${report.selectionComparisonNote}`);
   return lines.join('\n');
 }
 
@@ -853,8 +1161,7 @@ if (require.main === module) {
     }
     const report = runWasmProbe(opts.wasm, opts);
     if (opts.json) {
-      const { samples, ...summary } = report;
-      console.log(JSON.stringify({ ...summary, sampleCount: samples.length }, null, 2));
+      console.log(formatJsonReport(report));
     } else {
       console.log(formatSummary(report));
     }
@@ -870,10 +1177,14 @@ module.exports = {
   SCOUT_SIGHT,
   WORKER_SIGHT,
   ENGAGE_RANGE,
+  OPPONENT_ENGAGE_RANGE,
   SIEGE_RANGE,
   DEFAULT_STALL_TICKS,
   DEFAULT_PARTY_SIZE,
   DEFAULT_RESERVE_MIN,
+  DEFAULT_MAX_TICKS,
+  DEFAULT_SAMPLE_EVERY,
+  SELECTION_COMPARISON_NOTE,
   HAND_COMPUTED_SIGHT_GAP_FIXTURE,
   ProbeController,
   buildScoutWaypoints,
@@ -881,9 +1192,11 @@ module.exports = {
   observeTrace,
   classifyOutcome,
   readWasmView,
+  runProbeLoop,
   runWasmProbe,
   runSelfTest,
   parseCliArgs,
+  formatJsonReport,
   formatHelp,
   formatSummary,
 };
