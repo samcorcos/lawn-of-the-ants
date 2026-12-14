@@ -2,6 +2,18 @@
 
 **Decision.** Use a real rendering engine. Start with Bevy as a thin Rust client, Blender for art and a separate deterministic Rust simulation. Reserve Unreal for a controlled comparison if visual quality or production speed misses the bar. No general rigid-body physics engine in the authoritative simulation at this stage. A rendering engine, solver, art pipeline and game rules solve different problems.
 
+## The world and the overlay
+
+The visual target is **a nature documentary you can control**. Judge the same stretch of live play twice, with the tactical overlay hidden and visible. The camera, simulation and fog of war must agree in both views.
+
+**The world.** Make the soil, food and insects convincing in motion. Start with a hybrid scene. Use photographic or pre-rendered detail for stable ground and distant clutter. Give the pot lip, arching leaves and other surfaces real depth where a worker climbs, passes beneath them or casts a moving shadow. Use articulated 3D ants and carried loads up close. Match grain size, light direction, focus and contact shadows. If the camera tilt exposes a flat cutout, give that object depth. A fixed overhead prototype can test the look before the full camera transition works.
+
+**The overlay.** Draw a slim luminous ring beneath a selected worker. Keep the leg tips visible. Frame harvestable food with separated arcs so players can see its texture and distinguish it by shape as well as color. Keep the glow on the interface. Show paths when issuing orders and danger where the player can respond. When a rival disappears under cover, drop the live marker. A dated sighting may remain at the last observed location. Never animate a guess as if it were a live track.
+
+**The atlas.** Simplify toward a 2D map as the camera rises. A real place could use licensed aerial imagery for context. Its geography must never reveal a hidden enemy or food source. Preserve the flowerpot, the bend, the selected worker and the route back to Home. Follow the [camera contract](../ARCHITECTURE.md#camera-contract) for controls and visibility.
+
+**The test.** Follow a loaded worker through a busy crossing. Hide the overlay mid-stride. Look for floating feet, a load that slips through the head or mismatched shadows. Restore it without losing the selection or issuing a command. Can an unfamiliar player point out the selected worker, the remaining food and the last place Red was actually seen, then turn a crew around in time? Repeat at tactical scale and after returning from the atlas. Record visual defects and mistaken orders separately. A cinematic can establish the target. Only the playable scene can pass.
+
 ## Why a polished still can fail
 
 The key shot follows a worker carrying a sticky amber droplet across the chipped rim of a terracotta pot. A blade of grass bends overhead. Its shadow crosses the ant. As the camera lifts we see the route that ant created and another colony approaching the fork. At atlas scale the pot is still recognizable and the original ant remains selected.

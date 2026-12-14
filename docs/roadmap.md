@@ -28,7 +28,7 @@ The first trail includes a rival. The later rivalry milestone asks whether both 
 | Milestone | Playable decision | What earns the next milestone |
 | --- | --- | --- |
 | The first trail | Lead the first trip, then decide how many workers keep hauling, tend brood or guard | A new player can explain what food buys, redirect a crew after spotting red and recover in the same yard |
-| The flowerpot | Follow one worker, coordinate a crowd and survey the lawn | Real-time captures preserve the worker and landmark through macro 3D, tactical 3D and the 2D atlas. Test the [rendering targets](rendering.md) before scaling art production |
+| The flowerpot | Follow one worker, coordinate a crowd and survey the lawn | Follow the same worker and landmark from a photorealistic close-up through the tactical view to the 2D atlas and back. Compare [live play with and without the AR overlay](rendering.md#the-world-and-the-overlay) before scaling art production |
 | The rival | Concentrate, disperse or intercept | Two seats obey the same visibility rules. A giant rush can win, but leaves an opportunity an informed opponent can exploit |
 | The backyard | Choose between protecting home and provisioning a daughter | The planter advances the campaign. A player can find the original nest, read the rival's next objective and explain what they risk losing |
 | The lineage | Choose a founder. Test taking over a diverging branch only if a lasting sacrifice across seasons defeats automatic selection | Both choices succeed under different pressures. Players can distinguish recognition, drift and selection. No automatic speciation from hostility |
