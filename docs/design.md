@@ -8,19 +8,42 @@ Players should spend attention differently as they grow. Lead an individual, tun
 
 - Make the best answer depend on visible circumstances. Before adding a choice, name two positions where a competent player reverses it, the clue, the sacrifice, the commitment period, and the opponent's response. Remove the feature in a comparison build. If the stories and decisions survive, leave it out.
 - Charge for commitments in the world. Workers take time to walk back. Brood matures slowly. Looking, pausing in solo play, inspecting forecasts and changing cameras are free. A solo player can pause to think. Multiplayer needs pacing and delegation that survive without pause.
-- Preserve the extraordinary scale of household accidents. A clicking sprinkler and advancing wet edge give warning. A washed trail creates a chance to steal traffic, rescue carriers or redirect a rival. Show why a loss happened and how to try again.
+- Show pressure from an opponent immediately. A rival taking the last protein changes what you can hatch. Give the player enough warning to switch crews and enough evidence to explain a loss.
 - Teach through prediction. Explain a real phenomenon after the player observes it. An optional field note names the species studied, evidence, simplification and a way to test it in play. Avoid universal claims from one species. Never require trivia for progression.
 - Use original names, maps, characters, models, icons, audio, writing and UI. Study references for player experience. Never import commercial game content.
 
-## The first ten minutes
+## First contact in the desktop RTS
+
+**Let the player change their mind halfway there.** In [The Long Trail at `e6213e8`](https://github.com/samcorcos/lawn-of-the-ants/blob/e6213e8/prototypes/long_trail/README.md), lead a scout around an obstacle while workers keep hauling. A red carrier appears. Follow it, divert workers to the bend or keep gathering? Pulling a worker away costs a delivery. A wrong call should leave time to retreat, regroup and save the same trail.
+
+[Review #96](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7683536341) returned **REVISE**. Keep [draft #98](https://github.com/samcorcos/lawn-of-the-ants/pull/98) isolated for desktop playtesting. Can a player ignore the sighting, fill the nest from nearby food and win with a single large raid? Can either side break a stalled siege? Use the [first encounter tests](research/first-encounter.md) before campaign integration or balance sweeps.
+
+## Earlier opening experiments
+
+The [playthrough study](research/player-agency.md) follows a failed expedition, a recovery and two food runs. The [patio playtest](https://github.com/samcorcos/lawn-of-the-ants/issues/9) supported leading a worker. The sprinkler added little. The earlier campaign felt passive, and Three Shelters restricted destinations and delayed orders. Keep those starts as comparisons.
+
+<details>
+<summary>Earlier scenario brief for comparison only</summary>
 
 One colony on either side of a patio crack. A melting popsicle rewards a short exposed highway. Crumbs behind a flowerpot support a slower sheltered path. Lead one worker home to start a trail. Watch follower traffic build, queues form and a rival scout appear. A hose clicks. Can you run one more load, move early or feint toward the popsicle while the rival commits?
 
-The first queen crossing is a **mission milestone**. Reaching the planter changes the map permanently. Keep the first nest alive and visible. A scenario may end here during development. Campaign victory requires the selected species' mission tree.
+</details>
+
+**Earlier steering test.** In the [standalone backyard skirmish](https://github.com/samcorcos/lawn-of-the-ants/blob/1e9cb5f/prototypes/yard/skirmish.md), steer one scout, select a working trail and move its crew to another discovery. Loaded workers finish the trip. A red scout can divert toward contested food. Press **R** to revisit a sighting for 15 game seconds. Find the red entrance and see how many visible ants nearby are heading out. Do you pull the crew away at the first sighting or wait for another load? This draft tests steering and competition for food outside the campaign. It has no combat or physical escort.
+
+**Does the scout have to stay?** [Review #65](https://github.com/samcorcos/lawn-of-the-ants/issues/65#issuecomment-7677543764) returned **REVISE**. The [new experiment request](https://github.com/samcorcos/lawn-of-the-ants/issues/65#issuecomment-7677624532) and [the amendment](https://github.com/samcorcos/lawn-of-the-ants/issues/65#issuecomment-7677800424) [passed for an isolated study only](https://github.com/samcorcos/lawn-of-the-ants/issues/65#issuecomment-7677822189). [The fork study](https://github.com/samcorcos/lawn-of-the-ants/blob/19bea69/prototypes/fork/results.md) compared reassignment at home, a waypoint, a grouped waypoint and an escort. Direct three workers down the crack immediately and three around the rim two seconds later. Both waypoint schemes won all 24 cases and repeated that sweep with turnbacks removed. Escort never turned a waypoint loss into a win. Reject this encounter.
+
+**The crossing failed.** [Review #71](https://github.com/samcorcos/lawn-of-the-ants/issues/71#issuecomment-7678782398) rejected the replacement for [#68](https://github.com/samcorcos/lawn-of-the-ants/issues/68). A fixed defense beat scouting at the two-second order pace. Retire the crossing. Preserve the question of whether following one red ant reveals a reason to change plans.
+
+## Decisions worth testing
+
+These are hypotheses across the campaign. Teach biology through [prediction and play](research/learning-through-play.md). The [backyard experiment](https://github.com/samcorcos/lawn-of-the-ants/pull/20) tests the cost of a second nest. The first queen crossing is a **mission milestone**. In the full campaign, settling the planter should change the map permanently and leave the original nest alive and visible.
 
 | Decision | Reason to favor one side | What flips it | Cost or counter |
 |---|---|---|---|
-| Harvest or scout | Food melts soon | A spreading puddle makes tomorrow's path valuable | The scout stops carrying. Empty trips delay discovery of the closure |
+| Harvest or scout | An exposed plum is rich and short-lived | The rival is stripping both protein sources | A scouting worker gives up a sugar trip |
+| Hold or move | An empty patch will refill soon | Another trail can win the race before the refill | Returning workers finish trips before switching |
+| Raise brood or bank food | Early workers can collect the next crop | A long wait until dusk compounds upkeep | Growing brood costs food and a nurse |
 | Grow or protect | Brood now multiplies later harvest | A few escorts could reopen the exit where workers are waiting | Protectors leave the workforce. Model roles appropriate to this species, never assume a soldier caste |
 | Commit or fork | Mass at the richest patch beats long detours | A rival waiting at a bend forces carriers to drop food | Split paths waste the ambusher's time. A concentrated rival can then take the richest patch first |
 | Found or consolidate | A temporary gap lets a daughter establish a foothold | A weak nest behind her might lose its only supply line | Provisions and escorts are unavailable at home. Departures are visible |
@@ -30,17 +53,31 @@ The proposed counter cycle is concentration → dispersed collection → interce
 
 ## A campaign built from places
 
-1. **Patio crack** — lead a worker, establish a path, recognize a failure. Zoom out to see a stream you created.
-2. **Backyard** — divide labor, protect brood, read rivals, survive disturbance, settle the planter.
-3. **Garden and house edge** — balance renewable food against a risky indoor bonanza. Humans notice concentrated traffic. A wipe removes scent and scatters crumbs.
-4. **Neighborhood** — choose new founders, maintain connections, delegate local policies, watch isolated daughters diverge. Let a temporary setback in one yard create a choice elsewhere.
-5. **Region** — sustain the species' ecological achievement across seasons. Map past nests, founding dates, lost routes and descendant populations. Test larger geographic spread only after a neighborhood stays interesting.
+1. **A patch of grass** — survive, provision brood and compete with a rival from the first trip.
+2. **The backyard** — contest territory and establish a daughter nest in the planter.
+3. **The garden** — specialize around local food and habitats. Test a costly discovery before adding any new resource.
+4. **The house** — exploit indoor food while managing human detection.
+5. **The neighborhood** — migrate, delegate and connect multiple nests. A setback in one yard can create an opening elsewhere.
+6. **The surrounding ecosystem** — manage ecological competitors and diverging lineages.
+7. **Regional or global expansion** — adapt to different environments and sustain a species-specific achievement across seasons.
 
 Each layer still runs the underlying world. Personal control can solve a local problem more precisely but takes the player's attention away from another. Preserve names, landmarks, routes and history across scale. On zoom out show what changed since the player last looked. On zoom in return to the same selected individual or its last known location.
 
+The earlier [five-mission draft](https://github.com/samcorcos/lawn-of-the-ants/pull/26) explores the first two places. Its journal and atlas record past races. Each mission starts a fresh world. The seven stages above describe the intended campaign.
+
+**Keep the cost visible.** A second brood competes with feeding the workers already at home. A backyard founder takes workers away from an uncertain supply line. Revisit old discoveries or push farther through the grass.
+
+**Specialize in the garden.** After backyard competition works, [try optional aphid tending](https://github.com/samcorcos/lawn-of-the-ants/issues/17#issuecomment-7674913902) in place of one sugar patch. Both sides can discover the same clue. Show the queue and the workers tied up tending the site. Can a rival take enough fruit to beat a steady honeydew supply? Compare with clover and cut tending if the decisions stay the same.
+
+**Leave a history.** In the house, let a wipe remove scent and scatter crumbs. Show the cause and the remaining routes. Across the neighborhood and ecosystem, track founding dates, lost routes and descendants. Separate founder sampling, drift, selection and renewed contact. At a sustained split, weigh staying with home against following the daughter. Test larger geographic spread only after the neighborhood stays interesting.
+
+**Let the first trail buy time to explore.** The [automation research](https://github.com/samcorcos/lawn-of-the-ants/blob/13937fc/prototypes/yard/foraging.md) suggests letting players feel the work of one trip, see recruitment and choose where to send workers after depletion. Keep manual control available. Show why a worker changes course and how to cancel the order. Test whether delegation frees attention for discovery while leaving the strategic choice with the player.
+
+The [scale plan](scales.md) connects these choices. Follow an ant in macro 3D, lift into tactical 3D to redirect traffic, then use a 2D atlas to coordinate nests. Preserve selection through the [camera transition](../ARCHITECTURE.md#camera-contract). Date remembered sightings. Keep unseen supplies and rival orders hidden on both sides.
+
 ## Species missions are the victory system
 
-The table describes full campaign trees. First planter settlement unlocks the neighborhood arc. A standalone patio scenario may end there, clearly labeled as a scenario finish. A campaign replay must show the original nest, a new daughter, the next objective and no victory event at that crossing. Require a later regional achievement even when the backyard objective remains satisfied.
+The table describes full campaign trees. The first planter settlement opens the path toward the neighborhood arc. A standalone patio scenario may end there, clearly labeled as a scenario finish. A campaign replay must show the original nest, a new daughter, the next objective and no victory event at that crossing. Require a later regional achievement even when the backyard objective remains satisfied.
 
 Draft candidates for a temperate garden. Black and red are player-facing color shorthand. Confirm species, geographic overlap and life history before shipping. A tree means common root → one of two demanding branches → shared capstone. Completing the capstone after its prerequisites wins. Branches offer different routes to the same species identity. Optional feats never block victory. Show next objective, why it matters, progress, remaining obstacle and observable rival milestones. Never leak a hidden position through a progress bar.
 
@@ -64,7 +101,7 @@ Distinguish three clocks.
 2. **Population divergence** takes generations. Small founding samples allow random drift. A dry patch favoring one foraging behavior is selection. Track both causes separately, including contact and gene flow where biologically appropriate. Greater empire size alone never triggers mutation.
 3. **Speciation** belongs to a much longer timescale. Call a separated branch a lineage unless a credible reproductive isolation model and explicit time compression support a stronger claim.
 
-At a sustained split, offer continuity with a dense, familiar network or stewardship of a smaller daughter adapted to a new habitat. Preview both maps, trait costs and unfinished missions before choosing. The former player side continues under AI. Keep earned history, bind future goals to the chosen lineage and prevent double credit. Test both choices under reversed habitat pressures. Start in single-player. Never let a multiplayer switch reveal another seat's hidden information or transfer another human's colony.
+Only if automatic selection misses a meaningful long-term sacrifice at a sustained split, test offering continuity with a dense, familiar network or stewardship of a smaller daughter adapted to a new habitat. Preview both maps, trait costs and unfinished missions before choosing. The former player side continues under AI. Keep earned history, bind future goals to the chosen lineage and prevent double credit. Test both choices under reversed habitat pressures. Start in single-player. Never let a multiplayer switch reveal another seat's hidden information or transfer another human's colony.
 
 ## Scientific anchors
 
