@@ -1021,26 +1021,29 @@ mod tests {
 
     #[test]
     fn worker_specific_laden_home_speed_209_vs_201_flips_funding_slot_and_dusk() {
-        // At tick = 8100, North (site 0) is unpaid (ticks=0) and already has Worker 1 resident.
-        // Center (site 1) is paid, ticks=0, has lone nurse Worker 3 contested by 1 enemy guard
-        // (all other reserves are too slow for Center).
-        // South (site 2) is uncharted.
+        // At tick = 8100, North (site 0) is charted, unpaid (ticks=0), with 0 residents (needs 2 to fund).
+        // Center (site 1) is paid, ticks=0, has 2 residents: Worker 1 (active nurse, excluded) and
+        // Worker 3 (helper at Center, 560 px = 156 ticks from North), contested by 1 enemy guard
+        // (all other reserves are too slow for Center to finish before dusk).
+        // South (site 2) is uncharted and not visible (`world.rs:354`).
         // Loaded reserve at (1320, 690) is 720 px east of home (600, 690); home -> North is 335 ticks.
         let mut v = base_view(560);
         v.tick = 8100;
-        v.charted[2] = false;
-        v.workers[0] = v.sites[0];
-        v.orders[0] = WorkerOrder::Site(0);
-        v.residents[0] = 0b00_0001;
+        v.charted = [true, true, false];
+        v.visible = [false, true, false];
 
+        v.workers[0] = v.sites[1];
         v.workers[2] = v.sites[1];
+        v.orders[0] = WorkerOrder::Site(1);
         v.orders[2] = WorkerOrder::Site(1);
-        v.residents[1] = 0b00_0100;
+        v.residents[1] = 0b00_0101;
         v.paid[1] = true;
-        v.nurse[1] = 3;
+        v.nurse[1] = 1;
         v.enemy[1] = Some(v.sites[1]);
+        assert_eq!(leg_ticks(v.workers[2], v.sites[0]), 156);
 
-        // Park unused workers loaded far away so only the candidate at (1320, 690) can arrive before dusk.
+        // Park unused workers loaded far away so only the candidate at (1320, 690) plus Worker 3
+        // from blocked Center can reach North by the 8640 funding slot.
         v.workers[3] = (3500, 2300);
         v.loaded[3] = true;
         v.workers[5] = (3500, 2300);
@@ -1048,7 +1051,7 @@ mod tests {
 
         // Case A: Worker 2 (`idx = 1`, step 460) is loaded at (1320, 690).
         // Home leg = 201 ticks, outbound = 335 ticks -> total eta = 536 -> arrives 8636 ->
-        // hits 8640 Cmd::Start slot -> finishes at 8640 + 360 = 9000!
+        // pairs with Worker 3 (eta = 156) to hit 8640 Cmd::Start slot -> finishes at 8640 + 360 = 9000!
         v.workers[1] = (1320, 690);
         v.loaded[1] = true;
         v.workers[4] = (3500, 2300);
@@ -1061,7 +1064,7 @@ mod tests {
         assert_eq!(
             fast_carrier.order,
             Some(ReserveOrder::Deploy {
-                mask: 0b00_0010,
+                mask: 0b00_0110,
                 site: 0
             })
         );
@@ -1154,6 +1157,7 @@ mod tests {
         // (deferring to base policy) rather than `Keep`.
         v.paid[1] = false;
         v.ticks[1] = 0;
+        v.nurse[1] = 0;
         let defer = analyze_reserve(&v, &mut ReserveState::default(), &ReserveConfig::default());
         assert_eq!(defer.kind, DecisionKind::NoIntervention);
         assert_eq!(defer.order, None);
@@ -1241,6 +1245,7 @@ mod tests {
         // rather than waiting for the slow carrier (1836 + 10 - 1 = 1845).
         let mut v_protect_south = v.clone();
         v_protect_south.charted[1] = false;
+        v_protect_south.visible[1] = false;
         v_protect_south.ticks[0] = 350;
         v_protect_south.orders[3] = WorkerOrder::Site(2);
         v_protect_south.orders[4] = WorkerOrder::Site(2);
@@ -1282,12 +1287,13 @@ mod tests {
             1560
         );
 
-        // If Center is blocked/unavailable and Worker 3 arrives fast (not loaded, 100 px away -> eta=28),
+        // If Center cannot be funded (insufficient pantry) and South is uncharted,
         // North is still blocked right now (`residents = 2` vs `1` guard), and `KeepDeployment` holds
         // the assigned trio without over-deploying Worker 4.
         v.loaded[2] = false;
-        v.charted[1] = false;
+        v.food = [0, 0];
         v.charted[2] = false;
+        v.visible[2] = false;
         let hold_walking =
             analyze_reserve(&v, &mut ReserveState::default(), &ReserveConfig::default());
         assert_eq!(hold_walking.contested_site, Some(0));
@@ -1317,6 +1323,7 @@ mod tests {
         // does not drop to 1 resident and stall; Worker 6 (walking replacement) is picked instead.
         let mut vp = base_view(560);
         vp.charted = [false, true, true];
+        vp.visible = [false, true, true];
         vp.workers[0] = vp.sites[1];
         vp.workers[1] = vp.sites[1];
         vp.orders[0] = WorkerOrder::Site(1);
