@@ -105,6 +105,7 @@ struct Game {
     first: Point,
     fallen: u32,
     seen_red: u32,
+    contact_tick: u32,
     contact: Option<(usize, Point)>,
 }
 impl Game {
@@ -187,6 +188,7 @@ impl Game {
             first: (0., 0.),
             fallen: 0,
             seen_red: 0,
+            contact_tick: 0,
             contact: None,
         };
         for side in 0..2 {
@@ -244,6 +246,7 @@ impl Game {
                 self.met = true;
             }
             self.contact = Some((id, pos));
+            self.contact_tick = self.t;
         }
         self.seen_red = visible;
     }
@@ -638,7 +641,7 @@ impl Game {
         } else {
             z.push_str("null");
         }
-        z.push_str(r#","food":["#);
+        write!(z, r#","contactTick":{},"food":["#, self.contact_tick).unwrap();
         for (i, f) in self.food.iter().enumerate() {
             if i != 0 {
                 z.push(',');
@@ -742,14 +745,17 @@ mod gameplay {
         };
         red(&mut g, 0, 500.);
         g.observe();
+        g.t = 45;
         red(&mut g, 1, 810.);
         g.observe();
         assert_eq!(g.contact, Some((1, (810., BLACK.1))));
         assert_eq!(g.first, (500., BLACK.1));
+        g.t = 59;
         red(&mut g, 0, 2000.);
         red(&mut g, 1, 2500.);
         g.observe();
         assert_eq!(g.seen_red, 0);
+        assert_eq!(g.contact_tick, 45);
         assert_eq!(g.contact, Some((1, (810., BLACK.1))));
         g.view();
         assert!(g.text.contains(r#""contact":{"x":810.00,"y":1200.00}"#));

@@ -90,7 +90,14 @@ async function run(browser) {
     const cleared=await preview();
     assert(!cleared.routes && cleared.strokes.length===0,'Preview remained after leaving the board');
     await p.mouse.move(q.x,q.y);
-    if(shift)await p.keyboard.down('Shift');
+    if(shift) {
+      // Control may still be down after assigning a group. Releasing it
+      // must leave Shift active, even when the pointer has not moved.
+      await p.keyboard.down('Control');
+      await p.keyboard.down('Shift');
+      assert.equal((await preview()).job,1,'Control masked Shift in the route preview');
+      await p.keyboard.up('Control');
+    }
     const pending=await preview();
     assert.equal(pending.routes?.length,8);
     assert.equal(pending.job,shift?1:5,'Shift should update the intent before clicking');

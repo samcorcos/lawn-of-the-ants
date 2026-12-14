@@ -6,6 +6,7 @@ const sounds=createSoundscape(), drawAnts=makeColonyRenderer(board), tau=Math.PI
 const D=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y),clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const kinds=['Clover','Plum','Fly','Caterpillar'];
 let s,prev,seed,level,cam,drag,keys={},groups={},selection=1,tracking=false,started=false,frozen=false,rate=1,oldCamera,orders=[],ping,notice,last=0,acc=0,steering='',stamp=0,mute=false,hover=null,pausedFromMenu=false;
+let contactPin=null;
 let workers=()=>s.ants.filter(a=>!a.side&&a.id), scout=()=>s.ants.find(a=>!a.side&&!a.id);
 const bits=arr=>arr.reduce((v,a)=>v|(1<<a.id),0),has=a=>!a.side&&!!(selection&(1<<a.id));
 const my=()=>s.ants.filter(has);
@@ -26,19 +27,20 @@ function observe(v,record=true){
  fog.globalCompositeOperation='source-over';fog.fillStyle='#0e1c19';fog.fillRect(0,0,720,480);
  fog.globalCompositeOperation='destination-out';fog.globalAlpha=.44;fog.drawImage(seen,0,0);fog.globalAlpha=1;fog.drawImage(cloud,0,0);
 }
+const mapZoom=()=>Math.min(innerWidth/3600,innerHeight/2400);
 function aim(x,y,z=cam.z){
- const minZoom=Math.min(innerWidth/3600,innerHeight/2400);
+ const minZoom=mapZoom();
  z=clamp(z,minZoom,Math.max(3.5,minZoom));const w=innerWidth/z,h=innerHeight/z;
  cam={x:w>3600?(3600-w)/2:clamp(x-w/2,0,3600-w),y:h>2400?(2400-h)/2:clamp(y-h/2,0,2400-h),w,h,z};
 }
 function resize(){
  const k=Math.min(devicePixelRatio,1.55,2600/innerWidth);
  board.width=Math.round(innerWidth*k);board.height=Math.round(innerHeight*k);
- if(cam)aim(cam.x+cam.w/2,cam.y+cam.h/2);
+ if(cam)aim(cam.x+cam.w/2,cam.y+cam.h/2,oldCamera?0:cam.z);
 }
 function init(v=2026,d=1){
  $('resumeOld')?.remove();core.init(v,d);seed=v;level=d;prev=s=read();tracking=false;selection=1;started=frozen=false;keys={};groups={};orders=[];last=acc=0;steering='';
- oldCamera=notice=drag=hover=hoverPlan=ping=null;memory.clearRect(0,0,720,480);
+ contactPin=oldCamera=notice=drag=hover=hoverPlan=ping=null;memory.clearRect(0,0,720,480);
  resize();aim(570,1230,Math.min(innerWidth/1020,innerHeight/735));observe(s);drawAnts.reset();
  $('pause').close();$('difficulty').value=String(level);$('guide').hidden=true;$('saveNote').textContent='';$('alert').hidden=true;
  rate=1;$('rate').textContent='1×';render(1);hud();
@@ -137,10 +139,19 @@ function release(){
  else give(bits(party),7,455,1200);
 }
 function track(){const a=my()[0];if(a){tracking=!tracking;if(tracking){oldCamera=null;aim(a.x,a.y,Math.max(cam.z,1.17));}}}
-function overview(){
+function showMap(z=cam.z){
+ // A second wheel event at the limit must not replace the return view.
+ if(!oldCamera)oldCamera={x:cam.x+cam.w/2,y:cam.y+cam.h/2,z,follow:tracking?selection:0};
  tracking=false;
- if(oldCamera){cam=oldCamera;oldCamera=null}
- else{oldCamera=cam;aim(1800,1200,0)}
+ aim(1800,1200,0);
+}
+function overview(){
+ if(!oldCamera&&cam.z>mapZoom())return showMap();
+ const back=oldCamera, target=my()[0];
+ oldCamera=null;
+ tracking=!!target&&(!back||back.follow===selection);
+ const p=tracking?target:back||s.nests[0];
+ aim(p.x,p.y,back?.z>mapZoom()?back.z:1.17);
 }
 // Use only visible ants. Once contact breaks, keep a point, never a live target.
 function contactName(a){
@@ -151,7 +162,10 @@ function advance(){
  if((dx||dy)&&lead){
  // Steering never takes the next order away from a selected crew.
  if(!steering&&!selection)selection=1;
- if(!steering&&selection===1){tracking=true;oldCamera=null;}
+ if(!steering&&selection===1){
+ if(oldCamera)oldCamera.follow=1;
+ else if(cam.z>mapZoom())tracking=true;
+ }
  const k=dx+','+dy;
  if(steering!==k||s.tick%5===0)give(1,1,lead.x+dx*76,lead.y+dy*76,-1,true);
  steering=k;
@@ -165,6 +179,7 @@ function advance(){
  }
  const home=s.nests[0],before=prev.nests[0];
  const red=s.ants.filter(a=>a.side),near=closest(red,home,510);
+ if(red.length)contactPin=null;
  if(!prev.met&&s.met&&red.length){stamp=s.tick;
  tone('contact',s.contact);tell(contactName(red[0])+' sighted   ·   T to look',true,6)
  }else if(!prev.nests[1]&&s.nests[1]){tone('contact',s.nests[1]);tell('Red nest found   ·   Bring a group to its entrance',true,6)}
@@ -201,13 +216,33 @@ function hud(){
  const a=party[0];
  text('title',!a?(s.respawn?'Scout recovering':'Select a group'):party.length>1?party.length+' ants':a.id?'Worker '+a.id:'Scout');
  const status=a?(a.duel?'In contact':names[a.job])+(party.length===1?'  ·  '+a.hp+'% health':''):'Drag around workers to select them.';
- text('actionText',joined&&selection===1?joined+' following your scout':status);
+ // A split party can meet a rival on either flank, including away from its lead ant.
+ const fighting=party.filter(a=>a.duel).length;
+ const returning=party.filter(a=>a.job===7).length;
+ let summary=joined&&selection===1&&!a?.duel?joined+' following your scout':status;
+ if(party.length>1){
+ if(fighting)summary='In contact  ·  '+fighting+' of '+party.length+'  ·  R to retreat';
+ else if(returning)summary=returning+' of '+party.length+' returning home';
+ else if(party.some(b=>b.job!==a.job)){
+ const jobs=names.map((label,id)=>({label,n:party.filter(b=>b.job===id).length})).filter(j=>j.n).sort((a,b)=>b.n-a.n);
+ summary=jobs.slice(0,2).map(j=>j.n+' '+j.label.toLowerCase()).join('  ·  ')+(jobs.length>2?'  …':'');
+ }
+ }
+ text('actionText',summary);
+ $('unit').classList.toggle('contact',fighting>0);
  text('growth',nest.count>=28?'Nest full':s.brood?'New ant in '+Math.ceil(s.brood/30)+'s':Math.max(0,3-nest.stock)+' food to grow');
  $('call').hidden=selection!==1||!a;$('release').hidden=!joined;$('home').hidden=!a;$('stop').hidden=!a||selection===1;$('focus').hidden=!a;
  text('focus',tracking?'Following  F':'Follow  F');
  if(!s.end&&!$('pause').open){
- if(frozen){$('alert').hidden=false;$('alert').textContent='Paused   ·   Give orders or press Space to resume'}
- else if(!notice||notice.until<performance.now())$('alert').hidden=true;
+ const message=notice?.until>performance.now()?notice:null;
+ const alert=$('alert');
+ alert.hidden=!frozen&&!message&&!contactPin;
+ if(!alert.hidden){
+ const pause=frozen?'Paused   ·   ':'';
+ const label=contactPin?'Last sighting   ·   Red is out of view':frozen?'Give orders or press Space to resume':'';
+ text('alert',pause+(message?.text||label));
+ alert.classList.toggle('hot',!!message?.hot);
+ }
  }
 }
 const clock=t=>Math.floor(t/1800)+':'+String(Math.floor(t/30)%60).padStart(2,'0');
@@ -259,13 +294,24 @@ function render(alpha){
  }
  }
  if(ping){const age=(performance.now()-ping.at)/1750;
- if(age<1&&ping.path.length>1)drawRoutes(ping,.85*(1-age));
+ if(age<1&&ping.routes.length)drawRoutes(ping,.85*(1-age));
  if(age>=1)ping=null;else{g.globalAlpha=1-age;ring(ping,(8+age*25)/z,ping.job===6?scarlet:mint,2.6);g.globalAlpha=1;}}
  g.setTransform(k,0,0,k,0,0);
  function tag(p,r,txt,col){
  const q=screen(p.x,p.y);g.font='600 13px system-ui';const w=g.measureText(txt).width+20;
  const y=q.y-r*z-28;
  g.fillStyle='#0c1a16e6';g.beginPath();g.roundRect(q.x-w/2,y,w,24,6);g.fill();g.fillStyle=col;g.textAlign='center';g.fillText(txt,q.x,y+16);
+ }
+ if(contactPin){
+ // A broken ring marks an observation, never a ghost unit or target.
+ const q=screen(contactPin.x,contactPin.y);
+ g.save();g.setLineDash([6,5]);g.beginPath();g.arc(q.x,q.y,21,0,tau);
+ g.lineWidth=5;g.strokeStyle='#101910';g.stroke();
+ g.lineWidth=2.5;g.strokeStyle=scarlet;g.stroke();g.restore();
+ const age=Math.floor((s.tick-contactPin.tick)/30);
+ const overFood=closest(s.food,contactPin,66);
+ const lift=overFood?Math.max(22,62*z):22;
+ tag(contactPin,lift/z,'Last seen  ·  '+(age?clock(s.tick-contactPin.tick)+' ago':'just now'),scarlet);
  }
  const redNest=s.nests[1];
  if(redNest)tag(redNest,96,redNest.hp<0?'Red nest  ·  last seen':'Red nest   '+redNest.hp+'%',scarlet);
@@ -282,10 +328,15 @@ function render(alpha){
  for(const f of s.food)if(f?.stock)disc(m,f.x,f.y,39,'#ffdc78');
  for(const [i,n] of s.nests.entries())if(n){m.fillStyle=i?scarlet:mint;m.fillRect(n.x-72,n.y-72,144,144);m.fillStyle='#17251c';m.fillRect(n.x-29,n.y-29,58,58)}
  for(const a of s.ants)disc(m,a.x,a.y,a.id?24:43,a.side?'#ff7850':has(a)?'#fff':mint);
+ if(contactPin){
+ m.beginPath();m.arc(contactPin.x,contactPin.y,90,0,tau);
+ m.strokeStyle=scarlet;m.lineWidth=21;m.stroke();
+ }
  m.strokeStyle='#fff9';m.lineWidth=14;m.strokeRect(cam.x,cam.y,cam.w,cam.h);
  if(hover&&!drag){
  const q=point(hover.x,hover.y),f=closest(s.food,q,Math.max(61,16/z)),a=closest(s.ants,q,Math.max(22,10/z));
- const label=a?(a.side?contactName(a):a.id?'Worker':'Scout')+' · '+a.hp+'%':f?kinds[f.kind]+' · '+f.stock+(f.last===s.tick?' left':' last seen')+(f.stock&&f.kind%2?' · Rich':''):null;
+ const contested=f?.stock&&a?.side&&intent(q,true,keys.shift).order?.[1]===6&&intent(q,false,keys.shift).order?.[1]===2;
+ const label=contested?'Left-click forage  ·  Right-click attack':a?(a.side?contactName(a):a.id?'Worker':'Scout')+' · '+a.hp+'%':f?kinds[f.kind]+' · '+f.stock+(f.last===s.tick?' left':' last seen')+(f.stock&&f.kind%2?' · Rich':''):null;
  $('bubble').hidden=!label;
  if(label){$('bubble').textContent=label;$('bubble').style.left=Math.min(innerWidth-235,hover.x+15)+'px';$('bubble').style.top=Math.max(8,hover.y-45)+'px'}
  }else $('bubble').hidden=true;
@@ -318,7 +369,7 @@ function restore(data){
  const final=read(w);
  if(final.tick!==tick||final.end){memory.clearRect(0,0,720,480);memory.drawImage(savedSeen,0,0);observe(s);throw Error()}
  core=w;prev=s=final;orders=tape;selection=sel;drawAnts.reset();restoreMeta(data);aim(...c);observe(s);
- $('pause').close();started=true;frozen=true;acc=0;oldCamera=drag=ping=null;groups=restoredGroups;tracking=false;steering=data.wasSteering?'stop':'';keys={};stamp=0;render(1);hud();
+ $('pause').close();started=true;frozen=true;acc=0;contactPin=notice=oldCamera=drag=hover=hoverPlan=ping=null;groups=restoredGroups;tracking=false;steering=data.wasSteering?'stop':'';keys={};stamp=0;render(1);hud();
 }
 function restoreMeta(data){seed=data.seed;level=data.level;$('difficulty').value=String(level)}
 function menu(){
@@ -359,7 +410,7 @@ board.onpointermove=e=>{
  const dx=x-drag.x,dy=y-drag.y;
  if(Math.hypot(dx,dy)>5){
  if(drag.button===0)drag.box=true;
- if(drag.button===1){tracking=false;oldCamera=null;aim(drag.cx-dx/cam.z,drag.cy-dy/cam.z)}
+ if(drag.button===1&&cam.z>mapZoom()){tracking=false;oldCamera=null;aim(drag.cx-dx/cam.z,drag.cy-dy/cam.z)}
  }
 };
 board.onpointerleave=()=>hover=hoverPlan=null;
@@ -377,8 +428,11 @@ board.ondblclick=e=>{
  if(closest(s.ants.filter(a=>!a.side),p,25))select(bits(workers().filter(a=>D(a,p)<275)));
 };
 board.onwheel=e=>{
- e.preventDefault();if(drag)return;tracking=false;oldCamera=null;
- const p=point(e.clientX,e.clientY),z=clamp(cam.z*Math.exp(-e.deltaY*.0014),Math.min(innerWidth/3600,innerHeight/2400),3.5);
+ e.preventDefault();if(drag)return;
+ const p=point(e.clientX,e.clientY),z=clamp(cam.z*Math.exp(-e.deltaY*.0014),mapZoom(),3.5);
+ // Slow wheel zoom can leave the previous zoom just a pixel above the map.
+ if(z===mapZoom())return showMap(Math.max(cam.z,1.17));
+ tracking=false;oldCamera=null;
  aim(p.x+(innerWidth/2-e.clientX)/z,p.y+(innerHeight/2-e.clientY)/z,z);
 };
 function radar(e){const r=mini.getBoundingClientRect();tracking=false;oldCamera=null;aim((e.clientX-r.x)*3600/r.width,(e.clientY-r.y)*2400/r.height,Math.max(cam.z,.86))}
@@ -386,6 +440,9 @@ mini.onpointerdown=e=>{mini.setPointerCapture(e.pointerId);radar(e)};
 mini.onpointermove=e=>{if(e.buttons&1)radar(e)};
 mini.oncontextmenu=e=>e.preventDefault();
 window.onkeydown=e=>{
+ // A modifier chord can include Shift even when its shortcut is ignored.
+ // Match the move/guard preview to the pointer's Shift state on release.
+ keys.shift=e.shiftKey;
  if($('pause').open||e.metaKey||e.altKey)return;
  const k=e.key.toLowerCase();
  if(e.ctrlKey&&!/^[4-9]$/.test(k))return;
@@ -400,8 +457,12 @@ window.onkeydown=e=>{
  if(k==='x')$('stop').click();if(k==='r')$('home').click();
  if(k==='h'||k==='t'){
  const p=k==='h'?s.nests[0]:s.contact;
+ contactPin=null;
  if(k==='t'&&!p)tell('No red ants sighted yet.');
- if(k==='t'&&p&&!s.ants.some(a=>a.side))tell('Last sighting   ·   Red is out of view.');
+ if(k==='t'&&p&&!s.ants.some(a=>a.side)){
+ contactPin={...p,tick:s.contactTick};
+ notice=null;
+ }
  if(p){drag=null;tracking=false;oldCamera=null;aim(p.x,p.y,Math.max(cam.z,1.06));}
  }
  if(k==='1'&&scout()){select(1);track()}
@@ -420,7 +481,7 @@ function frame(now){
  }
  if(!drag&&!$('pause').open){
  const dx=Number(!!keys.arrowright)-Number(!!keys.arrowleft),dy=Number(!!keys.arrowdown)-Number(!!keys.arrowup);
- if(dx||dy){tracking=false;oldCamera=null;aim(cam.x+cam.w/2+dx*dt*850/cam.z,cam.y+cam.h/2+dy*dt*850/cam.z)}
+ if((dx||dy)&&cam.z>mapZoom()){tracking=false;oldCamera=null;aim(cam.x+cam.w/2+dx*dt*850/cam.z,cam.y+cam.h/2+dy*dt*850/cam.z)}
  if(tracking&&my().length){
  const p=my()[0],f=1-Math.exp(-dt*9);
  const x=cam.x+cam.w/2,y=cam.y+cam.h/2;aim(x+(p.x-x)*f,y+(p.y-y)*f)

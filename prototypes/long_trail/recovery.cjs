@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 
-async function run(browser) {
+async function run(browser, retreat=false) {
   const p=await browser.newPage({offline:true,viewport:{width:1440,height:900}});
   const errors=[];
   p.on('pageerror',e=>errors.push(e.stack));
@@ -50,7 +50,13 @@ async function run(browser) {
   assert.deepEqual(await p.evaluate(()=>[selection,groups[4],my().length]),[662,662,5]);
   await click(nest,'right');
   assert.deepEqual(await p.evaluate(()=>orders.at(-1)),[511,662,6,nest.x,nest.y,-1]);
-  await key('Space'); await step(1); await shot('attack');
+  await key('Space'); await step(1); await shot(retreat?'retreat-attack':'attack');
+
+  if (retreat) {
+    await saveParty(p,key,click);
+    assert.deepEqual(errors,[]);
+    return;
+  }
 
   // Worker slot numbers can be recycled. Check the live selection and stored
   // group on every tick, including the gap between the first and final deaths.
@@ -111,7 +117,64 @@ async function run(browser) {
   assert.deepEqual(errors,[]);
   assert.match(alert,/lost/i,'No visible loss alert when the last worker fell');
 }
+async function saveParty(p,key,click) {
+  // Branch on a visible party warning, before any order changes the state.
+  const cue=await p.evaluate(()=>{
+    while(s.tick<1900 && !s.end && !/In contact/i.test($('actionText').textContent)){
+      const tick=s.tick;
+      stepFrame();
+      if(s.tick!==tick+1)throw Error('Clock stopped at '+tick);
+    }
+    return [s.tick,selection,s.lost,$('actionText').textContent];
+  });
+  assert.match(cue[3],/In contact/i);
+  assert.deepEqual(cue.slice(0,3),[603,662,0]);
+  await key('r');
+  assert.deepEqual(await p.evaluate(()=>orders.at(-1)),[cue[0],662,7,455,1200,-1]);
+  const report=await p.evaluate(()=>{
+    const returned=[],healed=[],wounded=new Set();
+    while(s.tick<3000&&!s.end) {
+      const t=s.tick;
+      stepFrame();
+      if(s.tick!==t+1||selection!==662||groups[4]!==662)throw Error('Party lost or stalled at '+t);
+      for(const a of my()){
+        if(a.job===0&&!returned.some(([id])=>id===a.id))returned.push([a.id,s.tick,a.hp]);
+        if(a.hp<100)wounded.add(a.id);
+        if(a.hp===100&&wounded.delete(a.id))healed.push([a.id,s.tick]);
+      }
+      if(my().every(a=>a.job===0&&a.hp===100))break;
+    }
+    return {tick:s.tick,returned,healed,lost:s.lost,ready:my().every(a=>a.job===0&&a.hp===100)};
+  });
+  console.log('Retreat and healing:',report);
+  // Four returned by 683. Crowding delayed the fifth until 2570.
+  // Require all five to recover without pinning that delay.
+  assert(report.ready);
+  assert.equal(report.returned.length,5);
+  assert(report.returned.filter(([,t])=>t<=700).length>=4);
+  assert(report.healed.some(([id,t])=>id===1&&t<=720));
+  const food=await p.evaluate(()=>s.food.filter(a=>a?.stock>0).sort((a,b)=>D(a,s.nests[0])-D(b,s.nests[0]))[0]);
+  await click(food,'right');
+  assert.deepEqual(await p.evaluate(()=>orders.at(-1).slice(0,3)),[report.tick,662,2]);
+  const delivery=await p.evaluate(()=>{
+    const pickups={};
+    while(s.tick<4200&&!s.end) {
+      const tick=s.tick,crew=my(),total=s.delivered;
+      stepFrame();
+      if(s.tick!==tick+1||selection!==662||groups[4]!==662)throw Error('Party lost or stalled at '+tick);
+      for(const a of my()) {
+        if(a.load)pickups[a.id]??=s.tick;
+        const prev=crew.find(b=>b.id===a.id);
+        if(prev.load&&!a.load&&D(a,s.nests[0])<82&&s.delivered>=total+prev.load) {
+          return {tick:s.tick,id:a.id,pickups,load:prev.load,total:s.delivered,lost:s.lost};
+        }
+      }
+    }
+  });
+  console.log('Retreat and first party delivery:',cue,report.tick,delivery);
+  assert(delivery?.load>0);
+}
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
-  try {await run(browser)} finally {await browser.close()}
+  try {await run(browser);await run(browser,true)} finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
