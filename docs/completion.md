@@ -31,10 +31,15 @@ The December 13 Three Shelters session ended at 1:02. Movement felt poor, the co
 
 **Independent review.** Both the [staffing review](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7688146319) and [founding review](https://github.com/samcorcos/lawn-of-the-ants/issues/104#issuecomment-7688146974) returned **REVISE** on the earlier proposal. Test the cost of a rush and separate the founding strategies before integration. The latest desktop build is a local experiment with fictional teams. It has no independent approval or human result.
 
-**Latest local implementation.** [Rules 8 and 9](research/first-encounter.md#rim-race-rules-8-and-9) connect leading a scout to staffing the nursery, planning the next food source and defending two nests. A scout can follow a carrier. Workers left behind during a split continue gathering. The third local hatch unlocks continued production in the full yard. Both original entrances remain at risk.
+**Earlier local implementation.** [Rules 8 and 9](research/first-encounter.md#rim-race-rules-8-and-9) connect leading a scout to staffing the nursery, planning the next food source and defending two nests. A scout can follow a carrier. Workers left behind during a split continue gathering. The third local hatch unlocks continued production in the full yard. Both original entrances remain at risk.
 
 **Validation and limits.** Under rules 8 a direct push from the strong colony won. Red can now defend a food source after sighting the forward nest. In one repeated position a direct assault stalled and defending the supply route first won. Changing the wait by ten seconds also changed the result. The [independent verdict on rules 8](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7689118842) was **REVISE**. The local response has no independent sign-off. No campaign check advances.
 
+**December 14 desktop playtest build.** The isolated yard now starts with workers gathering clover and tending brood. A player can follow a specific gatherer, divert it and return it to its route. On the last clover run, the scout can leave two workers at Home for faster growth or take them to contest the next discovery. After the first chamber opens, choose between another worker for 3 food and saving 18 for a daughter queen at 12 living ants.
+
+**Observed in scripted play.** In yard 2026, take two escorts, then queue the plum behind the fly at tick 867. From the same chamber at tick 3000, choosing the queen left 12 ants and 9 food at 2:10. Continuing worker production left 14 ants, a paid brood and no stored food. This is one route in a local build. The change still needs independent review and human play.
+
+- [ ] Can a player tell who is working while they scout, rescue a hurt escort and explain what they gave up to start a second nest? Keep graphics and performance work behind these decisions.
 - [ ] Observe an uncoached player choosing whether to follow a carrier and whether to risk a queued food trail. Identify an early decision changed by the faster delivery.
 - [ ] Compare a depleted and a strong colony after founding. Can the player explain a recovery or recognize when to delay an attack?
 - [ ] Compare mandatory excavation against an opening without it. Find a readable reason to interrupt a working trail before loss of the guard matters.
