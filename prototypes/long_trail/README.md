@@ -7,6 +7,7 @@ A desktop skirmish in one backyard. Control a scout while workers haul food. Sen
 Open the built HTML in desktop Chrome. Click clover and steer away with WASD. Steering leaves a selected worker party under your mouse control. With the scout selected, clicking food sends up to three idle workers and leaves rallied followers with you. Scout toward the planter for richer food. A new worker normally costs three food and takes 8.5 seconds to emerge. Below five ants, a nest can raise emergency workers even when empty. The cap is 28 ants. The scout returns after a defeat.
 
 - Click or drag to select. Shift adds to the selection. Right-click to move and guard or to attack a rival. Shift with a ground order moves past enemies. Left-click a food patch to forage, including during a fight.
+- Hover over a destination to see the initial paths of selected workers before right-clicking. If the party would split at the pot, send it to one rim first. Pause or open the map to preview a solo scout route.
 - E calls nearby workers. Q releases followers to forage. R sends the selection home to heal. F follows the selection.
 - 1 selects the scout, 2 idle workers and 3 all workers. Ctrl + 4–9 assigns a group. Press its number to recall it. An empty group stays empty when new ants hatch. After a loss, press H to look home and select reinforcements. Press 1 or steer with WASD to take the scout again.
 - M toggles the map, T jumps to the latest visible contact or its last sighting and H looks home. Use the wheel to zoom and arrows or middle drag to pan.
@@ -25,6 +26,7 @@ python3 build.py
 node match.cjs
 # Optional with Playwright and Chromium available
 node test.cjs
+node preview.cjs
 node pot.cjs
 node recovery.cjs
 ```

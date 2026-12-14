@@ -247,9 +247,19 @@ impl Game {
         }
         self.seen_red = visible;
     }
-    fn issue(&mut self, mask: u32, job: i32, x: f32, y: f32, p: i32) {
+    // Project the order once per selected friendly slot. Keep the formation
+    // rank in simulation order, including when a fallen slot is reused.
+    fn assignments(
+        &self,
+        mask: u32,
+        job: i32,
+        x: f32,
+        y: f32,
+        p: i32,
+    ) -> [Option<(i32, Point, i32)>; 28] {
+        let mut out = [None; 28];
         if self.end != 0 {
-            return;
+            return out;
         }
         if job == 2
             && !self
@@ -257,7 +267,7 @@ impl Game {
                 .get(p as usize)
                 .is_some_and(|f| f.last[0] >= 0 && f.memory[0] > 0)
         {
-            return;
+            return out;
         }
         let mut center = (x.clamp(20., 3580.), y.clamp(20., 2380.));
         for r in &self.rocks {
@@ -271,7 +281,7 @@ impl Game {
             .filter(|a| a.side == 0 && mask & (1 << a.id) != 0)
             .count();
         let mut rank = 0;
-        for a in &mut self.ants {
+        for a in &self.ants {
             if a.side != 0 || mask & (1 << a.id) == 0 {
                 continue;
             }
@@ -282,13 +292,22 @@ impl Game {
             };
             rank += 1;
             let place = nav::destination(place, &self.rocks);
-            match job {
-                0 => a.order(0, a.pos(), -1),
-                1 | 5 | 6 => a.order(job, place, -1),
-                2 => a.order(2, self.food[p as usize].pos, p),
-                4 if a.id != 0 => a.order(4, center, -1),
-                7 => a.order(7, self.homes[0], -1),
-                _ => {}
+            out[a.id] = match job {
+                0 => Some((0, a.pos(), -1)),
+                1 | 5 | 6 => Some((job, place, -1)),
+                2 => Some((2, self.food[p as usize].pos, p)),
+                4 if a.id != 0 => Some((4, center, -1)),
+                7 => Some((7, self.homes[0], -1)),
+                _ => None,
+            };
+        }
+        out
+    }
+    fn issue(&mut self, mask: u32, job: i32, x: f32, y: f32, p: i32) {
+        let orders = self.assignments(mask, job, x, y, p);
+        for a in self.ants.iter_mut().filter(|a| a.side == 0) {
+            if let Some((job, goal, patch)) = orders[a.id] {
+                a.order(job, goal, patch);
             }
         }
     }
@@ -550,18 +569,46 @@ impl Game {
     }
 }
 impl Game {
+    fn write_path(text: &mut String, from: Point, to: Point, rocks: &[Rock]) {
+        text.push('[');
+        for (i, (u, v)) in nav::preview(from, to, rocks).into_iter().enumerate() {
+            if i > 0 {
+                text.push(',');
+            }
+            write!(text, "[{u:.1},{v:.1}]").unwrap();
+        }
+        text.push(']');
+    }
     fn route(&mut self, id: usize, x: f32, y: f32) -> *const u8 {
         self.text.clear();
-        self.text.push('[');
         if let Some(a) = self.ants.iter().find(|a| a.side == 0 && a.id == id) {
-            for (i, (u, v)) in nav::preview(a.pos(), (x, y), &self.rocks)
-                .iter()
-                .enumerate()
-            {
-                if i > 0 {
+            Self::write_path(&mut self.text, a.pos(), (x, y), &self.rocks);
+        } else {
+            self.text.push_str("[]");
+        }
+        self.text.as_ptr()
+    }
+    fn plan(&mut self, mask: u32, job: i32, x: f32, y: f32, patch: i32) -> *const u8 {
+        self.text.clear();
+        self.text.push('[');
+        if matches!(job, 1 | 2 | 5 | 6 | 7) && x.is_finite() && y.is_finite() {
+            let orders = self.assignments(mask, job, x, y, patch);
+            for a in self.ants.iter().filter(|a| a.side == 0) {
+                let Some((job, goal, patch)) = orders[a.id] else {
+                    continue;
+                };
+                // Run the carrier's usual return-home override on a stack copy.
+                let mut ghost = a.clone();
+                ghost.order(job, goal, patch);
+                // The committed preview receives the one-decimal view() coordinates.
+                let tenth = |v: f32| ((f64::from(v) * 10.).round_ties_even() / 10.) as f32;
+                let to = (tenth(ghost.goal.0), tenth(ghost.goal.1));
+                if self.text.len() > 1 {
                     self.text.push(',');
                 }
-                write!(self.text, "[{u:.1},{v:.1}]").unwrap();
+                write!(self.text, r#"{{"id":{},"path":"#, a.id).unwrap();
+                Self::write_path(&mut self.text, a.pos(), to, &self.rocks);
+                self.text.push('}');
             }
         }
         self.text.push(']');
@@ -662,6 +709,10 @@ pub extern "C" fn step() {
     GAME.with_borrow_mut(|g| g.step());
 }
 #[unsafe(no_mangle)]
+pub extern "C" fn plan(mask: u32, job: i32, x: f32, y: f32, patch: i32) -> *const u8 {
+    GAME.with_borrow_mut(|g| g.plan(mask, job, x, y, patch))
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn preview(id: usize, x: f32, y: f32) -> *const u8 {
     GAME.with_borrow_mut(|g| g.route(id, x, y))
 }
@@ -734,6 +785,65 @@ mod gameplay {
         assert!(g.text.contains(r#""fallen":4,"#));
         g.step();
         assert_eq!(g.fallen, 0);
+    }
+
+    #[test]
+    fn preview_matches_issued_orders_without_advancing_or_reassigning() {
+        let mut g = Game::new(2026, 1);
+        g.ants[2].load = 1;
+        g.ants.swap(1, 4); // Formation order need not be ID order.
+        for (job, x, y, patch) in [
+            (1, 2256., 1200., -1),
+            (5, 1800., 1200., -1), // Inside the planter.
+            (6, 3145., 1200., -1),
+            (7, 0., 0., -1),
+            (2, 710., 1097., 0),
+        ] {
+            g.view();
+            let before = g.text.clone();
+            g.plan(510, job, x, y, patch);
+            let predicted = g.text.clone();
+            g.view();
+            assert_eq!(g.text, before);
+            g.issue(510, job, x, y, patch);
+            let mut expected = Vec::new();
+            for i in 1..9 {
+                let a = &g.ants[i];
+                let id = a.id;
+                let (tx, ty) = a.goal;
+                if job == 2 && id == 2 {
+                    assert_eq!((a.job, a.goal, a.patch), (3, BLACK, 0));
+                }
+                let viewed = |v: f32| format!("{v:.1}").parse::<f32>().unwrap();
+                g.route(id, viewed(tx), viewed(ty));
+                expected.push(format!(r#"{{"id":{id},"path":{}}}"#, g.text));
+            }
+            assert_eq!(predicted, format!("[{}]", expected.join(",")));
+        }
+    }
+    #[test]
+    fn plans_respect_food_memory_and_ignore_hidden_rivals() {
+        let mut g = Game::new(2026, 1);
+        for p in [-1, 1, 12] {
+            g.plan(2, 2, 0., 0., p);
+            assert_eq!(g.text, "[]");
+        }
+        g.food[0].memory[0] = 0;
+        g.plan(2, 2, 0., 0., 0);
+        assert_eq!(g.text, "[]");
+        g.food[0].memory[0] = 1;
+        g.plan(2, 2, 0., 0., 0);
+        let remembered = g.text.clone();
+        assert_ne!(remembered, "[]");
+        g.food[0].stock = 0;
+        g.ants.retain(|a| a.side == 0);
+        g.plan(2, 2, 0., 0., 0);
+        assert_eq!(g.text, remembered);
+        g.plan(1 << 27, 1, 300., 400., -1);
+        assert_eq!(g.text, "[]");
+        g.end = 1;
+        g.plan(2, 6, 3145., 1200., -1);
+        assert_eq!(g.text, "[]");
     }
 
     #[test]

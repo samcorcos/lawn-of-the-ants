@@ -38,7 +38,7 @@ function resize(){
 }
 function init(v=2026,d=1){
  $('resumeOld')?.remove();core.init(v,d);seed=v;level=d;prev=s=read();tracking=false;selection=1;started=frozen=false;keys={};groups={};orders=[];last=acc=0;steering='';
- oldCamera=notice=drag=hover=ping=null;memory.clearRect(0,0,720,480);
+ oldCamera=notice=drag=hover=hoverPlan=ping=null;memory.clearRect(0,0,720,480);
  resize();aim(570,1230,Math.min(innerWidth/1020,innerHeight/735));observe(s);drawAnts.reset();
  $('pause').close();$('difficulty').value=String(level);$('guide').hidden=true;$('saveNote').textContent='';$('alert').hidden=true;
  rate=1;$('rate').textContent='1×';render(1);hud();
@@ -83,30 +83,45 @@ function point(x,y){return {x:cam.x+x/cam.z,y:cam.y+y/cam.z}}
 function closest(arr,p,rad){
  let hit=null;for(const a of arr)if(a&&D(a,p)<rad){hit=a;rad=D(a,p)}return hit
 }
-function pathClick(p,right,shift){
+function intent(p,right,shift){
  const ally=closest(s.ants.filter(a=>!a.side),p,Math.max(21,11/cam.z));
  const firstTag=!s.delivered&&s.food[0]?.stock&&Math.abs((p.x-s.food[0].x)*cam.z)<92&&Math.abs((p.y-s.food[0].y+57)*cam.z+16)<16;
  const food=firstTag?s.food[0]:closest(s.food.filter(f=>f?.stock>0),p,Math.max(59,16/cam.z));
  const foe=closest(s.ants.filter(a=>a.side),p,Math.max(29,14/cam.z));
  const nest=s.nests[1]&&D(p,s.nests[1])<102?s.nests[1]:null;
- if(ally&&!right&&(!food||D(ally,p)<16)){select(shift?selection^(1<<ally.id):1<<ally.id);return}
- if(!my().length){
- tell(scout()?'Select workers or press 1 for the scout.':'Drag around workers to select a group.');
- return;
- }
+ if(ally&&!right&&(!food||D(ally,p)<16))return {select:shift?selection^(1<<ally.id):1<<ally.id};
+ if(!my().length)return {message:scout()?'Select workers or press 1 for the scout.':'Drag around workers to select a group.'};
  // Click through a contested patch to gather. Right-click a visible rival to attack.
  if(food&&(!foe||!right)&&!nest){
- let mask=selection;
+ let mask=selection,message;
  if(mask===1){
  const crew=workers().filter(a=>a.job===0).sort((a,b)=>D(a,food)-D(b,food)).slice(0,3);
- if(!crew.length)return tell('No idle workers. Select workers to reassign them.');
- mask=bits(crew);tell(crew.length+(crew.length===1?' worker':' workers')+' on '+kinds[food.kind].toLowerCase()+' • Your scout is free to explore.');
+ if(!crew.length)return {message:'No idle workers. Select workers to reassign them.'};
+ mask=bits(crew);message=crew.length+(crew.length===1?' worker':' workers')+' on '+kinds[food.kind].toLowerCase()+' • Your scout is free to explore.';
  }
- give(mask,2,food.x,food.y,s.food.indexOf(food));return;
+ return {order:[mask,2,Math.round(food.x),Math.round(food.y),s.food.indexOf(food)],message};
  }
- if(D(p,s.nests[0])<75&&!foe){give(selection,7,455,1200);return}
- let q=nest||foe||p;
- give(selection,foe||nest?6:selection===1||shift?1:5,q.x,q.y)
+ if(D(p,s.nests[0])<75&&!foe)return {order:[selection,7,455,1200,-1]};
+ const q=nest||foe||p;
+ return {order:[selection,foe||nest?6:selection===1||shift?1:5,Math.round(q.x),Math.round(q.y),-1]};
+}
+function pathClick(p,right,shift){
+ const action=intent(p,right,shift);
+ if(action.select!==undefined)select(action.select);
+ if(action.message)tell(action.message);
+ if(action.order)give(...action.order);
+}
+let hoverPlan=null;
+function plannedRoutes(){
+ if(!hover||drag||s.end||$('pause').open)return null;
+ const {order}=intent(point(hover.x,hover.y),true,keys.shift);
+ if(!order)return null;
+ // Leave free steering unobstructed. Map and pause always allow route planning.
+ if(order[0]===1&&!frozen&&!oldCamera)return null;
+ if(hoverPlan?.view===s&&order.every((x,i)=>x===hoverPlan.order[i]))return hoverPlan;
+ const ptr=core.plan(...order);
+ const routes=JSON.parse(new TextDecoder().decode(new Uint8Array(core.memory.buffer,ptr,core.len())));
+ return {view:s,order,routes,job:order[1]};
 }
 function rally(){
  const lead=scout();if(!lead)return tell('A new scout is emerging at home.');
@@ -211,6 +226,18 @@ function render(alpha){
  g.fillStyle="#12201a";g.fillRect(cam.x-1,cam.y-1,cam.w+2,cam.h+2);
  drawLand(g,s,cam,t);drawResources(g,s,cam,t);
  g.save();g.globalAlpha=.91;g.drawImage(shadow,0,0,3600,2400);g.restore();
+ function drawRoutes(plan,opacity){
+ g.save();g.beginPath();
+ for(const {path} of plan.routes){
+ if(path.length<2)continue;
+ g.moveTo(...path[0]);
+ for(let i=1;i<path.length;i++)g.lineTo(...path[i]);
+ }
+ g.globalAlpha=opacity;g.lineCap='round';g.strokeStyle='#252820';g.lineWidth=3/z;g.setLineDash([4/z,8/z]);g.stroke();
+ g.lineWidth=1.5/z;g.strokeStyle=plan.job===6?scarlet:plan.job===2?amber:mint;g.stroke();g.restore();
+ }
+ hoverPlan=plannedRoutes();
+ if(hoverPlan)drawRoutes(hoverPlan,.58);
  const onScreen=p=>p.x>cam.x-90&&p.x<cam.x+cam.w+90&&p.y>cam.y-90&&p.y<cam.y+cam.h+90;
  for(const a of pic.ants){
  if(!onScreen(a))continue;
@@ -232,14 +259,7 @@ function render(alpha){
  }
  }
  if(ping){const age=(performance.now()-ping.at)/1750;
- if(age<1&&ping.path.length>1){
- g.save();g.beginPath();
- for(const {path} of ping.routes){
- g.moveTo(...path[0]);
- for(let i=1;i<path.length;i++)g.lineTo(...path[i]);
- }
- g.globalAlpha=.85*(1-age);g.lineCap='round';g.strokeStyle='#252820';g.lineWidth=3/z;g.setLineDash([4/z,8/z]);g.stroke();g.lineWidth=1.5/z;g.strokeStyle=ping.job===6?scarlet:mint;g.stroke();g.restore();
- }
+ if(age<1&&ping.path.length>1)drawRoutes(ping,.85*(1-age));
  if(age>=1)ping=null;else{g.globalAlpha=1-age;ring(ping,(8+age*25)/z,ping.job===6?scarlet:mint,2.6);g.globalAlpha=1;}}
  g.setTransform(k,0,0,k,0,0);
  function tag(p,r,txt,col){
@@ -303,7 +323,7 @@ function restore(data){
 function restoreMeta(data){seed=data.seed;level=data.level;$('difficulty').value=String(level)}
 function menu(){
  if($('pause').open)return;
- finishSteering();keys={};drag=null;pausedFromMenu=frozen;frozen=true;autosave();
+ finishSteering();keys={};drag=hover=hoverPlan=null;pausedFromMenu=frozen;frozen=true;autosave();
  $('pauseTitle').textContent=['Your nest fell','Colony paused','The yard is yours','Both colonies fell'][s.end+1];
  $('summary').textContent=(s.end?'':'Find the rival nest and overwhelm its guards. ')+clock(s.tick)+'   ·   '+s.delivered+' food delivered   ·   '+s.lost+' lost';
  $('resume').hidden=$('save').hidden=!!s.end;$('saveNote').textContent='';$('pause').showModal();
@@ -329,7 +349,7 @@ $('focus').onclick=track;
 board.oncontextmenu=e=>e.preventDefault();
 board.onpointerdown=e=>{
  if(drag||s.end)return;
- hover=null;board.setPointerCapture(e.pointerId);
+ hover=hoverPlan=null;board.setPointerCapture(e.pointerId);
  drag={x:e.clientX,y:e.clientY,u:e.clientX,v:e.clientY,origin:point(e.clientX,e.clientY),button:e.button,cx:cam.x+cam.w/2,cy:cam.y+cam.h/2};
 };
 board.onpointermove=e=>{
@@ -342,7 +362,7 @@ board.onpointermove=e=>{
  if(drag.button===1){tracking=false;oldCamera=null;aim(drag.cx-dx/cam.z,drag.cy-dy/cam.z)}
  }
 };
-board.onpointerleave=()=>hover=null;
+board.onpointerleave=()=>hover=hoverPlan=null;
 board.onpointercancel=board.onlostpointercapture=()=>drag=null;
 board.onpointerup=e=>{
  if(!drag)return;const d=drag;drag=null;
@@ -390,7 +410,7 @@ window.onkeydown=e=>{
  if(/^[4-9]$/.test(k)){if(e.ctrlKey){groups[k]=selection;tell('Group '+k+' saved')}else if(groups[k])select(groups[k]&bits(workers().concat(scout()||[])));else if(groups[k]===0)tell('Group '+k+' is empty. Select a new group first.')}
 };
 window.onkeyup=e=>{delete keys[e.key.toLowerCase()]};
-window.onblur=()=>{finishSteering();keys={};drag=null;if(started&&!s.end&&!frozen){frozen=true;autosave();hud()}};
+window.onblur=()=>{finishSteering();keys={};drag=hover=hoverPlan=null;if(started&&!s.end&&!frozen){frozen=true;autosave();hud()}};
 window.onresize=resize;
 function frame(now){
  const dt=Math.min(.16,Math.max(0,(now-last)/1000));last=now;
