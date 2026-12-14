@@ -2,7 +2,13 @@
 
 Borrow the separation of responsibilities from [Legatum](https://github.com/samcorcos/legatum/blob/master/ARCHITECTURE.md). This is a real-time simulation. Inputs commit at ticks. Rendering, inference latency, worker count and camera position must never determine outcomes.
 
-## Implemented
+## First playable test
+
+Test steering, worker orders, terrain and rival sightings in [one desktop match](docs/research/first-encounter.md). Competition belongs on the first trail, before the 3D scale demonstration. The [Long Trail draft](https://github.com/samcorcos/lawn-of-the-ants/pull/98) has its own 30 Hz Rust world and replay format. Keep its saves separate from the campaign while [#96](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7683536341) is under revision.
+
+## Earlier experiments
+
+These limits describe the individual experiments below.
 
 - `lawn-core` owns the deterministic two-route experiment. One call advances one second of experimental time. Integer scent, a ring of scheduled returns and a closed interval of unavailability with an exclusive end. No clock, rendering, dependencies, I/O or thread creation.
 - `lawn-ai` receives only the last observable returns and cumulative totals. It picks the same orders a player could issue. No world access.

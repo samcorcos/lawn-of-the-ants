@@ -1,14 +1,23 @@
-# From one trip to an empire
+# Development roadmap · from one trip to an empire
 
-The player who found the popsicle should still recognize that first route hours later. The colony can grow beyond direct control while the player retains the ability to step into a procession and change its course. The [completion checklist](completion.md) separates playable drafts from validated outcomes. First make controlling a worker and reading a living rival fun. Next prove colony automation and the 4X campaign. The following milestones are proposals.
+**First prove the desktop RTS.** Give the player a rival from the first trip. Let them turn a group around a real obstacle, follow a sighting and recover from a wrong call in the same yard. Test this before the 3D scale demonstration, colony automation and the wider 4X campaign. Use mouse and keyboard. Defer mobile work.
 
-**Desktop only for now.** Test the RTS with mouse and keyboard on desktop displays. Defer mobile design, controls and optimization until the platform decision changes.
+[The Long Trail](https://github.com/samcorcos/lawn-of-the-ants/pull/98) is the isolated desktop playtest. [Review #96](https://github.com/samcorcos/lawn-of-the-ants/issues/96#issuecomment-7683536341) returned **REVISE** at `1c98092`. Test whether safe food rewards waiting for one mass raid and whether small raids stall. The [first encounter assessment](research/first-encounter.md) explains why Three Shelters failed and what to observe next. The [completion checklist](completion.md) tracks the evidence. The first milestone remains open.
 
-**Current status · first trail unproven.** The [desktop playtest](research/first-encounter.md) rejected Three Shelters as the campaign opening. First make it satisfying to lead one ant, redirect a group around a real obstacle and respond to an unknown rival. Give the player room to make a mistake and recover on the same trail. Prove that in one yard before resuming broader development.
+<details>
+<summary>Earlier prototype brief for comparison only</summary>
+
+The player who found the popsicle should still recognize that first route hours later. The colony can grow beyond direct control while the player retains the ability to step into a procession and change its course. The current build is a headless two-route simulation. The following milestones are proposals, not shipping features.
+
+</details>
+
+## Milestones
+
+The first trail includes a rival. The later rivalry milestone asks whether both seats have credible counters. The player should still recognize the original route hours later.
 
 | Milestone | Playable decision | What earns the next milestone |
 | --- | --- | --- |
-| The first trail | Lead a worker to food or redirect traffic after an empty return | A new player can explain recruitment and a delay, replay the same event and intentionally reverse a choice |
+| The first trail | Keep hauling or redirect a group after spotting red | A new player can find food, read the danger, reverse an order and recover in the same yard |
 | The flowerpot | Follow one worker, coordinate a crowd and survey the lawn | Real-time captures preserve the worker and landmark through macro 3D, tactical 3D and the 2D atlas. Test the [rendering targets](rendering.md) before scaling art production |
 | The rival | Concentrate, disperse or intercept | Two seats obey the same visibility rules. A giant rush can win, but leaves an opportunity an informed opponent can exploit |
 | The backyard | Choose between protecting home and provisioning a daughter | The planter advances the campaign. A player can find the original nest, read the rival's next objective and explain what they risk losing |
