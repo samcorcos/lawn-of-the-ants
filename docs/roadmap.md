@@ -4,6 +4,8 @@ The player who found the popsicle should still recognize that first route hours 
 
 **Desktop only for now.** Test the RTS with mouse and keyboard on desktop displays. Defer mobile design, controls and optimization until the platform decision changes.
 
+**Current status · first trail unproven.** The [desktop playtest](research/first-encounter.md) rejected Three Shelters as the campaign opening. First make it satisfying to lead one ant, redirect a group around a real obstacle and respond to an unknown rival. Give the player room to make a mistake and recover on the same trail. Prove that in one yard before resuming broader development.
+
 | Milestone | Playable decision | What earns the next milestone |
 | --- | --- | --- |
 | The first trail | Lead a worker to food or redirect traffic after an empty return | A new player can explain recruitment and a delay, replay the same event and intentionally reverse a choice |
