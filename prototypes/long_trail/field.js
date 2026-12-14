@@ -5,7 +5,7 @@ const read=(w=core)=>{const ptr=w.view();return JSON.parse(new TextDecoder().dec
 const sounds=createSoundscape(), drawAnts=makeColonyRenderer(board), tau=Math.PI*2, mint='#9dffcf', amber='#ffda7a', scarlet='#ff8255';
 const D=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y),clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const kinds=['Clover','Plum','Fly','Caterpillar'];
-let s,prev,seed,level,cam,drag,keys={},groups={},selection=1,tracking=false,started=false,frozen=false,rate=1,oldCamera,orders=[],ping,notice,last=0,acc=0,steering='',stamp=0,mute=false,hover=null,threat=null,pausedFromMenu=false;
+let s,prev,seed,level,cam,drag,keys={},groups={},selection=1,tracking=false,started=false,frozen=false,rate=1,oldCamera,orders=[],ping,notice,last=0,acc=0,steering='',stamp=0,mute=false,hover=null,pausedFromMenu=false;
 let workers=()=>s.ants.filter(a=>!a.side&&a.id), scout=()=>s.ants.find(a=>!a.side&&!a.id);
 const bits=arr=>arr.reduce((v,a)=>v|(1<<a.id),0),has=a=>!a.side&&!!(selection&(1<<a.id));
 const my=()=>s.ants.filter(has);
@@ -38,7 +38,7 @@ function resize(){
 }
 function init(v=2026,d=1){
  $('resumeOld')?.remove();core.init(v,d);seed=v;level=d;prev=s=read();tracking=false;selection=1;started=frozen=false;keys={};groups={};orders=[];last=acc=0;steering='';
- oldCamera=notice=drag=hover=ping=threat=null;memory.clearRect(0,0,720,480);
+ oldCamera=notice=drag=hover=ping=null;memory.clearRect(0,0,720,480);
  resize();aim(570,1230,Math.min(innerWidth/1020,innerHeight/735));observe(s);drawAnts.reset();
  $('pause').close();$('difficulty').value=String(level);$('guide').hidden=true;$('saveNote').textContent='';$('alert').hidden=true;
  rate=1;$('rate').textContent='1×';render(1);hud();
@@ -60,16 +60,23 @@ function give(mask,job,x=0,y=0,p=-1,quiet=false){
  if(!quiet&&(mask&1))steering='';
  begin();
  x=Math.round(x);y=Math.round(y);orders.push([s.tick,mask,job,x,y,p]);core.order(mask,job,x,y,p);
+ s=read();
  if(!quiet){
- const leader=s.ants.find(a=>!a.side&&(mask&(1<<a.id)));
- let path=[];
- if(leader&&[1,2,5,6,7].includes(job)){
- const ptr=core.preview(leader.id,x,y);
- path=JSON.parse(new TextDecoder().decode(new Uint8Array(core.memory.buffer,ptr,core.len())));
- if(path.length)[x,y]=path.at(-1);
+ // Formation offsets can send different workers around opposite sides of the pot.
+ // Ask the navigation graph about each accepted endpoint, including loaded returns.
+ const routes=[];
+ if([1,2,5,6,7].includes(job)){
+ for(const ant of s.ants){
+ if(ant.side||!(mask&(1<<ant.id)))continue;
+ const ptr=core.preview(ant.id,ant.tx,ant.ty);
+ const path=JSON.parse(new TextDecoder().decode(new Uint8Array(core.memory.buffer,ptr,core.len())));
+ if(path.length)routes.push({id:ant.id,path});
  }
- ping={x,y,job,path,at:performance.now()};tone(job===2?'food':job===7?'retreat':'move',{x,y})}
- s=read();hud();
+ }
+ const path=routes[0]?.path||[];
+ if(path.length)[x,y]=path.at(-1);
+ ping={x,y,job,path,routes,at:performance.now()};tone(job===2?'food':job===7?'retreat':'move',{x,y})}
+ hud();
 }
 function screen(x,y){return {x:(x-cam.x)*cam.z,y:(y-cam.y)*cam.z}}
 function point(x,y){return {x:cam.x+x/cam.z,y:cam.y+y/cam.z}}
@@ -89,8 +96,9 @@ function pathClick(p,right,shift){
  if(food&&(!foe||!right)&&!nest){
  let mask=selection;
  if(mask===1){
- const crew=workers().filter(a=>a.job===0||a.job===4).sort((a,b)=>D(a,food)-D(b,food)).slice(0,3);
- if(crew.length){mask=bits(crew);tell(crew.length+' workers on '+kinds[food.kind].toLowerCase()+' • Your scout is free to explore.')}
+ const crew=workers().filter(a=>a.job===0).sort((a,b)=>D(a,food)-D(b,food)).slice(0,3);
+ if(!crew.length)return tell('No idle workers. Select workers to reassign them.');
+ mask=bits(crew);tell(crew.length+(crew.length===1?' worker':' workers')+' on '+kinds[food.kind].toLowerCase()+' • Your scout is free to explore.');
  }
  give(mask,2,food.x,food.y,s.food.indexOf(food));return;
  }
@@ -117,10 +125,15 @@ function overview(){
  if(oldCamera){cam=oldCamera;oldCamera=null}
  else{oldCamera=cam;aim(1800,1200,0)}
 }
+// Use only visible ants. Once contact breaks, keep a point, never a live target.
+function contactName(a){
+ return a.id===0?'Red scout':a.load?'Red carrier':'Red worker';
+}
 function advance(){
  const dx=Number(!!keys.d)-Number(!!keys.a),dy=Number(!!keys.s)-Number(!!keys.w),lead=scout();
  if((dx||dy)&&lead){
- if(!steering){tracking=true;selection=1;oldCamera=null;}
+ // Steering never takes the next order away from a selected crew.
+ if(!steering&&selection===1){tracking=true;oldCamera=null;}
  const k=dx+','+dy;
  if(steering!==k||s.tick%5===0)give(1,1,lead.x+dx*76,lead.y+dy*76,-1,true);
  steering=k;
@@ -128,11 +141,11 @@ function advance(){
  prev=s;core.step();s=read();observe(s);selection&=bits(s.ants.filter(a=>!a.side));
  const home=s.nests[0],before=prev.nests[0];
  const red=s.ants.filter(a=>a.side),near=closest(red,home,510);
- if(!prev.met&&s.met){stamp=s.tick;
- threat=s.first.length?{x:s.first[0],y:s.first[1]}:red[0];tone('contact',threat);tell('Red ant sighted   ·   T to look',true,6)
+ if(!prev.met&&s.met&&red.length){stamp=s.tick;
+ tone('contact',s.contact);tell(contactName(red[0])+' sighted   ·   T to look',true,6)
  }else if(!prev.nests[1]&&s.nests[1]){tone('contact',s.nests[1]);tell('Red nest found   ·   Bring a group to its entrance',true,6)}
- if(near&&(!threat||s.tick-stamp>450)){
- threat={x:near.x,y:near.y};stamp=s.tick;tone('threat',near);tell('Red near home   ·   H to defend',true,5)
+ if(near&&s.tick-stamp>450){
+ stamp=s.tick;tone('threat',near);tell('Red near home   ·   H to defend',true,5)
  }
  if(home.hp<before.hp&&(home.hp===99||home.hp%20===0)){tone('threat',home);tell('Your nest is under attack   ·   H to return',true,5)}
  if(s.delivered>prev.delivered){tone('deliver',home);if(!prev.delivered)tell('First delivery   ·   Every 3 food raises another worker.')}
@@ -205,7 +218,11 @@ function render(alpha){
  }
  if(ping){const age=(performance.now()-ping.at)/1750;
  if(age<1&&ping.path.length>1){
- g.save();g.beginPath();for(const [x,y] of ping.path)g.lineTo(x,y);
+ g.save();g.beginPath();
+ for(const {path} of ping.routes){
+ g.moveTo(...path[0]);
+ for(let i=1;i<path.length;i++)g.lineTo(...path[i]);
+ }
  g.globalAlpha=.85*(1-age);g.lineCap='round';g.strokeStyle='#252820';g.lineWidth=3/z;g.setLineDash([4/z,8/z]);g.stroke();g.lineWidth=1.5/z;g.strokeStyle=ping.job===6?scarlet:mint;g.stroke();g.restore();
  }
  if(age>=1)ping=null;else{g.globalAlpha=1-age;ring(ping,(8+age*25)/z,ping.job===6?scarlet:mint,2.6);g.globalAlpha=1;}}
@@ -233,7 +250,7 @@ function render(alpha){
  m.strokeStyle='#fff9';m.lineWidth=14;m.strokeRect(cam.x,cam.y,cam.w,cam.h);
  if(hover&&!drag){
  const q=point(hover.x,hover.y),f=closest(s.food,q,Math.max(61,16/z)),a=closest(s.ants,q,Math.max(22,10/z));
- const label=a?(a.side?'Red ':'')+(a.id?'Worker':'Scout')+' · '+a.hp+'%':f?kinds[f.kind]+' · '+f.stock+(f.last===s.tick?' left':' last seen')+(f.stock&&f.kind%2?' · Rich':''):null;
+ const label=a?(a.side?contactName(a):a.id?'Worker':'Scout')+' · '+a.hp+'%':f?kinds[f.kind]+' · '+f.stock+(f.last===s.tick?' left':' last seen')+(f.stock&&f.kind%2?' · Rich':''):null;
  $('bubble').hidden=!label;
  if(label){$('bubble').textContent=label;$('bubble').style.left=Math.min(innerWidth-235,hover.x+15)+'px';$('bubble').style.top=Math.max(8,hover.y-45)+'px'}
  }else $('bubble').hidden=true;
@@ -266,7 +283,7 @@ function restore(data){
  const final=read(w);
  if(final.tick!==tick||final.end){memory.clearRect(0,0,720,480);memory.drawImage(savedSeen,0,0);observe(s);throw Error()}
  core=w;prev=s=final;orders=tape;selection=sel;drawAnts.reset();restoreMeta(data);aim(...c);observe(s);
- $('pause').close();started=true;frozen=true;acc=0;oldCamera=drag=ping=threat=null;groups=restoredGroups;tracking=false;steering=data.wasSteering?'stop':'';keys={};stamp=0;render(1);hud();
+ $('pause').close();started=true;frozen=true;acc=0;oldCamera=drag=ping=null;groups=restoredGroups;tracking=false;steering=data.wasSteering?'stop':'';keys={};stamp=0;render(1);hud();
 }
 function restoreMeta(data){seed=data.seed;level=data.level;$('difficulty').value=String(level)}
 function menu(){
@@ -347,7 +364,9 @@ window.onkeydown=e=>{
  if(k==='m'){drag=null;overview()}if(k==='f'){drag=null;track()}
  if(k==='x')$('stop').click();if(k==='r')$('home').click();
  if(k==='h'||k==='t'){
- const p=k==='h'?s.nests[0]:closest(s.ants.filter(a=>a.side),s.nests[0],9999)||threat;
+ const p=k==='h'?s.nests[0]:s.contact;
+ if(k==='t'&&!p)tell('No red ants sighted yet.');
+ if(k==='t'&&p&&!s.ants.some(a=>a.side))tell('Last sighting   ·   Red is out of view.');
  if(p){drag=null;tracking=false;oldCamera=null;aim(p.x,p.y,Math.max(cam.z,1.06));}
  }
  if(k==='1'&&scout()){select(1);track()}

@@ -103,6 +103,8 @@ struct Game {
     text: String,
     met: bool,
     first: Point,
+    seen_red: u32,
+    contact: Option<(usize, Point)>,
 }
 impl Game {
     fn new(seed: u32, level: u32) -> Self {
@@ -182,6 +184,8 @@ impl Game {
             text: String::new(),
             met: false,
             first: (0., 0.),
+            seen_red: 0,
+            contact: None,
         };
         for side in 0..2 {
             g.n[side].hp = 6000;
@@ -209,16 +213,37 @@ impl Game {
             }
             self.n[side].known |= self.can_see(side, self.homes[1 - side]);
         }
-        if !self.met {
-            if let Some(a) = self
-                .ants
-                .iter()
-                .find(|a| a.side == 1 && self.can_see(0, a.pos()))
-            {
-                self.first = a.pos();
-                self.met = true;
+        // Prefer a new sighting to a continuing one. When vision breaks,
+        // retain the last observed point, never an enemy movement target.
+        let mut visible = 0;
+        let mut focus = None;
+        let mut priority = 0;
+        for a in &self.ants {
+            if a.side != 1 || !self.can_see(0, a.pos()) {
+                continue;
+            }
+            let bit = 1 << a.id;
+            visible |= bit;
+            let rank = if self.seen_red & bit == 0 {
+                3
+            } else if self.contact.is_some_and(|(id, _)| id == a.id) {
+                2
+            } else {
+                1
+            };
+            if rank > priority {
+                focus = Some((a.id, a.pos()));
+                priority = rank;
             }
         }
+        if let Some((id, pos)) = focus {
+            if !self.met {
+                self.first = pos;
+                self.met = true;
+            }
+            self.contact = Some((id, pos));
+        }
+        self.seen_red = visible;
     }
     fn issue(&mut self, mask: u32, job: i32, x: f32, y: f32, p: i32) {
         if self.end != 0 {
@@ -552,7 +577,13 @@ impl Game {
             let target = if red { a.pos() } else { a.goal };
             write!(z,r#"{{"id":{},"side":{},"x":{:.2},"y":{:.2},"a":{:.4},"load":{},"hp":{},"job":{},"tx":{:.1},"ty":{:.1},"patch":{},"hit":{},"duel":{}}}"#,a.id,a.side,a.b.x,a.b.y,a.b.a,a.load,a.hp,if red{-1}else{a.job},target.0,target.1,if red{-1}else{a.patch},a.hit,a.duel).unwrap();
         }
-        z.push_str(r#"],"food":["#);
+        z.push_str(r#"],"contact":"#);
+        if let Some((_, (x, y))) = self.contact {
+            write!(z, r#"{{"x":{x:.2},"y":{y:.2}}}"#).unwrap();
+        } else {
+            z.push_str("null");
+        }
+        z.push_str(r#","food":["#);
         for (i, f) in self.food.iter().enumerate() {
             if i != 0 {
                 z.push(',');
@@ -637,6 +668,34 @@ pub extern "C" fn len() -> usize {
 #[cfg(test)]
 mod gameplay {
     use super::*;
+    #[test]
+    fn focus_new_sightings_without_following_into_fog() {
+        let mut g = Game::new(2026, 1);
+        assert_eq!(g.contact, None);
+        let red = |g: &mut Game, id, x| {
+            let a = g
+                .ants
+                .iter_mut()
+                .find(|a| a.side == 1 && a.id == id)
+                .unwrap();
+            a.b.x = x;
+            a.b.y = BLACK.1;
+        };
+        red(&mut g, 0, 500.);
+        g.observe();
+        red(&mut g, 1, 810.);
+        g.observe();
+        assert_eq!(g.contact, Some((1, (810., BLACK.1))));
+        assert_eq!(g.first, (500., BLACK.1));
+        red(&mut g, 0, 2000.);
+        red(&mut g, 1, 2500.);
+        g.observe();
+        assert_eq!(g.seen_red, 0);
+        assert_eq!(g.contact, Some((1, (810., BLACK.1))));
+        g.view();
+        assert!(g.text.contains(r#""contact":{"x":810.00,"y":1200.00}"#));
+    }
+
     #[test]
     fn queue_and_replay() {
         let run = || {
