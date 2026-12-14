@@ -9,6 +9,6 @@ def git(c,name):
     return subprocess.check_output(['git','-C',str(repo),'show',c+':'+name])
 def b(data):
     return base64.b64encode(data).decode()
-js='\n;\n'.join([git(yard,'prototypes/yard/'+p+'.js').decode() for p in ('terrain','objects')]+[git(grass,'crates/grass/tactical/swarm.js').decode()]+[(root/(p+'.js')).read_text() for p in ['land','resources','ants','audio','field']])
+js='\n;\n'.join([git(yard,'prototypes/yard/'+p+'.js').decode() for p in ('terrain','objects')]+[git(grass,'crates/grass/tactical/swarm.js').decode()]+[(root/(p+'.js')).read_text() for p in ['land','resources','ants','audio','field','soil','queen','colony']])
 html=(root/'index.html').read_text().replace('/*CODE*/',js).replace('DATA_WASM',b((root/'target/game.wasm').read_bytes())).replace('DATA_DIRT',b(git(yard,'prototypes/yard/habitat.png')))
 (root/'target/The-Long-Trail.html').write_text(html)

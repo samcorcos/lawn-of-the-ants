@@ -8,6 +8,7 @@ const kinds=['Clover','Plum','Fly','Caterpillar'];
 let s,prev,seed,level,cam,drag,keys={},groups={},selection=1,tracking=false,started=false,frozen=false,rate=1,oldCamera,orders=[],ping,notice,last=0,acc=0,steering='',stamp=0,mute=false,hover=null,pausedFromMenu=false;
 let contactPin=null,ruleVersion=3;
 let workers=()=>s.ants.filter(a=>!a.side&&a.id), scout=()=>s.ants.find(a=>!a.side&&!a.id);
+const availableWorker=a=>a.job===0&&!a.duel&&!a.load;
 const bits=arr=>arr.reduce((v,a)=>v|(1<<a.id),0),has=a=>!a.side&&!!(selection&(1<<a.id));
 const my=()=>s.ants.filter(has);
 const swatches=['#cbef89','#ffaf95','#ffd285','#aeed7a'];
@@ -39,6 +40,7 @@ function resize(){
  if(cam)aim(cam.x+cam.w/2,cam.y+cam.h/2,oldCamera?0:cam.z);
 }
 function init(v=2026,d=1){
+ resetNest();
  $('resumeOld')?.remove();core.init(v,d);ruleVersion=3;seed=v;level=d;prev=s=read();tracking=false;selection=1;started=frozen=false;keys={};groups={};orders=[];last=acc=0;steering='';
  contactPin=oldCamera=notice=drag=hover=hoverPlan=ping=null;memory.clearRect(0,0,720,480);
  resize();aim(570,1230,Math.min(innerWidth/1020,innerHeight/735));observe(s);drawAnts.reset();
@@ -97,7 +99,7 @@ function intent(p,right,shift){
  if(food&&(!foe||!right)&&!nest){
  let mask=selection,message;
  if(mask===1){
- const crew=workers().filter(a=>a.job===0).sort((a,b)=>D(a,food)-D(b,food)).slice(0,3);
+ const crew=workers().filter(availableWorker).sort((a,b)=>D(a,food)-D(b,food)).slice(0,3);
  if(!crew.length)return {message:'No idle workers. Select workers to reassign them.'};
  mask=bits(crew);message=crew.length+(crew.length===1?' worker':' workers')+' on '+kinds[food.kind].toLowerCase()+'  ·  They’ll keep hauling.';
  }
@@ -133,7 +135,7 @@ function plannedRoutes(){
 function rally(){
  const lead=scout();if(!lead)return tell('A new scout is emerging at home.');
  const nearby=workers().filter(a=>a.job!==4&&a.job!==7&&!a.load&&D(lead,a)<430).sort((a,b)=>(a.job===2)-(b.job===2)||D(a,lead)-D(b,lead)).slice(0,6);
- if(!nearby.length)return tell(workers().some(a=>a.job===0)?'Too far to call  ·  Press 2 and right-click where you need guards.':'No free workers nearby  ·  Drag a group and right-click to guard.',true);
+ if(!nearby.length)return tell(workers().some(availableWorker)?'Too far to call  ·  Press 2 and right-click where you need guards.':'No free workers nearby  ·  Drag a group and right-click to guard.',true);
  give(bits(nearby),4,lead.x,lead.y);select(1);tell(nearby.length+' escorts  ·  They attack nearby red ants automatically.');
 }
 function release(){
@@ -197,7 +199,8 @@ function advance(){
  }
  if(home.hp<before.hp&&(home.hp===99||home.hp%20===0)){tone('threat',home);tell('Your nest is under attack   ·   H to return',true,5)}
  const quiet=!red.length&&!(notice?.hot&&notice.until>performance.now());
- if(s.delivered>prev.delivered){tone('deliver',home);if(!prev.delivered&&quiet)tell('First delivery   ·   Your nest spends 3 food to hatch a worker.')}
+ noteNest(prev,s);
+ if(s.delivered>prev.delivered){tone('deliver',home);if(!prev.delivered&&quiet)tell('First delivery   ·   Press N to see the nursery and assign workers.')}
  if(home.count>before.count){tone('grow',home);if(!s.respawn&&prev.respawn){if(!my().length)select(1);tell('A new scout is ready at home.')}else if(home.count===10&&quiet)tell('New worker at home   ·   Press 2 to select idle workers')}
  if(s.fallen){
  tone('loss');
@@ -217,7 +220,7 @@ function hud(){
  text('count',nest.count);text('health',nest.hp+'%');text('food',nest.stock);text('time',clock(s.tick));
  const red=s.ants.filter(a=>a.side),lead=scout(),crew=workers();
  const watch=s.nests[1],attacked=red.some(a=>D(a,nest)<320);
- const idle=crew.filter(a=>a.job===0),escorts=crew.filter(a=>a.job===4);
+ const idle=crew.filter(availableWorker),escorts=crew.filter(a=>a.job===4);
  const engaged=escorts.filter(a=>a.duel).length;
  const close=lead?escorts.filter(a=>D(a,lead)<167).length:0;
  const lone=lead&&joined&&!close&&!engaged;
@@ -283,6 +286,8 @@ function hud(){
  summary=jobs.slice(0,2).map(j=>j.n+' '+j.label.toLowerCase()).join('  ·  ')+(jobs.length>2?'  …':'');
  }
  }
+ const diverted=party.reduce((v,ant)=>v+([3,7].includes(ant.job)?0:ant.load),0);
+ if(diverted)summary+='  ·  '+diverted+' food carried · R to deliver';
  text('actionText',summary);
  $('unit').classList.toggle('contact',fighting>0||selection===1&&engaged>0);
  $('reserve').hidden=!idle.length||selection!==1||!!joined;
@@ -460,11 +465,12 @@ function restore(data){
  }
  const final=read(w);
  if(final.tick!==tick||final.end){memory.clearRect(0,0,720,480);memory.drawImage(savedSeen,0,0);observe(s);throw Error()}
- core=w;ruleVersion=data.version;prev=s=final;orders=tape;selection=sel;drawAnts.reset();restoreMeta(data);aim(...c);observe(s);
+ resetNest();core=w;ruleVersion=data.version;prev=s=final;orders=tape;selection=sel;drawAnts.reset();restoreMeta(data);aim(...c);observe(s);
  $('pause').close();started=true;frozen=true;acc=0;contactPin=notice=oldCamera=drag=hover=hoverPlan=ping=null;groups=restoredGroups;tracking=false;steering=data.wasSteering?'stop':'';keys={};stamp=0;render(1);hud();
 }
 function restoreMeta(data){seed=data.seed;level=data.level;$('difficulty').value=String(level)}
 function menu(){
+ if(insideNest.open)leaveNest();
  if($('pause').open)return;
  finishSteering();keys={};drag=hover=hoverPlan=null;pausedFromMenu=frozen;frozen=true;autosave();
  $('pauseTitle').textContent=['Your nest fell','Colony paused','The yard is yours','Both colonies fell'][s.end+1];
@@ -491,7 +497,7 @@ $('call').onclick=rally;$('release').onclick=release;
 $('home').onclick=()=>give(selection,7,455,1200);
 $('stop').onclick=()=>{if(my()[0])give(selection,0,my()[0].x,my()[0].y)};
 $('focus').onclick=track;
-$('reserve').onclick=()=>select(bits(workers().filter(a=>a.job===0)));
+$('reserve').onclick=()=>select(bits(workers().filter(availableWorker)));
 function commandEscort(){
  const escort=workers().filter(a=>a.job===4);
  if(!escort.length)return tell('No escort. Press E near workers to call them.');
@@ -541,6 +547,16 @@ function radar(e){const r=mini.getBoundingClientRect();tracking=false;oldCamera=
 mini.onpointerdown=e=>{mini.setPointerCapture(e.pointerId);radar(e)};
 mini.onpointermove=e=>{if(e.buttons&1)radar(e)};
 mini.oncontextmenu=e=>e.preventDefault();
+function showSightingOrHome(k){
+ const p=k==='h'?s.nests[0]:s.contact;
+ contactPin=null;
+ if(k==='t'&&!p)tell('No red ants sighted yet.');
+ if(k==='t'&&p&&!s.ants.some(a=>a.side)){
+ contactPin={...p,tick:s.contactTick};
+ notice=null;
+ }
+ if(p){drag=null;tracking=false;oldCamera=null;aim(p.x,p.y,Math.max(cam.z,1.06));}
+ }
 window.onkeydown=e=>{
  // A modifier chord can include Shift even when its shortcut is ignored.
  // Match the move/guard preview to the pointer's Shift state on release.
@@ -548,6 +564,16 @@ window.onkeydown=e=>{
  if($('pause').open||e.metaKey||e.altKey)return;
  const k=e.key.toLowerCase();
  if(e.ctrlKey&&!/^[4-9]$/.test(k))return;
+ if(k==='n'&&!e.ctrlKey){
+  e.preventDefault();
+  if(!e.repeat)insideNest.open?leaveNest():enterNest();
+  return;
+ }
+ if(insideNest.open){
+  if(k==='t'&&s.contact&&!e.repeat)viewNestAlarm();
+  if(k===' '){e.preventDefault();if(!e.repeat)nestPause()}
+  return;
+ }
  if(k===' '||k.startsWith('arrow')||e.ctrlKey)e.preventDefault();
  if(e.repeat)return;
  keys[k]=true;
@@ -558,23 +584,14 @@ window.onkeydown=e=>{
  if(k==='e'){drag=null;rally()}if(k==='q')release();
  if(k==='m'){drag=null;overview()}if(k==='f'){drag=null;track()}
  if(k==='x')$('stop').click();if(k==='r')$('home').click();
- if(k==='h'||k==='t'){
- const p=k==='h'?s.nests[0]:s.contact;
- contactPin=null;
- if(k==='t'&&!p)tell('No red ants sighted yet.');
- if(k==='t'&&p&&!s.ants.some(a=>a.side)){
- contactPin={...p,tick:s.contactTick};
- notice=null;
- }
- if(p){drag=null;tracking=false;oldCamera=null;aim(p.x,p.y,Math.max(cam.z,1.06));}
- }
+ if(k==='h'||k==='t')showSightingOrHome(k);
  if(k==='1'&&scout()){select(1);track()}
- if(k==='2'){const mask=bits(workers().filter(a=>a.job===0));if(mask)select(mask);else tell('No idle workers. Drag a group to move it.');}
+ if(k==='2'){const mask=bits(workers().filter(availableWorker));if(mask)select(mask);else tell('No idle workers. Drag a group to move it.');}
  if(k==='3')select(bits(workers()));
  if(/^[4-9]$/.test(k)){if(e.ctrlKey){groups[k]=selection;tell('Group '+k+' saved')}else if(groups[k])select(groups[k]&bits(workers().concat(scout()||[])));else if(groups[k]===0)tell('Group '+k+' is empty. Select a new group first.')}
 };
 window.onkeyup=e=>{delete keys[e.key.toLowerCase()]};
-window.onblur=()=>{finishSteering();keys={};drag=hover=hoverPlan=null;if(started&&!s.end&&!frozen){frozen=true;autosave();hud()}};
+window.onblur=()=>{lastFrame=-1;finishSteering();keys={};drag=hover=hoverPlan=null;if(started&&!s.end&&!frozen){frozen=true;autosave();hud()}};
 window.onresize=resize;
 function frame(now){
  const dt=Math.min(.16,Math.max(0,(now-last)/1000));last=now;
@@ -590,7 +607,7 @@ function frame(now){
  const x=cam.x+cam.w/2,y=cam.y+cam.h/2;aim(x+(p.x-x)*f,y+(p.y-y)*f)
  }
  }
- if(!document.hidden){render(frozen?1:acc);hud()}
+ if(!document.hidden){if(insideNest.open)drawNest();else render(frozen?1:acc);hud()}
  requestAnimationFrame(frame)
 }
 field.decode().then(()=>{

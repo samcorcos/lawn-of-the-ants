@@ -17,6 +17,14 @@ Open the built HTML in desktop Chrome. Click clover and steer away with WASD. St
 - M opens the map. Steer the scout there and press M again to return to the scout. Following a selected party keeps the camera with that party instead. T jumps to a live contact or marks the last sighting and its age in fog, even while paused. H looks home. Use the wheel to zoom and arrows or middle drag to pan.
 - Space pauses for orders. Esc opens the guide, save, load, difficulty and restart options. Choose the same yard to retry or a new yard to vary food and the rival entrance.
 
+## Inside the nest
+
+Press N after the first delivery. The pantry shows unspent food, the nursery shows the worker currently developing and the surface keeps running. The queen and soil are illustrative. The same colony, visibility, automatic growth and replay rules apply in both views.
+
+- Assign one available worker to a discovered trail or to guard home with **+**. Recall one with **−**. The nest waits until the worker returns before offering it again. Surface orders can interrupt a return. A loaded worker on a different order still carries that food. Press R with it selected to deliver.
+- **Follow forager** takes you to a worker on that trail without cancelling the job. On an unstaffed trail **Locate patch** shows the known location. T returns to a sighting. Space pauses while you assign workers.
+- In the original Wild yard, a scripted clover order with and without a second order to the fly produced 13 ants at 45 seconds in both cases. Without further orders, both trails were already idle at 30 seconds. The extra food eventually paid for four more workers. This single example leaves the incentive to explore open. The nest currently offers direct orders only.
+
 ## Build and check
 
 Use a full Git clone of this project with the histories of chatgpt/19-backyard and chatgpt/15-grass available. The builder reads the project's yard art and worker renderer at the exact commits in build.py. A source archive or shallow clone alone lacks those objects. No network access is needed at play time.
@@ -31,6 +39,9 @@ node match.cjs
 # Optional with Playwright and Chromium available
 node test.cjs
 node mission.cjs
+node nest.cjs
+node nest-state.cjs
+node recall.cjs
 node fight.cjs
 node escort.cjs
 node preview.cjs
