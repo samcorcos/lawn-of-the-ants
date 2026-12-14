@@ -37,6 +37,13 @@ async function check(browser, width) {
     const sha = await revision();
     const index = ledger.findIndex((f) => f.sha === sha);
     assert(index >= 0, 'Missing frame');
+    const recent = ledger.slice(0, index + 1).filter((e) => e.time > ledger[index].time - 7200);
+    const drafts = recent.filter((e) => e.pr);
+    const prs = new Set(drafts.map((e) => e.pr)).size;
+    assert.equal(
+      await page.locator('#throughput').textContent(),
+      (recent.length - drafts.length) + ' on master · ' + drafts.length + ' on ' + prs + (prs === 1 ? ' PR' : ' PRs'),
+    );
     for (const [id, pr] of [['masterAt', false], ['prAt', true]]) {
       const entry = ledger.slice(0, index + 1).findLast((f) => !!f.pr === pr);
       const link = page.locator('#' + id);
@@ -106,14 +113,30 @@ async function check(browser, width) {
         const errors = await page.evaluate(() => {
           const slider = document.querySelector('#scrub');
           const bars = [...document.querySelectorAll('.bar')];
+          const ledger = JSON.parse(document.querySelector('#data').textContent);
+          const throughput = document.querySelector('#throughput');
           const problems = [];
           if (innerWidth >= 1024 && !document.querySelector('#recorded').offsetWidth) {
             problems.push('Missing activity links');
+          }
+          if (innerWidth >= 1024 && !document.querySelector('#activity').offsetWidth) {
+            problems.push('Missing two-hour commit counts');
           }
           if (bars.length !== 27) problems.push('Expected 27 progress bars');
           for (let i = 0; i <= Number(slider.max); i++) {
             slider.value = i;
             slider.dispatchEvent(new Event('input'));
+            if (innerWidth >= 1024) {
+              const recent = ledger.slice(0, i + 1).filter((f) => f.time > ledger[i].time - 7200);
+              const drafts = recent.filter((f) => f.pr);
+              const prs = new Set(drafts.map((f) => f.pr)).size;
+              const expected = (recent.length - drafts.length) + ' on master · ' + drafts.length +
+                ' on ' + prs + (prs === 1 ? ' PR' : ' PRs');
+              if (throughput.innerText !== expected) problems.push([i, expected, throughput.innerText]);
+              if (document.documentElement.scrollWidth > innerWidth ||
+                  throughput.scrollWidth > throughput.clientWidth) problems.push([i, 'Clipping']);
+              if (problems.length) break;
+            }
             const limit = document.querySelector('.timeline').getBoundingClientRect().bottom;
             const clipped = bars.find((el) => {
               const r = el.getBoundingClientRect();
@@ -142,6 +165,13 @@ async function check(browser, width) {
       }
       await page.setViewportSize({ width, height: 900 });
     }
+    // A busy two-hour interval without a master commit.
+    const busy = new URL(target);
+    busy.searchParams.set('at', 'ea4cb66');
+    await page.goto(busy.href);
+    assert((await revision()).startsWith('ea4cb66'));
+    await recorded();
+    assert.match(await page.locator('#throughput').textContent(), /^0 on master · [1-9]\d+ on [1-9]\d* PRs/);
     await slider.press('End');
     await frame(last);
     await page.click('#previous');

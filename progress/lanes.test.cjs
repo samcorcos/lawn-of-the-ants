@@ -55,6 +55,7 @@ const sample = [
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(3000);
+    await page.clock.setFixedTime(new Date('2031-07-09T18:00:00Z'));
     page.on('pageerror', (e) => errors.push(e.message));
     let requests = 0,
       result = sample,
@@ -171,17 +172,48 @@ const sample = [
     }
     await summaries.filter({ hasText: /^AI/ }).click();
     assert.match(await task(48).innerText(), /Ready to code/);
+    // Aging an assignment does not make its issue available to another agent.
+    const old = '2031-07-09T12:00:00Z';
+    const fresh = '2031-07-09T12:00:01Z';
+    const claim = (n) => ({ ...issue(n, ...code, 'claimed:gemini'), updated_at: old });
+    result = [
+      claim(101),
+      claim(102),
+      { ...pr(202, 'Closes #102.'), updated_at: old },
+      claim(103),
+      { ...pr(203, 'Refs #103.'), draft: false, updated_at: fresh },
+      claim(104),
+      pr(204, 'Closes #104.'),
+      { ...claim(105), updated_at: fresh },
+      { ...claim(106), updated_at: 'invalid' },
+      { ...issue(107, ...code), updated_at: old },
+    ];
+    await page.reload();
+    await summaries.first().click();
+    assert.match(await text('#laneState'), /GitHub snapshot .*18:00 UTC/);
+    assert.match(await summaries.first().innerText(), /6 claimed by Gemini · 2 claims to check/);
+    for (const n of [101, 102]) {
+      assert.match(await task(n).innerText(), /Claimed by Gemini · Check claim.*6h/);
+      assert.doesNotMatch(await task(n).innerText(), /Unclaimed|Ready|Waiting/);
+    }
+    for (const n of [103, 104, 105, 106, 107]) assert.doesNotMatch(await task(n).innerText(), /Check claim/);
+    assert.deepEqual(await queue.locator(':scope > a:not(:first-child)').allTextContents(), ['#107']);
+    // Truncated lists may hide recent activity on another linked PR.
+    result = [claim(101), ...Array.from({ length: 99 }, (_, i) => issue(i + 2))];
+    await page.reload();
+    await summaries.first().click();
+    assert.doesNotMatch(await task(101).innerText(), /Check claim/);
     result = [issue(1), pr(8, 'Refs #2')];
     await page.reload();
-    await page.getByText(/GitHub now · 0 open issues/).waitFor();
+    await page.getByText(/GitHub snapshot .* · 0 open issues/).waitFor();
     assert.equal(await summaries.count(), 0);
     result = null;
     await page.reload();
     await page.getByText(/Live labels unavailable/).waitFor();
-    assert.equal(requests, 4);
+    assert.equal(requests, 6);
     assert.equal(await queue.count(), 0);
     await page.goto(pathToFileURL(file).href);
-    assert.equal(requests, 4);
+    assert.equal(requests, 6);
     assert.equal(await queue.count(), 0);
     assert.equal(
       await page.getByRole('link', { name: 'All issues ↗' }).getAttribute('href'),
@@ -214,6 +246,7 @@ const sample = [
       assert.deepEqual(calls.sort(), [endpoint, commitsURL, pullsURL].sort(), 'Unexpected GitHub API requests');
     };
     await load(/Newest open PR head/);
+    await page.getByText(/GitHub snapshot .*18:00 UTC · Open pull requests/).waitFor();
     const live = await summary.innerText();
     assert.match(live, /Last master commit.*2031-07-09 12:35 UTC.*Ready #1234.*1 draft · 1 ready for review/s);
     assert.doesNotMatch(live, /2099/);

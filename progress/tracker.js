@@ -287,14 +287,19 @@ for (const [group, list] of Object.entries(rows)) {
 function compile(input) {
   const states = new Map(),
     seen = new Set();
-  let master,
+  // Count each commit and each distinct PR in (frame time − 2h, frame time].
+  // Advance by ledger order, so a later frame in the same second stays hidden.
+  const active = new Map();
+  let start = 0,
+    onMaster = 0,
+    master,
     draft,
     games = 0,
     missions = 0,
     art = 'Waiting for the first paired concept studies.',
     graphics =
       'Live quality unassessed. Measure motion, selection and response during a 12-second zoom. Target p95 ≤ 16.7 ms at 1080p.';
-  return input.map((frame) => {
+  return input.map((frame, i) => {
     if (
       !/^[0-9a-f]{40}$/.test(frame.sha) ||
       seen.has(frame.sha) ||
@@ -320,7 +325,16 @@ function compile(input) {
     // Capture the prefix before filtering. Several commits can have the same timestamp.
     if (frame.pr) draft = frame;
     else master = frame;
-    return { ...frame, games, missions, art, graphics, master, draft, states: new Map(states) };
+    if (frame.pr) active.set(frame.pr, (active.get(frame.pr) || 0) + 1);
+    else onMaster++;
+    while (input[start].time <= frame.time - 7200) {
+      const pr = input[start++].pr;
+      if (!pr) onMaster--;
+      else if (active.get(pr) === 1) active.delete(pr);
+      else active.set(pr, active.get(pr) - 1);
+    }
+    const activity = { onMaster, onPr: i + 1 - start - onMaster, prs: active.size };
+    return { ...frame, games, missions, art, graphics, master, draft, activity, states: new Map(states) };
   });
 }
 const embedded = JSON.parse($('data').textContent);
@@ -399,6 +413,9 @@ function render(n, write = true) {
   $('revision').title = f.files == null ? 'Unassessed commit' : f.files + ' changed files';
   $('channel').textContent = f.pr ? 'Draft #' + f.pr : 'Master';
   $('when').textContent = utc(f.time);
+  const { onMaster, onPr, prs } = f.activity;
+  $('throughput').textContent =
+    onMaster + ' on master · ' + onPr + ' on ' + prs + (prs === 1 ? ' PR' : ' PRs');
   recordedAt($('masterAt'), 'Master', f.master, f);
   recordedAt($('prAt'), f.draft ? 'PR #' + f.draft.pr : 'PR', f.draft, f);
   $('counter').textContent = pad(cursor + 1) + ' / ' + pad(frames.length);
@@ -580,6 +597,7 @@ async function refresh() {
     request('/pulls?state=open&per_page=100'),
     request('/commits?sha=master&per_page=100'),
   ]);
+  const readAt = utc(Date.now() / 1000);
   const validCommit = (c) =>
     /^[0-9a-f]{40}$/.test(c?.sha) &&
     Number.isFinite(Date.parse(c.commit?.committer?.date)) &&
@@ -635,9 +653,8 @@ async function refresh() {
   revisions(recent[0]?.sha, open);
   if (open) {
     const list = open.map((p) => [p.number, p.title, p.draft ? 'Draft' : 'Open']);
-    let note = list.length
-      ? 'GitHub · Open pull requests, newest first.'
-      : 'GitHub · No open pull requests.';
+    let note = 'GitHub snapshot ' + readAt +
+      (list.length ? ' · Open pull requests, newest first.' : ' · No open pull requests.');
     if (recent.length) {
       const head = commits.value[0];
       note += ' Master at ' + head.sha.slice(0, 7) + '.';

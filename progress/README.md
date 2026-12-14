@@ -2,9 +2,13 @@
 
 The [public dashboard](https://samcorcos.github.io/lawn-of-the-ants/) tracks the six [development phases](../docs/queue.md) separately from seven campaign environments. Press Play to replay the project, use the arrow keys on the slider, or open a frame with `?at=a27976e`. Each row expands into specific checks linked to source commits.
 
+The desktop header counts commits in the two hours through the selected frame, including steps hidden by a replay filter. It separates commits on master from those recorded on PRs and counts distinct PRs. These are selected observations. They do not measure concurrent work or imply that a PR remains open.
+
 The desktop legend links the latest recorded master and PR commits as of the selected frame. It includes hidden steps during filtered playback and works offline. The replay menu filters the timeline without discarding earlier evidence. Use `?show=changes` for changes in check status, totals or assessments, and `?show=visual` for art and graphics. The original frame anchors both views. Select All commits to return to the full history. The ruler groups dense ticks for readability, while the slider still visits every frame in the selected view. Open Concept studies for direct links to the original art.
 
-The [parallel work section](https://samcorcos.github.io/lawn-of-the-ants/#lanes) shows current assignments independently of the selected frame. It reads the first 100 open issues and pull requests combined when online. The summary shows the latest master commit separately from open PRs. A PR gets a time only when its exact head matches a dated commit in the ledger or recent master history. An unmatched head may be newer. A claim records ownership only. Open a lane to check activity on GitHub or [see the dependencies](https://github.com/samcorcos/lawn-of-the-ants/issues/1#issuecomment-7676370238).
+The [parallel work section](https://samcorcos.github.io/lawn-of-the-ants/#lanes) shows current assignments independently of the selected frame. It reads the first 100 open issues and pull requests combined when online. The snapshot time is when the browser read GitHub. Reload for a fresh snapshot. The six-hour reminder calls for checking runs, commits and comments under the [heartbeat rules](../docs/ops/heartbeat.md). It uses the last visible issue and referenced open PR updates and skips incomplete pages and unknown dates. It never frees a claim or adds the issue to a coding queue.
+
+The summary shows the latest master commit separately from open PRs. A PR gets a time only when its exact head matches a dated commit in the ledger or recent master history. An unmatched head may be newer. A claim records ownership only. Open a lane to check activity on GitHub or [see the dependencies](https://github.com/samcorcos/lawn-of-the-ants/issues/1#issuecomment-7676370238).
 
 ## Keep it current
 

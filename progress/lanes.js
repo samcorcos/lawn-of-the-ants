@@ -36,6 +36,9 @@
     // Refs can link a contextual draft. Only a closing statement and a
     // matching author label show a family has picked up a handoff.
     const related = new Map();
+    const snapshot = Date.now();
+    const cutoff = snapshot - 6 * 3600000;
+    const lastUpdate = new Map();
     for (const pr of open.filter((i) => i.pull_request)) {
       const labels = pr.labels.map((l) => l.name);
       const authors = labels.filter((s) => s.startsWith('author:')).map((s) => s.slice(7));
@@ -44,8 +47,11 @@
         /\b(refs?|close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s*:?\s*(#\d+\b(?:(?:,\s*(?:and\s+)?|\s+and\s+)#\d+\b)*)/gi;
       for (const match of (pr.body || '').matchAll(refs)) {
         const closes = !/^ref/i.test(match[1]);
-        if (!closes && !pr.draft) continue;
         for (const number of match[2].match(/\d+/g).map(Number)) {
+          // Count even contextual mentions conservatively. Unknown dates
+          // propagate as NaN and prevent a warning for the affected issue.
+          lastUpdate.set(number, Math.max(lastUpdate.get(number) ?? 0, Date.parse(pr.updated_at)));
+          if (!closes && !pr.draft) continue;
           if (!related.has(number)) related.set(number, new Map());
           const links = related.get(number);
           if (closes || !links.has(pr.number))
@@ -85,12 +91,17 @@
         !exclusions.some((label) => labels.has(label)) &&
         !links.some((l) => l.closes);
       if (codeReady) codeQueue.push(issue.number);
+      // Update timestamps only suggest a manual check. They cannot establish
+      // inactivity or release an assignment, and pagination may omit a PR.
+      const check = claimed.length > 0 && data.length < 100 &&
+        Math.max(Date.parse(issue.updated_at), lastUpdate.get(issue.number) ?? 0) <= cutoff;
       const flags = [
         ...(claimed.length
           ? ['Claimed by ' + claimed.map(family).join(' + ')]
           : submitted
             ? []
             : ['Unclaimed']),
+        ...(check ? ['Check claim (6h+ since visible updates)'] : []),
         ...corrections.map((f) => 'Awaiting ' + family(f) + ' corrections'),
         ...waiting.map((f) => 'Waiting for ' + family(f)),
         ...(ready ? [codeReady ? 'Ready to code' : 'Ready'] : []),
@@ -98,7 +109,7 @@
       ];
       for (const lane of names.length ? names : ['other']) {
         if (!lanes.has(lane)) lanes.set(lane, []);
-        lanes.get(lane).push({ issue, flags, claimed, waiting, corrections, ready, review, links });
+        lanes.get(lane).push({ issue, flags, claimed, check, waiting, corrections, ready, review, links });
       }
     }
     const fragment = document.createDocumentFragment();
@@ -138,6 +149,8 @@
       };
       const families = new Set(rows.flatMap((r) => r.claimed));
       for (const name of families) count((r) => r.claimed.includes(name), 'claimed by ' + family(name));
+      const checks = rows.filter((r) => r.check).length;
+      if (checks) totals.push(checks + (checks === 1 ? ' claim' : ' claims') + ' to check');
       count((r) => r.waiting.includes('gemini'), 'waiting for Gemini');
       count((r) => r.corrections.includes('gemini'), 'awaiting Gemini corrections');
       count((r) => r.ready, 'ready');
@@ -165,9 +178,13 @@
     }
     document.getElementById('laneGroups').replaceChildren(fragment);
     status.textContent = [
-      'GitHub now · ' + issues.length + (issues.length === 1 ? ' open issue.' : ' open issues.'),
+      'GitHub snapshot ' + utc(snapshot / 1000) + ' · ' + issues.length +
+        (issues.length === 1 ? ' open issue.' : ' open issues.'),
       data.length >= 100 ? 'Only the latest 100 issues and pull requests were checked.' : '',
       issues.length ? 'Lanes and labels can overlap. Claims show assignments only.' : '',
+      [...lanes.values()].some((rows) => rows.some((r) => r.check))
+        ? 'After 6h without visible issue or PR updates, check runs, commits and comments before reassigning.'
+        : '',
     ]
       .filter(Boolean)
       .join(' ');
