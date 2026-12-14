@@ -6,7 +6,7 @@ const sounds=createSoundscape(), drawAnts=makeColonyRenderer(board), tau=Math.PI
 const D=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y),clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const kinds=['Clover','Plum','Fly','Caterpillar'];
 let s,prev,seed,level,cam,drag,keys={},groups={},selection=1,tracking=false,started=false,frozen=false,rate=1,oldCamera,orders=[],ping,notice,last=0,acc=0,steering='',stamp=0,mute=false,hover=null,pausedFromMenu=false;
-let contactPin=null;
+let contactPin=null,ruleVersion=3;
 let workers=()=>s.ants.filter(a=>!a.side&&a.id), scout=()=>s.ants.find(a=>!a.side&&!a.id);
 const bits=arr=>arr.reduce((v,a)=>v|(1<<a.id),0),has=a=>!a.side&&!!(selection&(1<<a.id));
 const my=()=>s.ants.filter(has);
@@ -39,7 +39,7 @@ function resize(){
  if(cam)aim(cam.x+cam.w/2,cam.y+cam.h/2,oldCamera?0:cam.z);
 }
 function init(v=2026,d=1){
- $('resumeOld')?.remove();core.init(v,d);seed=v;level=d;prev=s=read();tracking=false;selection=1;started=frozen=false;keys={};groups={};orders=[];last=acc=0;steering='';
+ $('resumeOld')?.remove();core.init(v,d);ruleVersion=3;seed=v;level=d;prev=s=read();tracking=false;selection=1;started=frozen=false;keys={};groups={};orders=[];last=acc=0;steering='';
  contactPin=oldCamera=notice=drag=hover=hoverPlan=ping=null;memory.clearRect(0,0,720,480);
  resize();aim(570,1230,Math.min(innerWidth/1020,innerHeight/735));observe(s);drawAnts.reset();
  $('pause').close();$('difficulty').value=String(level);$('guide').hidden=true;$('saveNote').textContent='';$('alert').hidden=true;
@@ -279,7 +279,7 @@ function render(alpha){
  if(has(a)){
  const r=Math.max(8/z,a.id?(my().length>2?16:25):33);
  g.shadowColor=mint;g.shadowBlur=3*k;ring(a,r,'#1c3529aa',4);ring(a,r,mint,1.8);g.shadowBlur=0;
- }else if(a.side){ring(a,Math.max(8/z,24),'#ff824995',1.35)}
+ }else if(a.side&&z>=.68){ring(a,Math.max(8/z,24),'#ff824995',1.35)}
  if(a.load){disc(g,a.x+Math.cos(a.a)*20,a.y+Math.sin(a.a)*20,6,amber)}
  }
  drawAnts(g,pic,cam,t);
@@ -321,13 +321,27 @@ function render(alpha){
  if(z<.68){disc(g,q.x,q.y,5.5,'#262719');disc(g,q.x,q.y,3.7,swatches[f.kind])}
  else if(s.delivered&&s.ants.some(a=>a.side===0&&a.patch===i))tag(f,55,f.stock+(f.last===s.tick?' left':' seen'),amber)
  }
+ // At map scale, distinguish live rivals from round food and selection marks.
+ if(z<.68){
+ const rivals=pic.ants.filter(a=>a.side);
+ for(const a of rivals){
+ if(!onScreen(a))continue;
+ const q=screen(a.x,a.y),r=11;
+ g.beginPath();g.moveTo(q.x,q.y-r);g.lineTo(q.x+r,q.y);g.lineTo(q.x,q.y+r);g.lineTo(q.x-r,q.y);g.closePath();
+ g.strokeStyle='#33150f';g.lineWidth=4;g.stroke();g.strokeStyle=scarlet;g.lineWidth=2;g.stroke();
+ }
+ if(rivals.length===1&&onScreen(rivals[0]))tag(rivals[0],27/z,contactName(rivals[0])+'  ·  T',scarlet);
+ }
  if(drag?.box){g.fillStyle='#97ffd424';g.strokeStyle=mint;g.lineWidth=1;g.fillRect(drag.x,drag.y,drag.u-drag.x,drag.v-drag.y);g.strokeRect(drag.x,drag.y,drag.u-drag.x,drag.v-drag.y)}
  m.setTransform(.125,0,0,.125,0,0);m.fillStyle='#8b8054';m.fillRect(0,0,3600,2400);
  for(const r of s.rocks)disc(m,r.x,r.y,r.r,'#59472f');
  m.drawImage(shadow,0,0,3600,2400);
  for(const f of s.food)if(f?.stock)disc(m,f.x,f.y,39,'#ffdc78');
  for(const [i,n] of s.nests.entries())if(n){m.fillStyle=i?scarlet:mint;m.fillRect(n.x-72,n.y-72,144,144);m.fillStyle='#17251c';m.fillRect(n.x-29,n.y-29,58,58)}
- for(const a of s.ants)disc(m,a.x,a.y,a.id?24:43,a.side?'#ff7850':has(a)?'#fff':mint);
+ for(const a of s.ants)if(!a.side)disc(m,a.x,a.y,a.id?24:43,has(a)?'#fff':mint);
+ for(const a of s.ants)if(a.side){
+ disc(m,a.x,a.y,66,'#33150f');disc(m,a.x,a.y,44,scarlet);
+ }
  if(contactPin){
  m.beginPath();m.arc(contactPin.x,contactPin.y,90,0,tau);
  m.strokeStyle=scarlet;m.lineWidth=21;m.stroke();
@@ -341,12 +355,13 @@ function render(alpha){
  if(label){$('bubble').textContent=label;$('bubble').style.left=Math.min(innerWidth-235,hover.x+15)+'px';$('bubble').style.top=Math.max(8,hover.y-45)+'px'}
  }else $('bubble').hidden=true;
 }
-function saveObject(){return {version:2,groups:{...groups},wasSteering:!!steering,seed,level,tick:s.tick,orders,selection,cam:[cam.x+cam.w/2,cam.y+cam.h/2,cam.z]}}
+function saveObject(){return {version:ruleVersion,groups:{...groups},wasSteering:!!steering,seed,level,tick:s.tick,orders,selection,cam:[cam.x+cam.w/2,cam.y+cam.h/2,cam.z]}}
+// Keep the existing autosave slot. Its payload identifies the movement rules.
 const storeKey='long-trail-v2';
 function autosave(){if(s.tick&&!s.end)try{localStorage.setItem(storeKey,JSON.stringify(saveObject()))}catch{}}
 function restore(data){
  const {tick,seed,level,orders:tape,selection:sel,cam:c}=data;
- if(data.version!==2||![tick,seed,level,sel].every(v=>Number.isInteger(v)&&v>=0)||level>2||!Number.isInteger(tick)||tick>324000||!Array.isArray(tape)||tape.length>100000||!Array.isArray(c)||c.length!==3||!c.every(Number.isFinite))throw Error('Wrong build');
+ if(![2,3].includes(data.version)||![tick,seed,level,sel].every(v=>Number.isInteger(v)&&v>=0)||level>2||!Number.isInteger(tick)||tick>324000||!Array.isArray(tape)||tape.length>100000||!Array.isArray(c)||c.length!==3||!c.every(Number.isFinite))throw Error('Wrong build');
  const restoredGroups={};
  for(const [k,mask] of Object.entries(data.groups||{})){
  if(!/^[4-9]$/.test(k)||!Number.isInteger(mask)||mask<0||mask>=1<<28)throw Error();
@@ -357,7 +372,8 @@ function restore(data){
  if(!Array.isArray(row)||row.length!==6||!row.every(Number.isSafeInteger))throw Error();
  const [t,mask,j,x,y,p]=row;if(t<at||t>tick||mask<1||mask>=1<<28||j<0||j>7||j===3||p < -1||p>11||Math.abs(x)>4000||Math.abs(y)>2700)throw Error();at=t;
  }
- const w=new WebAssembly.Instance(moduleW).exports;w.init(seed,level);
+ const w=new WebAssembly.Instance(moduleW).exports;
+ if(data.version===2)w.init_v2(seed,level);else w.init(seed,level);
  let index=0;
  const savedSeen=document.createElement('canvas');savedSeen.width=720;savedSeen.height=480;savedSeen.getContext('2d').drawImage(seen,0,0);
  memory.clearRect(0,0,720,480);
@@ -368,7 +384,7 @@ function restore(data){
  }
  const final=read(w);
  if(final.tick!==tick||final.end){memory.clearRect(0,0,720,480);memory.drawImage(savedSeen,0,0);observe(s);throw Error()}
- core=w;prev=s=final;orders=tape;selection=sel;drawAnts.reset();restoreMeta(data);aim(...c);observe(s);
+ core=w;ruleVersion=data.version;prev=s=final;orders=tape;selection=sel;drawAnts.reset();restoreMeta(data);aim(...c);observe(s);
  $('pause').close();started=true;frozen=true;acc=0;contactPin=notice=oldCamera=drag=hover=hoverPlan=ping=null;groups=restoredGroups;tracking=false;steering=data.wasSteering?'stop':'';keys={};stamp=0;render(1);hud();
 }
 function restoreMeta(data){seed=data.seed;level=data.level;$('difficulty').value=String(level)}
@@ -494,7 +510,7 @@ field.decode().then(()=>{
  init();window.addEventListener('pagehide',autosave);
  try{
  const data=JSON.parse(localStorage.getItem(storeKey));
- if(data?.version===2&&data.tick>0){
+ if([2,3].includes(data?.version)&&data.tick>0){
  const b=document.createElement('button');b.id='resumeOld';b.textContent='Resume '+clock(data.tick);
  b.onclick=()=>{try{restore(data);b.remove()}catch{tell('Previous save unavailable.')}};$('toolbar').prepend(b);
  board.addEventListener('pointerdown',()=>b.remove(),{once:true});

@@ -147,32 +147,71 @@ async function saveParty(p,key,click) {
     return {tick:s.tick,returned,healed,lost:s.lost,ready:my().every(a=>a.job===0&&a.hp===100)};
   });
   console.log('Retreat and healing:',report);
-  // Four returned by 683. Crowding delayed the fifth until 2570.
-  // Require all five to recover without pinning that delay.
+  // V2 stranded a laden worker outside the entrance through tick 2569.
+  // Require the entire party physically inside, without moving the finish line.
   assert(report.ready);
   assert.equal(report.returned.length,5);
-  assert(report.returned.filter(([,t])=>t<=700).length>=4);
-  assert(report.healed.some(([id,t])=>id===1&&t<=720));
+  assert(report.returned.every(([,t])=>t<=860),'Retreat jam at the nest');
+  const snapshot=await p.evaluate(()=>{
+    const saved=saveObject(),before=JSON.stringify(s);
+    restore({...saved,version:2});
+    const legacy=workers().find(a=>a.id===2);
+    const version=saveObject().version;
+    restore(saved);
+    return [saved.version,version,legacy.job,legacy.load,JSON.stringify(s)===before];
+  });
+  assert.deepEqual(snapshot,[3,2,7,1,true],'Replay must preserve each movement version');
+  // One visible rival is coming from the bend. Compare sending the five
+  // straight back out with posting the other idle workers beside the plum.
+  assert(await p.evaluate(()=>s.ants.some(a=>a.side)));
+  const checkpoint=await p.evaluate(()=>saveObject());
+  // Inspect only what this frame actually draws while the world is paused.
+  const liveLabel=await p.evaluate(()=>{
+    const labels=[],original=g.fillText;
+    g.fillText=function(...args){labels.push(args[0]);return original.apply(this,args)};
+    try{stepFrame()}finally{g.fillText=original}
+    return labels.filter(t=>/^Red (scout|worker|carrier)/.test(t));
+  });
+  assert.deepEqual(liveLabel,['Red worker  ·  T']);
+  if(process.env.SHOTS)await p.screenshot({path:'target/recovery-decision.png'});
+  const unguarded=await nextTrip(p,key,click,false);
+  await p.evaluate(data=>restore(data),checkpoint);
+  const guarded=await nextTrip(p,key,click,true);
+  console.log('Gathering after retreat', {unguarded,guarded});
+  assert.equal(guarded.survivors,5,'All five should survive through first delivery');
+  assert(guarded.survivors>unguarded.survivors);
+  assert(guarded.lost<unguarded.lost);
+  assert(guarded.lost>0,'The guards should bear the cost in this encounter');
+}
+async function nextTrip(p,key,click,guard) {
   const food=await p.evaluate(()=>s.food.filter(a=>a?.stock>0).sort((a,b)=>D(a,s.nests[0])-D(b,s.nests[0]))[0]);
+  if(guard){
+    await key('2');
+    await click({x:food.x-101,y:food.y-44},'right');
+    assert.equal(await p.evaluate(()=>orders.at(-1)[2]),5);
+    await key('4');
+  }
   await click(food,'right');
-  assert.deepEqual(await p.evaluate(()=>orders.at(-1).slice(0,3)),[report.tick,662,2]);
+  assert.deepEqual(await p.evaluate(()=>orders.at(-1).slice(1,3)),[662,2]);
+  await key('Space');
   const delivery=await p.evaluate(()=>{
-    const pickups={};
+    const pickups={},original=selection;let living=original;
     while(s.tick<4200&&!s.end) {
       const tick=s.tick,crew=my(),total=s.delivered;
       stepFrame();
-      if(s.tick!==tick+1||selection!==662||groups[4]!==662)throw Error('Party lost or stalled at '+tick);
+      living&=~s.fallen;
+      if(s.tick!==tick+1||selection!==living||groups[4]!==living)throw Error('Lost track of party at '+tick);
       for(const a of my()) {
         if(a.load)pickups[a.id]??=s.tick;
         const prev=crew.find(b=>b.id===a.id);
         if(prev.load&&!a.load&&D(a,s.nests[0])<82&&s.delivered>=total+prev.load) {
-          return {tick:s.tick,id:a.id,pickups,load:prev.load,total:s.delivered,lost:s.lost};
+          return {tick:s.tick,id:a.id,survivors:my().length,pickups,load:prev.load,total:s.delivered,lost:s.lost};
         }
       }
     }
   });
-  console.log('Retreat and first party delivery:',cue,report.tick,delivery);
   assert(delivery?.load>0);
+  return delivery;
 }
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});

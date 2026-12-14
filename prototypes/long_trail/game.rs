@@ -10,6 +10,7 @@ fn dist(a: Point, b: Point) -> f32 {
 fn offset(p: Point, r: f32, a: f32) -> Point {
     (p.0 + a.cos() * r, p.1 + a.sin() * r)
 }
+const HOME_RADIUS: f32 = 82.;
 const BLACK: Point = (455., 1200.);
 #[derive(Clone)]
 struct Ant {
@@ -19,6 +20,7 @@ struct Ant {
     job: i32,
     goal: Point,
     home: Point,
+    detour: Option<Point>,
     patch: i32,
     load: i32,
     hp: i32,
@@ -55,6 +57,7 @@ impl Ant {
             job: 0,
             goal: (x, y),
             home,
+            detour: None,
             patch: -1,
             load: 0,
             hp: 100,
@@ -63,6 +66,7 @@ impl Ant {
         }
     }
     fn order(&mut self, job: i32, p: Point, patch: i32) {
+        self.detour = None;
         self.job = job;
         self.goal = p;
         self.patch = patch;
@@ -91,6 +95,7 @@ struct Colony {
     known: bool,
 }
 struct Game {
+    legacy_v2: bool,
     t: u32,
     seed: u32,
     level: u32,
@@ -174,6 +179,7 @@ impl Game {
             }
         }
         let mut g = Self {
+            legacy_v2: false,
             t: 0,
             homes: [BLACK, rival::entrance(seed)],
             seed,
@@ -348,6 +354,51 @@ impl Game {
             }
         }
     }
+    // A pair of idle nestmates can pin a retreating worker just outside
+    // the entrance. Give it an open approach without moving its neighbors.
+    fn retreat_gap(&self, a: &Ant) -> Option<Point> {
+        const SPACE: f32 = 25.; // Center separation in nav::advance.
+        let pos = a.pos();
+        if a.job != 7 || !(HOME_RADIUS..HOME_RADIUS + SPACE).contains(&dist(pos, a.home)) {
+            return None;
+        }
+        let idle = || {
+            self.ants
+                .iter()
+                .filter(|q| q.side == a.side && q.job == 0 && q.b.max == 0. && !q.duel)
+        };
+        // Keep walking to the gap even as one of the two contacts breaks.
+        if let Some(target) = a.detour
+            && idle().all(|q| dist(q.pos(), target) >= SPACE)
+        {
+            return Some(target);
+        }
+        if idle()
+            .filter(|q| dist(q.pos(), pos) < SPACE + 1. && dist(q.pos(), a.home) < HOME_RADIUS)
+            .nth(1)
+            .is_none()
+        {
+            return None;
+        }
+        // Scan both ways along the lip. Aim just inside it, beyond the
+        // two-unit stop distance in nav::advance, to avoid cutting through
+        // parked workers on the way to the center.
+        let angle = (pos.1 - a.home.1).atan2(pos.0 - a.home.0);
+        let ring = HOME_RADIUS - 3.;
+        for step in 0..=12 {
+            for sign in [1., -1.] {
+                let target = offset(
+                    a.home,
+                    ring,
+                    angle + sign * step as f32 * std::f32::consts::PI / 12.,
+                );
+                if idle().all(|q| dist(q.pos(), target) >= SPACE) {
+                    return Some(target);
+                }
+            }
+        }
+        None
+    }
     fn step(&mut self) {
         if self.end != 0 {
             return;
@@ -447,6 +498,15 @@ impl Game {
             b.max = speed;
             movement.push(b);
         }
+        if !self.legacy_v2 {
+            for (i, b) in movement.iter_mut().enumerate() {
+                let gap = self.retreat_gap(&self.ants[i]);
+                self.ants[i].detour = gap;
+                if let Some(target) = gap {
+                    (b.tx, b.ty) = target;
+                }
+            }
+        }
         nav::advance(&mut movement, &self.rocks);
         // A hatch can reuse a lost command slot on this very tick. Expose
         // only our own losses so that selections keep their original members.
@@ -485,7 +545,8 @@ impl Game {
                         a.order(0, a.pos(), -1);
                     }
                 }
-            } else if (a.job == 3 || a.job == 7 || a.load > 0) && dist(a.pos(), self.homes[s]) < 82.
+            } else if (a.job == 3 || a.job == 7 || a.load > 0)
+                && dist(a.pos(), self.homes[s]) < HOME_RADIUS
             {
                 n.supplies += a.load;
                 n.total += a.load;
@@ -704,6 +765,11 @@ pub extern "C" fn init(seed: u32, level: u32) {
     GAME.with_borrow_mut(|g| *g = Game::new(seed, level));
 }
 #[unsafe(no_mangle)]
+pub extern "C" fn init_v2(seed: u32, level: u32) {
+    init(seed, level);
+    GAME.with_borrow_mut(|g| g.legacy_v2 = true);
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn order(mask: u32, job: i32, x: f32, y: f32, patch: i32) {
     GAME.with_borrow_mut(|g| g.issue(mask, job, x, y, patch));
 }
@@ -852,6 +918,73 @@ mod gameplay {
         assert_eq!(g.text, "[]");
     }
 
+    fn blocked_entrance(side: usize, load: i32) -> Game {
+        let mut g = Game::new(2026, 1);
+        g.t = 1; // No rival replan in this 58-tick fixture.
+        g.n[side].brood = 90;
+        g.ants
+            .retain(|a| a.side == side && matches!(a.id, 2 | 4 | 7));
+        for a in &mut g.ants {
+            let (dx, dy) = match a.id {
+                2 => (53.88, -83.36),
+                4 => (55.48, -58.71),
+                _ => (31.31, -75.13),
+            };
+            a.b.x = a.home.0 + dx;
+            a.b.y = a.home.1 + dy;
+            if a.id == 2 {
+                a.order(7, a.home, -1);
+                a.load = load;
+                a.b.a = 2.3866;
+                a.b.speed = if load > 0 { 86. } else { 110. };
+            }
+        }
+        g
+    }
+    #[test]
+    fn retreat_walks_around_idle_nestmates_before_depositing() {
+        for side in [0, 1] {
+            for load in [0, 1] {
+                let mut g = blocked_entrance(side, load);
+                let neighbors = [g.ants[1].pos(), g.ants[2].pos()];
+                for _ in 0..58 {
+                    let last = g.ants[0].pos();
+                    g.step();
+                    let a = &g.ants[0];
+                    assert!(dist(last, a.pos()) < 4.);
+                    assert_eq!([g.ants[1].pos(), g.ants[2].pos()], neighbors);
+                    let home = dist(a.pos(), a.home) < 82.;
+                    assert_eq!(a.job, if home { 0 } else { 7 });
+                    assert_eq!(a.load, if home { 0 } else { load });
+                    assert_eq!(g.n[side].total, load - a.load);
+                    assert_eq!(g.n[side].supplies, load - a.load);
+                }
+                assert_eq!(g.ants[0].job, 0, "side {side}, load {load}");
+            }
+        }
+    }
+    #[test]
+    fn retreat_detour_is_local_and_versioned() {
+        let mut g = blocked_entrance(0, 1);
+        g.legacy_v2 = true;
+        for _ in 0..58 {
+            g.step();
+        }
+        assert_eq!(g.ants[0].job, 7);
+        assert_eq!(g.n[0].total, 0);
+        g.legacy_v2 = false;
+        assert!(g.retreat_gap(&g.ants[0]).is_some());
+        for job in 0..7 {
+            g.ants[0].job = job;
+            assert_eq!(g.retreat_gap(&g.ants[0]), None);
+        }
+        g.ants[0].job = 7;
+        g.ants[1].job = 1;
+        assert_eq!(g.retreat_gap(&g.ants[0]), None);
+        g.ants[1].job = 0;
+        g.ants[1].side = 1;
+        assert_eq!(g.retreat_gap(&g.ants[0]), None);
+    }
     #[test]
     fn queue_and_replay() {
         let run = || {
